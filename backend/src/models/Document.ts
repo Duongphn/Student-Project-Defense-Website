@@ -1,0 +1,30 @@
+import mongoose, { Schema, Document as MongoDocument } from 'mongoose';
+
+export interface IDocument extends MongoDocument {
+  userId: mongoose.Types.ObjectId;
+  name: string;
+  type: 'ppt' | 'pdf' | 'video';
+  fileUrl: string;
+  fileSize: string;
+  status: 'uploading' | 'analyzing' | 'done' | 'error';
+  analysisResult?: mongoose.Types.ObjectId;
+  score?: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const documentSchema = new Schema<IDocument>(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    name: { type: String, required: true },
+    type: { type: String, enum: ['ppt', 'pdf', 'video'], required: true },
+    fileUrl: { type: String, required: true },
+    fileSize: { type: String, required: true },
+    status: { type: String, enum: ['uploading', 'analyzing', 'done', 'error'], default: 'uploading' },
+    analysisResult: { type: Schema.Types.ObjectId, ref: 'AnalysisResult' },
+    score: { type: Number, min: 0, max: 100 },
+  },
+  { timestamps: true }
+);
+
+export const DocumentModel = mongoose.model<IDocument>('Document', documentSchema);

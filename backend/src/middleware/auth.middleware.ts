@@ -1,0 +1,32 @@
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env';
+import { ApiError } from '../utils/ApiError';
+import { User } from '../models/User';
+
+export interface AuthRequest extends Request {
+  user?: any;
+}
+
+export const authMiddleware = async (req: AuthRequest, _res: Response, next: NextFunction) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      throw ApiError.unauthorized('Token không được cung cấp');
+    }
+
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
+
+    const user = await User.findById(decoded.userId).select('-password -refreshToken');
+    if (!user) {
+      throw ApiError.unauthorized('Người dùng không tồn tại');
+    }
+
+    req.user = user;
+    next();
+  } catch (error) {
+    if (error instanceof ApiError) return next(error);
+    next(ApiError.unauthorized('Token không hợp lệ'));
+  }
+};

@@ -1,0 +1,65 @@
+import mongoose, { Schema, Document as MongoDocument } from 'mongoose';
+
+interface IQACriterion {
+  key: string;
+  label: string;
+  sublabel: string;
+  score: number;
+}
+
+interface IQuestion {
+  question: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  category: string;
+  userAnswer: string;
+  aiScore: number;
+  criteria: IQACriterion[];
+  aiFeedback: string;
+  betterAnswer: string;
+}
+
+export interface IQASession extends MongoDocument {
+  userId: mongoose.Types.ObjectId;
+  questions: IQuestion[];
+  averageScore: number;
+  totalQuestions: number;
+  excellentCount: number;
+  createdAt: Date;
+}
+
+const qaCriterionSchema = new Schema<IQACriterion>(
+  {
+    key: { type: String, required: true },
+    label: { type: String, required: true },
+    sublabel: { type: String, default: '' },
+    score: { type: Number, required: true, min: 0, max: 100 },
+  },
+  { _id: false }
+);
+
+const questionSchema = new Schema<IQuestion>(
+  {
+    question: { type: String, required: true },
+    difficulty: { type: String, enum: ['easy', 'medium', 'hard'], required: true },
+    category: { type: String, required: true },
+    userAnswer: { type: String, default: '' },
+    aiScore: { type: Number, default: 0, min: 0, max: 10 },
+    criteria: [qaCriterionSchema],
+    aiFeedback: { type: String, default: '' },
+    betterAnswer: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
+const qaSessionSchema = new Schema<IQASession>(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    questions: [questionSchema],
+    averageScore: { type: Number, default: 0 },
+    totalQuestions: { type: Number, default: 0 },
+    excellentCount: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+export const QASession = mongoose.model<IQASession>('QASession', qaSessionSchema);

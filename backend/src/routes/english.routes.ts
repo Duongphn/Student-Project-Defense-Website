@@ -1,0 +1,14 @@
+import { Router } from 'express';
+import * as englishController from '../controllers/english.controller';
+import { authMiddleware } from '../middleware/auth.middleware';
+
+const router = Router();
+
+router.use(authMiddleware);
+
+router.get('/vocabulary', englishController.getVocabulary);
+router.get('/phrases', englishController.getPhrases);
+router.get('/progress', englishController.getProgress);
+router.post('/progress', englishController.updateProgress);
+
+export default router;

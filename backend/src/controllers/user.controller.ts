@@ -1,0 +1,56 @@
+import { Response } from 'express';
+import bcrypt from 'bcryptjs';
+import { User } from '../models/User';
+import { asyncHandler } from '../utils/asyncHandler';
+import { ApiError } from '../utils/ApiError';
+import { AuthRequest } from '../middleware/auth.middleware';
+
+export const getProfile = asyncHandler(async (req: AuthRequest, res: Response) => {
+  res.json({ success: true, data: req.user });
+});
+
+export const updateProfile = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const allowedFields = ['name', 'university', 'major', 'projectTitle', 'englishLevel'];
+  const updates: any = {};
+
+  for (const field of allowedFields) {
+    if (req.body[field] !== undefined) {
+      updates[field] = req.body[field];
+    }
+  }
+
+  const user = await User.findByIdAndUpdate(req.user._id, updates, {
+    new: true,
+    runValidators: true,
+  }).select('-password -refreshToken');
+
+  res.json({ success: true, data: user });
+});
+
+export const changePassword = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { currentPassword, newPassword } = req.body;
+
+  const user = await User.findById(req.user._id);
+  if (!user) throw ApiError.notFound('Người dùng không tồn tại');
+
+  const isMatch = await bcrypt.compare(currentPassword, user.password);
+  if (!isMatch) throw ApiError.badRequest('Mật khẩu hiện tại không đúng');
+
+  user.password = await bcrypt.hash(newPassword, 12);
+  await user.save();
+
+  res.json({ success: true, message: 'Đổi mật khẩu thành công' });
+});
+
+export const uploadAvatar = asyncHandler(async (req: AuthRequest, res: Response) => {
+  if (!req.file) throw ApiError.badRequest('Vui lòng chọn ảnh');
+
+  const avatarUrl = `/uploads/${req.file.filename}`;
+  const user = await User.findByIdAndUpdate(
+    req.user._id,
+    { avatar: avatarUrl },
+    { new: true }
+  ).select('-password -refreshToken');
+
+  res.json({ success: true, data: user });
+});
