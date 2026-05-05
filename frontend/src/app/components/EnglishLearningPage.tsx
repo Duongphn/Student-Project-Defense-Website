@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   BookOpen, Volume2, Mic, CheckCircle, Star, TrendingUp,
   Brain, Target, Zap, Play, ChevronRight,
 } from 'lucide-react';
-import { PageType, UserProfile } from '@/app/App';
+import { PageType } from '@/app/App';
+import { useAuth } from '@/contexts/AuthContext';
+import { englishAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -12,7 +14,6 @@ import { Badge } from '@/app/components/ui/badge';
 
 interface EnglishLearningPageProps {
   onNavigate: (page: PageType) => void;
-  userProfile: UserProfile | null;
 }
 
 interface Vocabulary {
@@ -250,21 +251,41 @@ const situationPhrases = [
 const levelColors = { basic: 'bg-green-100 text-green-700', intermediate: 'bg-blue-100 text-blue-700', advanced: 'bg-purple-100 text-purple-700' };
 const levelLabels = { basic: 'Cơ bản', intermediate: 'Trung cấp', advanced: 'Nâng cao' };
 
-export function EnglishLearningPage({ onNavigate, userProfile }: EnglishLearningPageProps) {
-  const [learnedWords, setLearnedWords] = useState<Set<string>>(
-    new Set(mockVocabulary.filter((v) => v.learned).map((v) => v.word))
-  );
+export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
+  const { user } = useAuth();
+  const [vocabulary, setVocabulary] = useState<Vocabulary[]>([]);
+  const [phrases, setPhrases] = useState<Phrase[]>([]);
+  const [learnedWords, setLearnedWords] = useState<Set<string>>(new Set());
   const [activeFlashcard, setActiveFlashcard] = useState<string | null>(null);
   const [playingWord, setPlayingWord] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'learned' | 'unlearned'>('all');
+  const [loading, setLoading] = useState(true);
 
-  const toggleLearned = (word: string) => {
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [vocabData, phraseData, progressData] = await Promise.all([
+          englishAPI.getVocabulary(),
+          englishAPI.getPhrases(),
+          englishAPI.getProgress().catch(() => ({ learnedWords: [] })),
+        ]);
+        setVocabulary(vocabData);
+        setPhrases(phraseData);
+        setLearnedWords(new Set(progressData.learnedWords || []));
+      } catch { /* ignore */ }
+      setLoading(false);
+    };
+    load();
+  }, []);
+
+  const toggleLearned = async (word: string) => {
     setLearnedWords((prev) => {
       const next = new Set(prev);
       if (next.has(word)) next.delete(word);
       else next.add(word);
       return next;
     });
+    try { await englishAPI.learnWord(word); } catch { /* ignore */ }
   };
 
   const playAudio = (word: string) => {
@@ -272,14 +293,14 @@ export function EnglishLearningPage({ onNavigate, userProfile }: EnglishLearning
     setTimeout(() => setPlayingWord(null), 1000);
   };
 
-  const filtered = mockVocabulary.filter((v) => {
+  const filtered = vocabulary.filter((v) => {
     if (filter === 'learned') return learnedWords.has(v.word);
     if (filter === 'unlearned') return !learnedWords.has(v.word);
     return true;
   });
 
   const learnedCount = learnedWords.size;
-  const pct = Math.round((learnedCount / mockVocabulary.length) * 100);
+  const pct = vocabulary.length > 0 ? Math.round((learnedCount / vocabulary.length) * 100) : 0;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -288,7 +309,7 @@ export function EnglishLearningPage({ onNavigate, userProfile }: EnglishLearning
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Tiếng Anh học thuật</h1>
         <p className="text-gray-500">
           Học từ vựng và mẫu câu theo đề tài:{' '}
-          <span className="font-semibold text-blue-600">{userProfile?.projectTitle}</span>
+          <span className="font-semibold text-blue-600">{user?.projectTitle || 'Chưa cập nhật'}</span>
         </p>
       </div>
 
@@ -297,7 +318,7 @@ export function EnglishLearningPage({ onNavigate, userProfile }: EnglishLearning
         <motion.div whileHover={{ y: -3 }} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <BookOpen className="w-6 h-6 text-blue-600" />
-            <span className="text-2xl font-bold text-gray-800">{learnedCount}<span className="text-base text-gray-400">/{mockVocabulary.length}</span></span>
+            <span className="text-2xl font-bold text-gray-800">{learnedCount}<span className="text-base text-gray-400">/{vocabulary.length}</span></span>
           </div>
           <p className="text-sm text-gray-500 mb-2">Từ đã học</p>
           <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
@@ -313,7 +334,7 @@ export function EnglishLearningPage({ onNavigate, userProfile }: EnglishLearning
         <motion.div whileHover={{ y: -3 }} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <Star className="w-6 h-6 text-purple-600" />
-            <span className="text-2xl font-bold text-gray-800">{mockPhrases.length}</span>
+            <span className="text-2xl font-bold text-gray-800">{phrases.length}</span>
           </div>
           <p className="text-sm text-gray-500 mb-2">Mẫu câu học thuật</p>
           <p className="text-xs text-purple-600 font-medium">Dùng được ngay trong bảo vệ</p>
@@ -323,7 +344,7 @@ export function EnglishLearningPage({ onNavigate, userProfile }: EnglishLearning
           <div className="flex items-center justify-between mb-3">
             <TrendingUp className="w-6 h-6 text-green-600" />
             <span className="text-2xl font-bold text-gray-800 capitalize">
-              {userProfile?.englishLevel === 'basic' ? 'Cơ bản' : userProfile?.englishLevel === 'intermediate' ? 'Trung cấp' : 'Nâng cao'}
+            {user?.englishLevel === 'basic' ? 'Cơ bản' : user?.englishLevel === 'intermediate' ? 'Trung cấp' : 'Nâng cao'}
             </span>
           </div>
           <p className="text-sm text-gray-500 mb-2">Trình độ hiện tại</p>
@@ -441,7 +462,7 @@ export function EnglishLearningPage({ onNavigate, userProfile }: EnglishLearning
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {mockPhrases.map((phrase, i) => (
+              {phrases.map((phrase, i) => (
                   <motion.div
                     key={i}
                     className="p-4 bg-gradient-to-r from-blue-50/80 to-indigo-50/50 rounded-xl border border-blue-100 group hover:shadow-sm transition-all"

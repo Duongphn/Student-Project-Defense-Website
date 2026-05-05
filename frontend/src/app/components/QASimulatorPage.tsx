@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Mic, Send, ThumbsUp, ThumbsDown, Sparkles,
   User, Bot, Trophy, RotateCcw, ChevronRight,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
+import { qaAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
@@ -44,38 +45,7 @@ const CRITERIA_RUBRIC = [
   { key: 'language',      label: 'Academic language',      sublabel: 'Formal tone, từ vựng học thuật'  },
 ];
 
-const mockQuestions: Question[] = [
-  {
-    id: '1',
-    question: 'Why does Article 22 of UCP 600 require a Charter Party Bill of Lading to be signed by the Master, Owner, or their Agent, rather than accepting the signature of the Carrier as with a standard ocean bill of lading?',
-    difficulty: 'hard',
-    category: 'Pháp lý',
-  },
-  {
-    id: '2',
-    question: 'In cases where there is a discrepancy in the demurrage payment terms between the Charter Party Bill of Lading (CPBL) and the Charter Party agreement, which document will the bank rely on when deciding to process the L/C payment?',
-    difficulty: 'hard',
-    category: 'Thanh toán',
-  },
-  {
-    id: '3',
-    question: 'How do you explain the "non-negotiable" nature of a Courier Receipt compared to the "negotiable" nature of a CPBL in terms of transferring title/ownership of goods?',
-    difficulty: 'medium',
-    category: 'So sánh',
-  },
-  {
-    id: '4',
-    question: "Under ISBP 745 standards, if a Courier Receipt does not specify an explicit pick-up date but only bears the courier company's stamp, which date will be considered the shipment date for calculating the document presentation deadline?",
-    difficulty: 'medium',
-    category: 'ISBP 745',
-  },
-  {
-    id: '5',
-    question: 'Why are importers/exporters dealing in large-volume bulk cargo required to use a CPBL instead of a Liner Bill of Lading, and what is the greatest risk an importer faces when accepting this type of bill of lading?',
-    difficulty: 'hard',
-    category: 'Thực tiễn',
-  },
-];
+// Questions are loaded from API
 
 const difficultyConfig: Record<string, { label: string; color: string; bg: string }> = {
   easy:   { label: 'Dễ',        color: 'text-green-700',  bg: 'bg-green-100'  },
@@ -177,6 +147,8 @@ function BetterAnswerContent({ content }: { content: string }) {
 
 // ── Main component ─────────────────────────────────────────────────────────────
 export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
+  const [questions, setQuestions]       = useState<Question[]>([]);
+  const [sessionId, setSessionId]      = useState('');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [userAnswer, setUserAnswer]     = useState('');
   const [answers, setAnswers]           = useState<Answer[]>([]);
@@ -184,79 +156,100 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [showResult, setShowResult]     = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [finished, setFinished]         = useState(false);
+  const [loadingQuestions, setLoadingQuestions] = useState(true);
 
-  const currentQ = mockQuestions[currentIndex];
-  const progress = ((currentIndex + (showResult ? 1 : 0)) / mockQuestions.length) * 100;
+  // Load questions from API on mount
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const session = await qaAPI.generate(5, 'mixed');
+        setSessionId(session._id);
+        setQuestions(session.questions.map((q: any, i: number) => ({
+          id: String(i),
+          question: q.question,
+          difficulty: q.difficulty || 'medium',
+          category: q.category || 'General',
+        })));
+      } catch { /* ignore */ }
+      setLoadingQuestions(false);
+    };
+    load();
+  }, []);
+
+  const currentQ = questions[currentIndex];
+  const progress = questions.length > 0 ? ((currentIndex + (showResult ? 1 : 0)) / questions.length) * 100 : 0;
 
   const handleSubmit = async () => {
-    if (!userAnswer.trim()) return;
+    if (!userAnswer.trim() || !sessionId) return;
     setIsSubmitting(true);
-    await new Promise((r) => setTimeout(r, 1600));
-
-    // Generate mock per-criterion scores
-    const criteria: CriterionScore[] = CRITERIA_RUBRIC.map((c) => ({
-      ...c,
-      score: Math.floor(Math.random() * 25) + 60, // 60–84
-    }));
-    const aiScore = Math.round(criteria.reduce((s, c) => s + c.score, 0) / criteria.length / 10);
-
-    const answer: Answer = {
-      questionId: currentQ.id,
-      userAnswer,
-      aiScore,
-      criteria,
-      aiFeedback:
-        'The answer is on the right track and demonstrates a basic understanding. However, please add specific data and factual evidence to increase its persuasiveness with the grading committee.',
-      betterAnswer:
-        currentQ.id === '1'
-          ? `1. Claim:
-Article 22 of UCP 600 requires that the Charter Party Bill of Lading be signed by the Master, the Owner, or their agent.
-In charter party transport, the parties legally responsible for the goods are the shipowner or the Master, not the "carrier" in the conventional sense.
-Therefore, the carrier's signature does not guarantee the correct identification of the party responsible for transport.
-
-2. Evidence:
-According to Article 22 of UCP 600, a Charter Party Bill of Lading must:
-• Indicate that it is subject to a charter party.
-• Be signed by the Master, Owner, Charterer, or Agent acting on behalf of these parties.
-Meanwhile, Article 20 of UCP 600 for a regular Bill of Lading allows signatures by the Carrier, Master, or Agent of the carrier or master.
-This shows that the regulations regarding the signatory differ between the two types of bills of lading.
-
-3. Reasoning:
-This difference stems from the legal nature of charter party shipping:
-• The carrier in a charter party can be unclear, because the charterer may charter the entire vessel or control its operation.
-• The bank must identify the entity legally authorized to issue the bill of lading, since in L/C payment the bank checks documents, not the transport contract.
-• The Master/Owner is the party with the clearest authority: the Master represents the vessel, the Owner controls the means of transport, and their Agent can prove representative capacity.
-
-➡ Therefore, UCP 600 requires signatures from entities directly associated with the vessel to reduce the risk of invalid documents in an L/C transaction.`
-          : 'Câu trả lời cần bám sát câu hỏi, đưa ra luận điểm rõ ràng, dẫn chứng cụ thể từ điều khoản hoặc thực tiễn, và lý giải logic để thuyết phục hội đồng.',
-    };
-
-    setAnswers((prev) => [...prev, answer]);
+    try {
+      const result = await qaAPI.submitAnswer(sessionId, currentIndex, userAnswer);
+      const grading = result.grading;
+      const answer: Answer = {
+        questionId: currentQ.id,
+        userAnswer,
+        aiScore: grading.aiScore,
+        criteria: grading.criteria,
+        aiFeedback: grading.aiFeedback,
+        betterAnswer: grading.betterAnswer,
+      };
+      setAnswers((prev) => [...prev, answer]);
+      setShowResult(true);
+    } catch { /* ignore */ }
     setIsSubmitting(false);
-    setShowResult(true);
   };
 
   const handleNext = () => {
     setUserAnswer('');
     setShowResult(false);
-    if (currentIndex < mockQuestions.length - 1) {
+    if (currentIndex < questions.length - 1) {
       setCurrentIndex((i) => i + 1);
     } else {
       setFinished(true);
     }
   };
 
-  const handleRestart = () => {
+  const handleRestart = async () => {
     setCurrentIndex(0);
     setAnswers([]);
     setShowResult(false);
     setFinished(false);
     setUserAnswer('');
+    setLoadingQuestions(true);
+    try {
+      const session = await qaAPI.generate(5, 'mixed');
+      setSessionId(session._id);
+      setQuestions(session.questions.map((q: any, i: number) => ({
+        id: String(i),
+        question: q.question,
+        difficulty: q.difficulty || 'medium',
+        category: q.category || 'General',
+      })));
+    } catch { /* ignore */ }
+    setLoadingQuestions(false);
   };
 
   const avgScore = answers.length > 0
     ? (answers.reduce((s, a) => s + a.aiScore, 0) / answers.length).toFixed(1)
     : '—';
+
+  if (loadingQuestions) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-20 text-center">
+        <div className="w-10 h-10 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-gray-500">Đang tạo câu hỏi phản biện từ AI...</p>
+      </div>
+    );
+  }
+
+  if (!currentQ) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-20 text-center">
+        <p className="text-gray-500">Không có câu hỏi nào. Vui lòng thử lại.</p>
+        <Button className="mt-4" onClick={handleRestart}>Thử lại</Button>
+      </div>
+    );
+  }
 
   // ── Finished screen ──────────────────────────────────────────────────────────
   if (finished) {
@@ -272,7 +265,7 @@ This difference stems from the legal nature of charter party shipping:
             <Trophy className="w-12 h-12 text-white" />
           </div>
           <h1 className="text-3xl font-bold text-gray-800 mb-2">Hoàn thành xuất sắc! 🎉</h1>
-          <p className="text-gray-500 mb-8">Bạn đã trả lời xong {mockQuestions.length} câu hỏi phản biện</p>
+          <p className="text-gray-500 mb-8">Bạn đã trả lời xong {questions.length} câu hỏi phản biện</p>
 
           <div className="grid grid-cols-3 gap-4 mb-8">
             <div className="bg-blue-50 rounded-2xl p-5 border border-blue-100">
@@ -292,7 +285,7 @@ This difference stems from the legal nature of charter party shipping:
           {/* Per-answer summary */}
           <div className="space-y-3 mb-8 text-left">
             {answers.map((a, i) => {
-              const q   = mockQuestions.find((q) => q.id === a.questionId);
+              const q   = questions.find((q) => q.id === a.questionId);
               const cfg = difficultyConfig[q?.difficulty || 'easy'];
               return (
                 <div key={i} className="p-4 bg-white rounded-xl border border-gray-100 shadow-sm">
@@ -343,7 +336,7 @@ This difference stems from the legal nature of charter party shipping:
       <motion.div layout className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-6">
         <div className="flex items-center justify-between mb-3 text-sm">
           <span className="font-medium text-gray-700">
-            Câu hỏi {currentIndex + 1} / {mockQuestions.length}
+            Câu hỏi {currentIndex + 1} / {questions.length}
           </span>
           <div className="flex items-center gap-3">
             <span className="text-gray-500">{answers.length} đã trả lời</span>
@@ -360,7 +353,7 @@ This difference stems from the legal nature of charter party shipping:
           />
         </div>
         <div className="flex gap-2 mt-3">
-          {mockQuestions.map((q, i) => {
+          {questions.map((q, i) => {
             const answered  = answers.some((a) => a.questionId === q.id);
             const isCurrent = i === currentIndex;
             return (
@@ -572,7 +565,7 @@ This difference stems from the legal nature of charter party shipping:
                       whileHover={{ scale: 1.03 }}
                       whileTap={{ scale: 0.97 }}
                     >
-                      {currentIndex < mockQuestions.length - 1 ? 'Câu tiếp theo' : 'Hoàn thành'}
+                      {currentIndex < questions.length - 1 ? 'Câu tiếp theo' : 'Hoàn thành'}
                       <ChevronRight size={16} />
                     </motion.button>
                   </div>
@@ -587,11 +580,11 @@ This difference stems from the legal nature of charter party shipping:
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Danh sách câu hỏi</CardTitle>
-          <CardDescription>AI tạo {mockQuestions.length} câu hỏi phản biện dựa trên tài liệu của bạn</CardDescription>
+          <CardDescription>AI tạo {questions.length} câu hỏi phản biện dựa trên tài liệu của bạn</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-2.5">
-            {mockQuestions.map((q, i) => {
+            {questions.map((q, i) => {
               const answered  = answers.some((a) => a.questionId === q.id);
               const isCurrent = i === currentIndex;
               const cfg       = difficultyConfig[q.difficulty];

@@ -1,0 +1,124 @@
+const API_BASE = 'http://localhost:5000/api';
+
+// ── Token helpers ──────────────────────────────────────────────────────────────
+export function getAccessToken() { return localStorage.getItem('accessToken'); }
+export function getRefreshToken() { return localStorage.getItem('refreshToken'); }
+export function setTokens(access: string, refresh: string) {
+  localStorage.setItem('accessToken', access);
+  localStorage.setItem('refreshToken', refresh);
+}
+export function clearTokens() {
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+}
+
+// ── Fetch wrapper with auto-auth ───────────────────────────────────────────────
+async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
+  const token = getAccessToken();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(options.headers as Record<string, string> || {}) };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  // Don't set Content-Type for FormData
+  if (options.body instanceof FormData) delete headers['Content-Type'];
+
+  let res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+
+  // Auto refresh on 401
+  if (res.status === 401 && getRefreshToken()) {
+    const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: getRefreshToken() }),
+    });
+    if (refreshRes.ok) {
+      const refreshData = await refreshRes.json();
+      setTokens(refreshData.data.accessToken, refreshData.data.refreshToken);
+      headers['Authorization'] = `Bearer ${refreshData.data.accessToken}`;
+      res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    } else {
+      clearTokens();
+      throw new Error('Session expired');
+    }
+  }
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'API Error');
+  return data.data;
+}
+
+// ── Auth API ───────────────────────────────────────────────────────────────────
+export const authAPI = {
+  async login(email: string, password: string) {
+    const data = await fetchAPI('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+    setTokens(data.accessToken, data.refreshToken);
+    return data.user;
+  },
+  async register(body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; englishLevel?: string }) {
+    const data = await fetchAPI('/auth/register', { method: 'POST', body: JSON.stringify(body) });
+    setTokens(data.accessToken, data.refreshToken);
+    return data.user;
+  },
+  async logout() {
+    try { await fetchAPI('/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
+    clearTokens();
+  },
+};
+
+// ── User API ───────────────────────────────────────────────────────────────────
+export const userAPI = {
+  getProfile: () => fetchAPI('/users/me'),
+  updateProfile: (body: Record<string, any>) => fetchAPI('/users/me', { method: 'PUT', body: JSON.stringify(body) }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    fetchAPI('/users/me/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) }),
+};
+
+// ── Document API ───────────────────────────────────────────────────────────────
+export const documentAPI = {
+  list: () => fetchAPI('/documents'),
+  upload: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return fetchAPI('/documents', { method: 'POST', body: form });
+  },
+  get: (id: string) => fetchAPI(`/documents/${id}`),
+  delete: (id: string) => fetchAPI(`/documents/${id}`, { method: 'DELETE' }),
+  analyze: (id: string) => fetchAPI(`/documents/${id}/analyze`, { method: 'POST' }),
+};
+
+// ── Analysis API ───────────────────────────────────────────────────────────────
+export const analysisAPI = {
+  getLatest: () => fetchAPI('/analysis/latest'),
+  getById: (id: string) => fetchAPI(`/analysis/${id}`),
+};
+
+// ── Q&A API ────────────────────────────────────────────────────────────────────
+export const qaAPI = {
+  generate: (count: number, difficulty: string) =>
+    fetchAPI('/qa/generate', { method: 'POST', body: JSON.stringify({ count, difficulty }) }),
+  submitAnswer: (sessionId: string, questionIndex: number, answer: string) =>
+    fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }),
+  getSessions: () => fetchAPI('/qa/sessions'),
+  getSession: (id: string) => fetchAPI(`/qa/sessions/${id}`),
+};
+
+// ── English API ────────────────────────────────────────────────────────────────
+export const englishAPI = {
+  getVocabulary: (level?: string, category?: string) => {
+    const params = new URLSearchParams();
+    if (level) params.set('level', level);
+    if (category) params.set('category', category);
+    const qs = params.toString();
+    return fetchAPI(`/english/vocabulary${qs ? '?' + qs : ''}`);
+  },
+  getPhrases: () => fetchAPI('/english/phrases'),
+  getProgress: () => fetchAPI('/english/progress'),
+  learnWord: (word: string) => fetchAPI('/english/progress', { method: 'POST', body: JSON.stringify({ word }) }),
+};
+
+// ── Dashboard API ──────────────────────────────────────────────────────────────
+export const dashboardAPI = {
+  getStats: () => fetchAPI('/dashboard/stats'),
+  getScoreHistory: () => fetchAPI('/dashboard/score-history'),
+  getSkills: () => fetchAPI('/dashboard/skills'),
+  getActivities: () => fetchAPI('/dashboard/activities'),
+};
