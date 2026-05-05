@@ -1,26 +1,18 @@
-import { useRef } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { motion, useInView } from 'motion/react';
 import {
   BarChart3, FileText, MessageCircle, BookOpen, TrendingUp,
   Clock, ArrowRight, Flame, Target, Upload,
 } from 'lucide-react';
-import { PageType, UserProfile } from '@/app/App';
+import { PageType } from '@/app/App';
+import { useAuth } from '@/contexts/AuthContext';
+import { dashboardAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Progress } from '@/app/components/ui/progress';
 
 interface DashboardProps {
   onNavigate: (page: PageType) => void;
-  userProfile: UserProfile | null;
 }
-
-const scoreHistory = [
-  { date: '20/01', score: 6.5 },
-  { date: '22/01', score: 7.0 },
-  { date: '25/01', score: 7.5 },
-  { date: '27/01', score: 7.8 },
-  { date: '30/01', score: 8.2 },
-  { date: '02/02', score: 8.5 },
-];
 
 const quickActions = [
   { icon: <Upload className="w-7 h-7" />, title: 'Tải tài liệu mới', description: 'Thêm PPT, PDF, hoặc video', page: 'upload' as PageType, gradient: 'from-blue-500 to-blue-600', shadow: 'shadow-blue-200' },
@@ -29,18 +21,11 @@ const quickActions = [
   { icon: <BookOpen className="w-7 h-7" />, title: 'Học tiếng Anh', description: 'Từ vựng chuyên ngành', page: 'english' as PageType, gradient: 'from-violet-500 to-purple-600', shadow: 'shadow-violet-200' },
 ];
 
-const activities = [
-  { time: '2 giờ trước', action: 'Hoàn thành bài luyện Q&A', detail: 'Điểm: 8.5/10 · +0.3 cải thiện', type: 'qa' },
-  { time: '1 ngày trước', action: 'Tải lên video thuyết trình', detail: 'AI đã phân tích xong · 15p 32s', type: 'upload' },
-  { time: '2 ngày trước', action: 'Học 15 từ vựng mới', detail: 'Tiếng Anh chuyên ngành CNTT', type: 'english' },
-  { time: '3 ngày trước', action: 'Cập nhật slide PPT', detail: '30 slides đã được phân tích', type: 'upload' },
-  { time: '4 ngày trước', action: 'Luyện Q&A lần 11', detail: 'Điểm: 8.0/10', type: 'qa' },
-];
-
 const activityColor: Record<string, string> = {
   qa: 'bg-blue-500',
   upload: 'bg-purple-500',
   english: 'bg-green-500',
+  login: 'bg-gray-400',
 };
 
 function FadeCard({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
@@ -58,7 +43,41 @@ function FadeCard({ children, delay = 0 }: { children: React.ReactNode; delay?: 
   );
 }
 
-export function Dashboard({ onNavigate, userProfile }: DashboardProps) {
+export function Dashboard({ onNavigate }: DashboardProps) {
+  const { user } = useAuth();
+  const [stats, setStats] = useState<any>(null);
+  const [scoreHistory, setScoreHistory] = useState<any[]>([]);
+  const [skills, setSkills] = useState<any[]>([]);
+  const [activities, setActivities] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [s, h, sk, a] = await Promise.all([
+          dashboardAPI.getStats(),
+          dashboardAPI.getScoreHistory(),
+          dashboardAPI.getSkills(),
+          dashboardAPI.getActivities(),
+        ]);
+        setStats(s);
+        setScoreHistory(h);
+        setSkills(sk);
+        setActivities(a);
+      } catch { /* ignore */ }
+      setLoading(false);
+    };
+    load();
+  }, []);
+
+  const skillColors = [
+    { color: 'bg-green-500', textColor: 'text-green-600' },
+    { color: 'bg-blue-500', textColor: 'text-blue-600' },
+    { color: 'bg-purple-500', textColor: 'text-purple-600' },
+    { color: 'bg-orange-500', textColor: 'text-orange-600' },
+    { color: 'bg-indigo-500', textColor: 'text-indigo-600' },
+  ];
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Welcome banner */}
@@ -70,14 +89,14 @@ export function Dashboard({ onNavigate, userProfile }: DashboardProps) {
           <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl md:text-3xl font-bold text-white mb-1">
-                Xin chào, {userProfile?.name?.split(' ').slice(-1)[0]}! 👋
+                Xin chào, {user?.name?.split(' ').slice(-1)[0]}! 👋
               </h1>
               <p className="text-blue-100 text-sm mb-3">
-                Đề tài: <span className="font-semibold text-white">{userProfile?.projectTitle}</span>
+                Đề tài: <span className="font-semibold text-white">{user?.projectTitle || 'Chưa cập nhật'}</span>
               </p>
               <div className="flex items-center gap-2 text-blue-100 text-xs">
                 <Flame className="w-4 h-4 text-orange-300" />
-                <span>Chuỗi luyện tập: <strong className="text-white">7 ngày liên tiếp</strong></span>
+                <span>Chuỗi luyện tập: <strong className="text-white">{user?.streak || 0} ngày liên tiếp</strong></span>
               </div>
             </div>
             <motion.button
@@ -96,10 +115,10 @@ export function Dashboard({ onNavigate, userProfile }: DashboardProps) {
       {/* Quick Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {[
-          { icon: <FileText className="w-5 h-5 text-blue-600" />, label: 'Tài liệu đã tải', value: '5', bg: 'bg-blue-50', trend: '+1 tuần này' },
-          { icon: <BarChart3 className="w-5 h-5 text-purple-600" />, label: 'Điểm trung bình', value: '8.2', bg: 'bg-purple-50', trend: '+0.7 tháng này' },
-          { icon: <MessageCircle className="w-5 h-5 text-indigo-600" />, label: 'Lần luyện Q&A', value: '12', bg: 'bg-indigo-50', trend: '+3 tuần này' },
-          { icon: <BookOpen className="w-5 h-5 text-violet-600" />, label: 'Từ vựng đã học', value: '48', bg: 'bg-violet-50', trend: '+15 tuần này' },
+          { icon: <FileText className="w-5 h-5 text-blue-600" />, label: 'Tài liệu đã tải', value: loading ? '...' : String(stats?.documents ?? 0), bg: 'bg-blue-50' },
+          { icon: <BarChart3 className="w-5 h-5 text-purple-600" />, label: 'Điểm trung bình', value: loading ? '...' : String(stats?.avgScore ?? 0), bg: 'bg-purple-50' },
+          { icon: <MessageCircle className="w-5 h-5 text-indigo-600" />, label: 'Lần luyện Q&A', value: loading ? '...' : String(stats?.qaCount ?? 0), bg: 'bg-indigo-50' },
+          { icon: <BookOpen className="w-5 h-5 text-violet-600" />, label: 'Từ vựng đã học', value: loading ? '...' : `${stats?.vocabCount ?? 0}/${stats?.totalVocab ?? 0}`, bg: 'bg-violet-50' },
         ].map((stat, i) => (
           <FadeCard key={stat.label} delay={i * 0.08}>
             <Card className="overflow-hidden hover:shadow-md transition-shadow">
@@ -108,9 +127,6 @@ export function Dashboard({ onNavigate, userProfile }: DashboardProps) {
                   <div>
                     <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
                     <p className="text-3xl font-bold text-gray-800 mb-1">{stat.value}</p>
-                    <p className="text-xs text-green-600 font-medium flex items-center gap-1">
-                      <TrendingUp size={10} /> {stat.trend}
-                    </p>
                   </div>
                   <div className={`p-2.5 ${stat.bg} rounded-xl`}>{stat.icon}</div>
                 </div>
@@ -133,40 +149,46 @@ export function Dashboard({ onNavigate, userProfile }: DashboardProps) {
               <CardDescription>Điểm AI qua các lần bảo vệ gần nhất</CardDescription>
             </CardHeader>
             <CardContent>
-              {/* Mini bar chart */}
-              <div className="flex items-end gap-2 mb-5 h-28">
-                {scoreHistory.map((entry, i) => (
-                  <div key={entry.date} className="flex-1 flex flex-col items-center gap-1">
-                    <motion.div
-                      className="w-full bg-gradient-to-t from-blue-600 to-purple-500 rounded-t-md relative group"
-                      initial={{ height: 0 }}
-                      animate={{ height: `${(entry.score / 10) * 100}%` }}
-                      transition={{ duration: 0.6, delay: i * 0.1, ease: 'easeOut' }}
-                    >
-                      <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                        {entry.score}/10
+              {scoreHistory.length > 0 ? (
+                <>
+                  <div className="flex items-end gap-2 mb-5 h-28">
+                    {scoreHistory.map((entry: any, i: number) => (
+                      <div key={entry.date || i} className="flex-1 flex flex-col items-center gap-1">
+                        <motion.div
+                          className="w-full bg-gradient-to-t from-blue-600 to-purple-500 rounded-t-md relative group"
+                          initial={{ height: 0 }}
+                          animate={{ height: `${(entry.score / 10) * 100}%` }}
+                          transition={{ duration: 0.6, delay: i * 0.1, ease: 'easeOut' }}
+                        >
+                          <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                            {entry.score}/10
+                          </div>
+                        </motion.div>
                       </div>
-                    </motion.div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                {scoreHistory.map((entry) => (
-                  <div key={entry.date} className="flex-1 text-center text-xs text-gray-400">{entry.date}</div>
-                ))}
-              </div>
-
-              <div className="mt-5 space-y-3 border-t pt-5">
-                {scoreHistory.slice(-3).map((entry, index) => (
-                  <div key={entry.date} className="flex items-center gap-3">
-                    <span className="text-xs text-gray-500 w-12">{entry.date}</span>
-                    <div className="flex-1">
-                      <Progress value={entry.score * 10} className="h-2" />
-                    </div>
-                    <span className="text-sm font-semibold text-gray-700 w-14 text-right">{entry.score}/10</span>
+                  <div className="flex gap-2">
+                    {scoreHistory.map((entry: any, i: number) => (
+                      <div key={i} className="flex-1 text-center text-xs text-gray-400">{entry.date}</div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                  <div className="mt-5 space-y-3 border-t pt-5">
+                    {scoreHistory.slice(-3).map((entry: any, index: number) => (
+                      <div key={index} className="flex items-center gap-3">
+                        <span className="text-xs text-gray-500 w-12">{entry.date}</span>
+                        <div className="flex-1">
+                          <Progress value={entry.score * 10} className="h-2" />
+                        </div>
+                        <span className="text-sm font-semibold text-gray-700 w-14 text-right">{entry.score}/10</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="text-center py-8 text-gray-400 text-sm">
+                  Chưa có dữ liệu luyện tập. Hãy bắt đầu luyện Q&A!
+                </div>
+              )}
             </CardContent>
           </Card>
         </FadeCard>
@@ -183,34 +205,35 @@ export function Dashboard({ onNavigate, userProfile }: DashboardProps) {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {[
-                  { label: 'Nội dung', score: 85, color: 'bg-green-500', textColor: 'text-green-600' },
-                  { label: 'Slide PPT', score: 72, color: 'bg-blue-500', textColor: 'text-blue-600' },
-                  { label: 'Tiếng Anh', score: 65, color: 'bg-purple-500', textColor: 'text-purple-600' },
-                  { label: 'Phản biện', score: 60, color: 'bg-orange-500', textColor: 'text-orange-600' },
-                  { label: 'Phong thái', score: 78, color: 'bg-indigo-500', textColor: 'text-indigo-600' },
-                ].map((skill, i) => (
-                  <div key={skill.label}>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-sm font-medium text-gray-700">{skill.label}</span>
-                      <span className={`text-xs font-bold ${skill.textColor}`}>{skill.score}%</span>
+                {skills.map((skill: any, i: number) => {
+                  const colors = skillColors[i % skillColors.length];
+                  return (
+                    <div key={skill.name}>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-sm font-medium text-gray-700">{skill.name}</span>
+                        <span className={`text-xs font-bold ${colors.textColor}`}>{skill.score}%</span>
+                      </div>
+                      <div className="w-full bg-gray-100 rounded-full h-2">
+                        <motion.div
+                          className={`${colors.color} h-2 rounded-full`}
+                          initial={{ width: 0 }}
+                          animate={{ width: `${skill.score}%` }}
+                          transition={{ duration: 0.8, delay: 0.3 + i * 0.1, ease: 'easeOut' }}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full bg-gray-100 rounded-full h-2">
-                      <motion.div
-                        className={`${skill.color} h-2 rounded-full`}
-                        initial={{ width: 0 }}
-                        animate={{ width: `${skill.score}%` }}
-                        transition={{ duration: 0.8, delay: 0.3 + i * 0.1, ease: 'easeOut' }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
-              <div className="mt-6 p-3 bg-orange-50 rounded-xl border border-orange-100">
-                <p className="text-xs text-orange-700 font-medium mb-1">💡 Gợi ý hôm nay</p>
-                <p className="text-xs text-orange-600">Luyện thêm Q&A phản biện để cải thiện kỹ năng yếu nhất (60%)</p>
-              </div>
+              {skills.length > 0 && (
+                <div className="mt-6 p-3 bg-orange-50 rounded-xl border border-orange-100">
+                  <p className="text-xs text-orange-700 font-medium mb-1">💡 Gợi ý hôm nay</p>
+                  <p className="text-xs text-orange-600">
+                    Luyện thêm Q&A phản biện để cải thiện kỹ năng yếu nhất ({Math.min(...skills.map((s: any) => s.score))}%)
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </FadeCard>
@@ -250,24 +273,28 @@ export function Dashboard({ onNavigate, userProfile }: DashboardProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-0">
-              {activities.map((activity, i) => (
-                <motion.div
-                  key={i}
-                  className="flex items-start gap-4 py-3.5 border-b border-gray-50 last:border-0 hover:bg-gray-50/50 -mx-2 px-2 rounded-lg transition-colors cursor-default"
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.3 + i * 0.06 }}
-                >
-                  <div className={`flex-shrink-0 w-2.5 h-2.5 ${activityColor[activity.type]} rounded-full mt-1.5`} />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800">{activity.action}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">{activity.detail}</p>
-                  </div>
-                  <span className="text-xs text-gray-400 flex-shrink-0 mt-0.5">{activity.time}</span>
-                </motion.div>
-              ))}
-            </div>
+            {activities.length > 0 ? (
+              <div className="space-y-0">
+                {activities.map((activity: any, i: number) => (
+                  <motion.div
+                    key={i}
+                    className="flex items-start gap-4 py-3.5 border-b border-gray-50 last:border-0 hover:bg-gray-50/50 -mx-2 px-2 rounded-lg transition-colors cursor-default"
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: 0.3 + i * 0.06 }}
+                  >
+                    <div className={`flex-shrink-0 w-2.5 h-2.5 ${activityColor[activity.type] || 'bg-gray-400'} rounded-full mt-1.5`} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-800">{activity.action}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{activity.detail}</p>
+                    </div>
+                    <span className="text-xs text-gray-400 flex-shrink-0 mt-0.5">{activity.time}</span>
+                  </motion.div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-6 text-gray-400 text-sm">Chưa có hoạt động nào</div>
+            )}
           </CardContent>
         </Card>
       </FadeCard>

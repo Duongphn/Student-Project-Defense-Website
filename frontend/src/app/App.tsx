@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { HomePage } from '@/app/components/HomePage';
 import { Dashboard } from '@/app/components/Dashboard';
 import { UploadPage } from '@/app/components/UploadPage';
@@ -23,61 +24,50 @@ export type PageType =
   | 'english'
   | 'profile';
 
-export interface UserProfile {
-  name: string;
-  email: string;
-  major: string;
-  projectTitle: string;
-  englishLevel: 'basic' | 'intermediate' | 'advanced';
-}
+// Re-export UserProfile from AuthContext for backward compat
+export type { UserProfile } from '@/contexts/AuthContext';
 
 // Pages without the main app header (they have their own branding)
 const AUTH_PAGES: PageType[] = ['login', 'register'];
 // Pages with footer
 const FOOTER_PAGES: PageType[] = ['home'];
 
-function App() {
+function AppContent() {
   const [currentPage, setCurrentPage] = useState<PageType>('home');
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const { user, isLoggedIn, isLoading, logout } = useAuth();
 
-  const handleLogin = (email?: string, _password?: string) => {
-    setIsLoggedIn(true);
-    setUserProfile({
-      name: 'Nguyễn Văn An',
-      email: email || 'an.nguyen@university.edu.vn',
-      major: 'Kinh doanh quốc tế',
-      projectTitle: 'Charter Party Bill of Lading (CPBL) & Courier Receipt',
-      englishLevel: 'intermediate',
-    });
-    setCurrentPage('dashboard');
-  };
+  const handleLoginSuccess = () => setCurrentPage('dashboard');
+  const handleRegisterSuccess = () => setCurrentPage('dashboard');
 
-  const handleRegister = (profile: UserProfile) => {
-    setIsLoggedIn(true);
-    setUserProfile(profile);
-    setCurrentPage('dashboard');
-  };
-
-  const handleLogout = () => {
-    setIsLoggedIn(false);
-    setUserProfile(null);
+  const handleLogout = async () => {
+    await logout();
     setCurrentPage('home');
   };
 
   const showHeader = !AUTH_PAGES.includes(currentPage);
   const showFooter = FOOTER_PAGES.includes(currentPage);
 
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50/60 via-white to-purple-50/60">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-10 h-10 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-gray-500">Đang tải...</p>
+        </div>
+      </div>
+    );
+  }
+
   const renderPage = () => {
     switch (currentPage) {
       case 'home':
         return <HomePage onNavigate={setCurrentPage} isLoggedIn={isLoggedIn} />;
       case 'login':
-        return <LoginPage onNavigate={setCurrentPage} onLogin={handleLogin} />;
+        return <LoginPage onNavigate={setCurrentPage} onLoginSuccess={handleLoginSuccess} />;
       case 'register':
-        return <RegisterPage onNavigate={setCurrentPage} onRegister={handleRegister} />;
+        return <RegisterPage onNavigate={setCurrentPage} onRegisterSuccess={handleRegisterSuccess} />;
       case 'dashboard':
-        return <Dashboard onNavigate={setCurrentPage} userProfile={userProfile} />;
+        return <Dashboard onNavigate={setCurrentPage} />;
       case 'upload':
         return <UploadPage onNavigate={setCurrentPage} />;
       case 'analysis':
@@ -85,9 +75,9 @@ function App() {
       case 'qa':
         return <QASimulatorPage onNavigate={setCurrentPage} />;
       case 'english':
-        return <EnglishLearningPage onNavigate={setCurrentPage} userProfile={userProfile} />;
+        return <EnglishLearningPage onNavigate={setCurrentPage} />;
       case 'profile':
-        return <ProfilePage onNavigate={setCurrentPage} userProfile={userProfile} onUpdateProfile={setUserProfile} />;
+        return <ProfilePage onNavigate={setCurrentPage} />;
       default:
         return <HomePage onNavigate={setCurrentPage} isLoggedIn={isLoggedIn} />;
     }
@@ -99,7 +89,7 @@ function App() {
         <Header
           currentPage={currentPage}
           isLoggedIn={isLoggedIn}
-          userProfile={userProfile}
+          userProfile={user}
           onNavigate={setCurrentPage}
           onLogout={handleLogout}
         />
@@ -121,6 +111,14 @@ function App() {
 
       {showFooter && <Footer onNavigate={setCurrentPage} />}
     </div>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }
 

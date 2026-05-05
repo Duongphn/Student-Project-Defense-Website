@@ -5,11 +5,12 @@ import {
   ArrowRight, ArrowLeft, GraduationCap, BookOpen, Check,
   Sparkles,
 } from 'lucide-react';
-import { PageType, UserProfile } from '@/app/App';
+import { PageType } from '@/app/App';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface RegisterPageProps {
   onNavigate: (page: PageType) => void;
-  onRegister: (profile: UserProfile) => void;
+  onRegisterSuccess: () => void;
 }
 
 interface FormData {
@@ -38,7 +39,8 @@ const englishLevels = [
   { value: 'advanced', label: 'Nâng cao', sub: 'C1 – C2', icon: '🌳', desc: 'Thành thạo học thuật' },
 ];
 
-export function RegisterPage({ onNavigate, onRegister }: RegisterPageProps) {
+export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProps) {
+  const { register } = useAuth();
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<FormData>({
     name: '',
@@ -87,17 +89,25 @@ export function RegisterPage({ onNavigate, onRegister }: RegisterPageProps) {
 
   const handleSubmit = async () => {
     setIsLoading(true);
-    await new Promise((r) => setTimeout(r, 1500));
-    setIsLoading(false);
-    setDone(true);
-    await new Promise((r) => setTimeout(r, 1200));
-    onRegister({
-      name: formData.name,
-      email: formData.email,
-      major: formData.major,
-      projectTitle: formData.projectTitle || 'Chưa cập nhật',
-      englishLevel: formData.englishLevel,
-    });
+    setErrors({});
+    try {
+      await register({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        university: formData.university,
+        major: formData.major,
+        projectTitle: formData.projectTitle || '',
+        englishLevel: formData.englishLevel,
+      });
+      setIsLoading(false);
+      setDone(true);
+      await new Promise((r) => setTimeout(r, 1200));
+      onRegisterSuccess();
+    } catch (err: any) {
+      setIsLoading(false);
+      setErrors({ email: err.message || 'Đăng ký thất bại' });
+    }
   };
 
   const steps = [

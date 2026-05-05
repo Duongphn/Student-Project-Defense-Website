@@ -1,0 +1,93 @@
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { authAPI, userAPI, getAccessToken, clearTokens } from '@/services/api';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  university?: string;
+  major: string;
+  projectTitle: string;
+  englishLevel: 'basic' | 'intermediate' | 'advanced';
+  avatar?: string;
+  streak: number;
+}
+
+interface AuthContextValue {
+  user: UserProfile | null;
+  isLoggedIn: boolean;
+  isLoading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; englishLevel?: string }) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+  setUser: (u: UserProfile | null) => void;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Restore session on mount
+  useEffect(() => {
+    const restore = async () => {
+      if (!getAccessToken()) { setIsLoading(false); return; }
+      try {
+        const profile = await userAPI.getProfile();
+        setUser(mapUser(profile));
+      } catch {
+        clearTokens();
+      }
+      setIsLoading(false);
+    };
+    restore();
+  }, []);
+
+  const login = async (email: string, password: string) => {
+    const u = await authAPI.login(email, password);
+    setUser(mapUser(u));
+  };
+
+  const register = async (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; englishLevel?: string }) => {
+    const u = await authAPI.register(body);
+    setUser(mapUser(u));
+  };
+
+  const logout = async () => {
+    await authAPI.logout();
+    setUser(null);
+  };
+
+  const refreshUser = async () => {
+    const profile = await userAPI.getProfile();
+    setUser(mapUser(profile));
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, isLoggedIn: !!user, isLoading, login, register, logout, refreshUser, setUser }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be inside AuthProvider');
+  return ctx;
+}
+
+function mapUser(raw: any): UserProfile {
+  return {
+    id: raw.id || raw._id,
+    name: raw.name || '',
+    email: raw.email || '',
+    university: raw.university || '',
+    major: raw.major || '',
+    projectTitle: raw.projectTitle || '',
+    englishLevel: raw.englishLevel || 'intermediate',
+    avatar: raw.avatar || '',
+    streak: raw.streak || 0,
+  };
+}

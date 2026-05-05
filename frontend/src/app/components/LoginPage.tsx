@@ -11,10 +11,11 @@ import {
   Star,
 } from "lucide-react";
 import { PageType } from "@/app/App";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface LoginPageProps {
   onNavigate: (page: PageType) => void;
-  onLogin: (email: string, password: string) => void;
+  onLoginSuccess: () => void;
 }
 
 const features = [
@@ -33,8 +34,9 @@ const testimonial = {
 
 export function LoginPage({
   onNavigate,
-  onLogin,
+  onLoginSuccess,
 }: LoginPageProps) {
+  const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -49,9 +51,14 @@ export function LoginPage({
     }
     setIsLoading(true);
     setError("");
-    await new Promise((r) => setTimeout(r, 1200));
-    setIsLoading(false);
-    onLogin(email, password);
+    try {
+      await login(email, password);
+      onLoginSuccess();
+    } catch (err: any) {
+      setError(err.message || "Đăng nhập thất bại");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

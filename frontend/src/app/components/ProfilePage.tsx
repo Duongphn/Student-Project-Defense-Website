@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { User, Mail, BookOpen, FileText, Save, Edit2, Camera, Award, Calendar, TrendingUp } from 'lucide-react';
-import { PageType, UserProfile } from '@/app/App';
+import { PageType } from '@/app/App';
+import { useAuth, UserProfile } from '@/contexts/AuthContext';
+import { userAPI, dashboardAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -10,8 +12,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 interface ProfilePageProps {
   onNavigate: (page: PageType) => void;
-  userProfile: UserProfile | null;
-  onUpdateProfile: (profile: UserProfile) => void;
 }
 
 const levelMap = {
@@ -27,28 +27,43 @@ const achievements = [
   { icon: '💬', label: '12 lần Q&A', desc: 'Luyện tập', color: 'from-green-50 to-teal-50', border: 'border-green-200' },
 ];
 
-export function ProfilePage({ onNavigate, userProfile, onUpdateProfile }: ProfilePageProps) {
+export function ProfilePage({ onNavigate }: ProfilePageProps) {
+  const { user, refreshUser } = useAuth();
   const [formData, setFormData] = useState<UserProfile>(
-    userProfile || {
+    user || {
+      id: '',
       name: '',
       email: '',
       major: '',
       projectTitle: '',
       englishLevel: 'intermediate',
+      streak: 0,
     }
   );
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [stats, setStats] = useState<any>(null);
+
+  useEffect(() => {
+    dashboardAPI.getStats().then(setStats).catch(() => {});
+  }, []);
 
   const handleSave = async () => {
     setIsSaving(true);
-    await new Promise((r) => setTimeout(r, 900));
-    onUpdateProfile(formData);
+    try {
+      await userAPI.updateProfile({
+        name: formData.name,
+        major: formData.major,
+        projectTitle: formData.projectTitle,
+        englishLevel: formData.englishLevel,
+      });
+      await refreshUser();
+      setIsEditing(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch { /* ignore */ }
     setIsSaving(false);
-    setIsEditing(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
   };
 
   const initials = formData.name
@@ -160,10 +175,10 @@ export function ProfilePage({ onNavigate, userProfile, onUpdateProfile }: Profil
             <CardContent>
               <div className="space-y-3">
                 {[
-                  { label: 'Tài liệu đã tải', value: '5', icon: '📄' },
-                  { label: 'Lần luyện Q&A', value: '12', icon: '🎯' },
-                  { label: 'Từ vựng đã học', value: '48', icon: '📚' },
-                  { label: 'Điểm cao nhất', value: '8.5/10', icon: '⭐' },
+                  { label: 'Tài liệu đã tải', value: String(stats?.documents ?? 0), icon: '📄' },
+                  { label: 'Lần luyện Q&A', value: String(stats?.qaCount ?? 0), icon: '🎯' },
+                  { label: 'Từ vựng đã học', value: String(stats?.vocabCount ?? 0), icon: '📚' },
+                  { label: 'Điểm cao nhất', value: `${stats?.bestScore ?? 0}/10`, icon: '⭐' },
                 ].map((stat) => (
                   <div key={stat.label} className="flex items-center justify-between py-1.5">
                     <div className="flex items-center gap-2 text-sm text-gray-600">
