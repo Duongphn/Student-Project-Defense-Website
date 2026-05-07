@@ -1,155 +1,219 @@
-/**
- * Mock AI Service — trả về dữ liệu giả lập cho phân tích AI.
- * Sau này sẽ thay bằng OpenAI/Gemini API thực.
- */
+import { GoogleGenAI } from '@google/genai';
+import fs from 'fs';
+import path from 'path';
+import { env } from '../config/env';
+const pdfParse = require('pdf-parse');
+
+// Use the API key from environment variables
+const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+
 export class AIService {
-  /** Generate mock analysis result for a document */
-  static generateAnalysis(documentType: string) {
-    const reportScore = this.randomScore(6.5, 9.0);
-    const contentScore = this.randomScore(6.0, 8.5);
-    const performanceScore = this.randomScore(5.5, 8.0);
-    const qaScore = this.randomScore(6.0, 9.0);
-
-    const overallScore = parseFloat(
-      (reportScore * 0.4 + contentScore * 0.25 + performanceScore * 0.2 + qaScore * 0.15).toFixed(1)
-    );
-
-    return {
-      overallScore,
-      report: {
-        score: reportScore,
-        criteria: [
-          { name: 'Research problem', score: this.randomScore(6, 9), sublabel: 'Vấn đề nghiên cứu rõ ràng' },
-          { name: 'Literature review', score: this.randomScore(5, 8), sublabel: 'Tổng quan tài liệu đầy đủ' },
-          { name: 'Methodology', score: this.randomScore(6, 9), sublabel: 'Phương pháp phù hợp' },
-          { name: 'Data analysis', score: this.randomScore(6, 8), sublabel: 'Phân tích dữ liệu chính xác' },
-          { name: 'Results', score: this.randomScore(6, 9), sublabel: 'Kết quả rõ ràng' },
-          { name: 'Discussion', score: this.randomScore(5, 8), sublabel: 'Bàn luận sâu sắc' },
-          { name: 'Conclusion', score: this.randomScore(6, 9), sublabel: 'Kết luận logic' },
-          { name: 'References', score: this.randomScore(7, 9), sublabel: 'Trích dẫn đúng chuẩn' },
-          { name: 'Format', score: this.randomScore(7, 9), sublabel: 'Trình bày chuyên nghiệp' },
-        ],
-        strengths: [
-          'Vấn đề nghiên cứu được xác định rõ ràng và có tính thực tiễn cao',
-          'Phương pháp nghiên cứu phù hợp với mục tiêu đề tài',
-          'Trình bày slide chuyên nghiệp, có hình ảnh minh hoạ',
-        ],
-        improvements: [
-          'Phần Literature review cần mở rộng thêm nguồn quốc tế',
-          'Cần bổ sung thêm phân tích dữ liệu định lượng',
-        ],
-        suggestions: [
-          'Thêm biểu đồ so sánh kết quả với các nghiên cứu trước',
-          'Bổ sung phần hạn chế của nghiên cứu và hướng phát triển',
-        ],
-      },
-      content: {
-        score: contentScore,
-        criteria: [
-          { name: 'Academic vocabulary', score: this.randomScore(6, 9), level: 'Intermediate', note: 'Phù hợp với trình độ' },
-          { name: 'Grammar accuracy', score: this.randomScore(6, 8), level: 'Good', note: 'Một vài lỗi nhỏ' },
-          { name: 'Coherence', score: this.randomScore(6, 9), level: 'Good', note: 'Logic mạch lạc' },
-          { name: 'Argument strength', score: this.randomScore(5, 8), level: 'Fair', note: 'Cần bổ sung dẫn chứng' },
-          { name: 'Clarity', score: this.randomScore(7, 9), level: 'Good', note: 'Rõ ràng, dễ hiểu' },
-          { name: 'Technical terms', score: this.randomScore(6, 8), level: 'Good', note: 'Sử dụng đúng thuật ngữ' },
-        ],
-        strengths: [
-          'Sử dụng từ vựng học thuật phong phú',
-          'Cấu trúc câu đa dạng và chính xác',
-        ],
-        suggestions: [
-          'Tăng cường sử dụng các cụm từ liên kết (transition words)',
-          'Bổ sung thêm các thuật ngữ chuyên ngành tiếng Anh',
-        ],
-      },
-      performance: {
-        score: performanceScore,
-        criteria: [
-          { name: 'Pronunciation', score: this.randomScore(5, 8), sublabel: 'Phát âm tương đối rõ ràng' },
-          { name: 'Fluency', score: this.randomScore(5, 8), sublabel: 'Nói tương đối trôi chảy' },
-          { name: 'Pace', score: this.randomScore(6, 8), sublabel: 'Tốc độ vừa phải' },
-          { name: 'Eye contact', score: this.randomScore(5, 7), sublabel: 'Cần cải thiện giao tiếp bằng mắt' },
-          { name: 'Body language', score: this.randomScore(5, 8), sublabel: 'Ngôn ngữ cơ thể tự nhiên' },
-          { name: 'Voice variation', score: this.randomScore(5, 7), sublabel: 'Cần thay đổi ngữ điệu đa dạng hơn' },
-        ],
-        metrics: {
-          speakingSpeed: `${Math.floor(Math.random() * 30 + 130)} wpm`,
-          pauseRate: `${Math.floor(Math.random() * 10 + 8)}%`,
-          fillerWords: `${Math.floor(Math.random() * 5 + 2)} lần/phút`,
-          pronunciation: `${Math.floor(Math.random() * 15 + 75)}%`,
-          bodyLanguage: `${Math.floor(Math.random() * 15 + 65)}%`,
-          voiceVariation: `${Math.floor(Math.random() * 20 + 60)}%`,
-        },
-        strengths: [
-          'Tốc độ nói phù hợp với bài thuyết trình',
-          'Giọng nói tự tin và rõ ràng',
-        ],
-        suggestions: [
-          'Luyện tập phát âm các thuật ngữ chuyên ngành',
-          'Sử dụng ngữ điệu đa dạng hơn để thu hút người nghe',
-          'Tăng cường giao tiếp bằng mắt với hội đồng',
-        ],
-        overallComment: 'Bạn đã thể hiện khá tốt phần thuyết trình. Cần cải thiện thêm phát âm và ngữ điệu để tạo ấn tượng mạnh hơn.',
-      },
-      qaScore,
-    };
-  }
-
-  /** Generate mock Q&A questions for a document */
-  static generateQuestions(count: number, difficulty: string) {
-    const allQuestions: Array<{ question: string; difficulty: 'easy' | 'medium' | 'hard'; category: string }> = [
-      { question: 'What is the main research problem that your thesis addresses?', difficulty: 'easy', category: 'Research Problem' },
-      { question: 'How did you conduct your literature review? What key sources did you rely on?', difficulty: 'easy', category: 'Literature Review' },
-      { question: 'Can you explain your research methodology and why you chose this approach?', difficulty: 'medium', category: 'Methodology' },
-      { question: 'What are the limitations of your study and how might they affect your results?', difficulty: 'medium', category: 'Limitations' },
-      { question: 'How do your findings compare with previous research in this area?', difficulty: 'medium', category: 'Discussion' },
-      { question: 'What practical implications does your research have for the industry?', difficulty: 'hard', category: 'Implications' },
-      { question: 'If you could redo your research, what would you change and why?', difficulty: 'hard', category: 'Critical Thinking' },
-      { question: 'How does your research contribute to the existing body of knowledge?', difficulty: 'medium', category: 'Contribution' },
-      { question: 'Can you describe the data collection process in detail?', difficulty: 'easy', category: 'Data Collection' },
-      { question: 'What ethical considerations did you take into account during your research?', difficulty: 'hard', category: 'Ethics' },
-    ];
-
-    let filtered = allQuestions;
-    if (difficulty !== 'mixed') {
-      filtered = allQuestions.filter(q => q.difficulty === difficulty);
+  /**
+   * Helper function to extract text from an uploaded file
+   */
+  static async extractTextFromFile(fileUrl: string, type: string): Promise<string> {
+    const filePath = path.resolve(fileUrl.replace('/uploads/', 'uploads/'));
+    
+    if (!fs.existsSync(filePath)) {
+      return 'Nội dung tài liệu không khả dụng do không tìm thấy file.';
     }
-
-    // Shuffle and pick
-    const shuffled = [...filtered].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, Math.min(count, shuffled.length)).map(q => ({
-      ...q,
-      userAnswer: '',
-      aiScore: 0,
-      criteria: [],
-      aiFeedback: '',
-      betterAnswer: '',
-    }));
+    
+    if (type === 'pdf') {
+      try {
+        const dataBuffer = fs.readFileSync(filePath);
+        const data = await pdfParse(dataBuffer);
+        return data.text;
+      } catch (err) {
+        console.error('Error parsing PDF', err);
+        return 'Lỗi khi đọc file PDF.';
+      }
+    }
+    
+    // For PPT or video, we could implement other parsers, but for now we return a placeholder.
+    return `Nội dung văn bản không khả dụng cho định dạng ${type}.`;
   }
 
-  /** Grade a user's answer (mock) */
-  static gradeAnswer(question: string, answer: string) {
-    const relevanceScore = Math.floor(Math.random() * 25 + 65);
-    const depthScore = Math.floor(Math.random() * 30 + 55);
-    const clarityScore = Math.floor(Math.random() * 20 + 70);
-    const evidenceScore = Math.floor(Math.random() * 30 + 50);
+  /**
+   * Generate an analysis result for a document using Gemini AI.
+   * This uses STRICT MODE prompt to prevent hallucination.
+   */
+  static async generateAnalysis(document: any) {
+    const textContent = await this.extractTextFromFile(document.fileUrl, document.type);
+    
+    const prompt = `YÊU CẦU TỐI THƯỢNG (CRITICAL SYSTEM INSTRUCTION):
+1. BẠN CHỈ ĐƯỢC PHÉP sử dụng thông tin có trong tài liệu được đính kèm.
+2. TUYỆT ĐỐI KHÔNG sử dụng kiến thức bên ngoài, KHÔNG tự bịa ra số liệu, thuật ngữ hay lý thuyết nếu nó không xuất hiện trong tài liệu.
+3. Nếu tài liệu thiếu thông tin (ví dụ: thiếu mô tả thuật toán), hãy chỉ rõ "Tài liệu không đề cập" và cho điểm phù hợp.
 
-    const avgScore = parseFloat(((relevanceScore + depthScore + clarityScore + evidenceScore) / 4 / 10).toFixed(1));
+Tài liệu đồ án:
+"""
+${textContent.substring(0, 150000)}
+"""
 
-    return {
-      aiScore: avgScore,
-      criteria: [
-        { key: 'relevance', label: 'Độ liên quan', sublabel: 'Câu trả lời đúng trọng tâm câu hỏi', score: relevanceScore },
-        { key: 'depth', label: 'Chiều sâu', sublabel: 'Phân tích chi tiết, có dẫn chứng', score: depthScore },
-        { key: 'clarity', label: 'Rõ ràng', sublabel: 'Trình bày mạch lạc, dễ hiểu', score: clarityScore },
-        { key: 'evidence', label: 'Dẫn chứng', sublabel: 'Có số liệu hoặc ví dụ cụ thể', score: evidenceScore },
-      ],
-      aiFeedback: `Câu trả lời của bạn thể hiện sự hiểu biết về vấn đề. Điểm mạnh: trình bày rõ ràng và logic. Cần cải thiện: bổ sung thêm dẫn chứng cụ thể và số liệu để tăng tính thuyết phục.`,
-      betterAnswer: `A comprehensive answer should include: 1) A clear definition of the concept, 2) Specific examples from your research, 3) Data or statistics to support your claims, 4) Connection to the broader research context, and 5) Acknowledgment of alternative perspectives.`,
-    };
+Hãy đánh giá đồ án này. Trả về đúng định dạng JSON sau, không có markdown formatting hay text khác:
+{
+  "overallScore": number (0-10, 1 chữ số thập phân),
+  "report": {
+    "score": number,
+    "criteria": [
+      { "name": "Research problem", "score": number, "sublabel": "Mô tả ngắn" },
+      { "name": "Literature review", "score": number, "sublabel": "Mô tả ngắn" },
+      { "name": "Methodology", "score": number, "sublabel": "Mô tả ngắn" },
+      { "name": "Data analysis", "score": number, "sublabel": "Mô tả ngắn" },
+      { "name": "Results", "score": number, "sublabel": "Mô tả ngắn" },
+      { "name": "Conclusion", "score": number, "sublabel": "Mô tả ngắn" }
+    ],
+    "strengths": [string],
+    "improvements": [string],
+    "suggestions": [string]
+  },
+  "content": {
+    "score": number,
+    "criteria": [
+      { "name": "Academic vocabulary", "score": number, "level": "Mức độ (ví dụ: Good, Intermediate)", "note": "Nhận xét" },
+      { "name": "Grammar accuracy", "score": number, "level": "Mức độ", "note": "Nhận xét" },
+      { "name": "Coherence", "score": number, "level": "Mức độ", "note": "Nhận xét" },
+      { "name": "Clarity", "score": number, "level": "Mức độ", "note": "Nhận xét" }
+    ],
+    "strengths": [string],
+    "suggestions": [string]
+  },
+  "performance": {
+    "score": number,
+    "criteria": [
+      { "name": "Structure", "score": number, "sublabel": "Mô tả" },
+      { "name": "Depth of detail", "score": number, "sublabel": "Mô tả" }
+    ],
+    "metrics": {
+      "speakingSpeed": "N/A",
+      "pauseRate": "N/A",
+      "fillerWords": "N/A",
+      "pronunciation": "N/A",
+      "bodyLanguage": "N/A",
+      "voiceVariation": "N/A"
+    },
+    "strengths": ["Dựa trên cấu trúc văn bản", "Cách tổ chức thông tin"],
+    "suggestions": ["Cần làm rõ thêm ở phần ..."],
+    "overallComment": "Nhận xét tổng quan về chất lượng tài liệu và sự chuẩn bị."
+  },
+  "qaScore": number (0)
+}`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+      }
+    });
+
+    const resultText = response.text || '';
+    try {
+      return JSON.parse(resultText);
+    } catch (e) {
+      console.error('Parse JSON failed for generateAnalysis:', e, resultText);
+      throw new Error('AI analysis failed to produce valid JSON');
+    }
   }
 
-  private static randomScore(min: number, max: number): number {
-    return parseFloat((Math.random() * (max - min) + min).toFixed(1));
+  /**
+   * Generate Q&A questions for a document using Gemini AI.
+   * Enforces quoting the document.
+   */
+  static async generateQuestions(document: any, count: number, difficulty: string) {
+    const textContent = document ? await this.extractTextFromFile(document.fileUrl, document.type) : 'Không có nội dung.';
+    
+    const prompt = `SYSTEM: Bạn là hội đồng phản biện. Đọc kỹ đồ án đính kèm.
+Nhiệm vụ: Tạo ra ${count} câu hỏi phản biện, mức độ khó (dựa trên thang đo tư duy): ${difficulty}.
+
+LUẬT QUAN TRỌNG:
+1. TẤT CẢ câu hỏi phải được bắt nguồn từ một "Trích dẫn cụ thể" (Quote) có trong đồ án.
+2. Không hỏi lý thuyết suông. Hãy hỏi về những giới hạn, sai số, lý do lựa chọn công nghệ, hoặc quyết định cụ thể mà sinh viên đã viết trong báo cáo.
+
+Tài liệu:
+"""
+${textContent.substring(0, 150000)}
+"""
+
+Hãy trả về định dạng JSON array với format sau, không có markdown formatting hay text khác:
+[
+  {
+    "quote": "Câu trích dẫn chính xác từ bài làm của sinh viên",
+    "question": "Câu hỏi phản biện",
+    "difficulty": "${difficulty}",
+    "category": "Danh mục (ví dụ: Methodology, Results, Limitations)"
+  }
+]`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+      }
+    });
+
+    try {
+      const qList = JSON.parse(response.text || '[]');
+      return qList.map((q: any) => ({
+        ...q,
+        userAnswer: '',
+        aiScore: 0,
+        criteria: [],
+        aiFeedback: '',
+        betterAnswer: '',
+      }));
+    } catch (e) {
+      console.error('Parse JSON failed for generateQuestions:', e, response.text);
+      throw new Error('AI question generation failed to produce valid JSON');
+    }
+  }
+
+  /**
+   * Grade a user's answer using Gemini AI and Google Search Grounding to verify external facts.
+   */
+  static async gradeAnswer(questionObj: any, answer: string, document?: any) {
+    const textContent = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
+
+    const prompt = `Bạn là hội đồng phản biện chấm điểm câu trả lời của sinh viên.
+Tài liệu của sinh viên:
+"""
+${textContent.substring(0, 50000)}
+"""
+
+Câu trích dẫn từ đồ án: "${questionObj.quote}"
+Câu hỏi: "${questionObj.question}"
+Câu trả lời của sinh viên: "${answer}"
+
+Hãy đánh giá câu trả lời của sinh viên dựa trên độ chính xác thực tế, kiến thức trong tài liệu và các nguồn thông tin uy tín.
+Trả về kết quả dưới định dạng JSON sau, không có markdown formatting hay text khác:
+{
+  "aiScore": number (0-10, có 1 chữ số thập phân),
+  "criteria": [
+    { "key": "relevance", "label": "Độ liên quan", "sublabel": "Đúng trọng tâm câu hỏi", "score": number },
+    { "key": "depth", "label": "Chiều sâu", "sublabel": "Phân tích chi tiết, có dẫn chứng", "score": number },
+    { "key": "clarity", "label": "Rõ ràng", "sublabel": "Trình bày mạch lạc, dễ hiểu", "score": number },
+    { "key": "evidence", "label": "Dẫn chứng thực tế", "sublabel": "Độ chính xác của kiến thức chuyên môn", "score": number }
+  ],
+  "aiFeedback": "Nhận xét chi tiết về điểm mạnh, điểm yếu, và tính chính xác của các luận điểm sinh viên đưa ra.",
+  "betterAnswer": "Câu trả lời mẫu gợi ý"
+}`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        // Enable Google Search Grounding
+        tools: [{ googleSearch: {} }],
+      }
+    });
+
+    try {
+      return JSON.parse(response.text || '{}');
+    } catch (e) {
+      console.error('Parse JSON failed for gradeAnswer:', e, response.text);
+      throw new Error('AI grading failed to produce valid JSON');
+    }
   }
 }

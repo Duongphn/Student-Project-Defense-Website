@@ -13,6 +13,7 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('uploads'),
   MAX_FILE_SIZE: z.string().default('524288000'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
+  GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
 });
 
 const parsed = envSchema.safeParse(process.env);

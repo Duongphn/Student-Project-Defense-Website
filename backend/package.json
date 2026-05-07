@@ -7,11 +7,16 @@
     "build": "tsc",
     "start": "node dist/app.js"
   },
-  "keywords": ["thesis", "defense", "api"],
+  "keywords": [
+    "thesis",
+    "defense",
+    "api"
+  ],
   "author": "",
   "license": "ISC",
   "description": "ThesisCore Backend API - Student Project Defense Platform",
   "dependencies": {
+    "@google/genai": "^1.52.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
@@ -19,6 +24,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.6.1",
     "multer": "^2.1.1",
+    "pdf-parse": "^2.4.5",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -28,6 +34,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.1.0",
     "@types/node": "^25.6.0",
+    "@types/pdf-parse": "^1.1.5",
     "nodemon": "^3.1.14",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3"

@@ -5,11 +5,13 @@ import { AIService } from '../services/ai.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { DocumentModel } from '../models/Document';
 
 export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { count = 5, difficulty = 'mixed' } = req.body;
 
-  const questions = AIService.generateQuestions(count, difficulty);
+  const doc = await DocumentModel.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
+  const questions = await AIService.generateQuestions(doc, count, difficulty);
 
   const session = await QASession.create({
     userId: req.user._id,
@@ -31,7 +33,8 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
   if (questionIndex >= session.questions.length) throw ApiError.badRequest('Câu hỏi không hợp lệ');
 
   const question = session.questions[questionIndex];
-  const grading = AIService.gradeAnswer(question.question, answer);
+  const doc = await DocumentModel.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
+  const grading = await AIService.gradeAnswer(question, answer, doc);
 
   // Update the question with answer and grading
   session.questions[questionIndex].userAnswer = answer;
