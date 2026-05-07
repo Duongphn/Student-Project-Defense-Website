@@ -15,8 +15,8 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   const lastAnalysis = await AnalysisResult.findOne({ userId: req.user._id })
     .sort({ createdAt: -1 });
 
-  // Generate mock analysis
-  const mockData = AIService.generateAnalysis(doc.type);
+  // Generate AI analysis
+  const mockData = await AIService.generateAnalysis(doc);
 
   const analysis = await AnalysisResult.create({
     documentId: doc._id,

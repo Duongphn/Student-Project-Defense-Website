@@ -7,6 +7,7 @@ import {
 import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
+import { documentAPI } from '@/services/api';
 
 interface UploadPageProps {
   onNavigate: (page: PageType) => void;
@@ -18,7 +19,7 @@ interface UploadedFile {
   type: 'ppt' | 'pdf' | 'video';
   size: string;
   uploadDate: string;
-  status: 'analyzing' | 'done' | 'error';
+  status: 'uploading' | 'analyzing' | 'done' | 'error';
   score?: number;
 }
 
@@ -56,42 +57,92 @@ const fileTypeConfig = {
 };
 
 export function UploadPage({ onNavigate }: UploadPageProps) {
-  const [files, setFiles] = useState<UploadedFile[]>([
-    { id: '1', name: 'Slide_BaoVe_Final.pptx', type: 'ppt', size: '4.2 MB', uploadDate: '25/01/2026', status: 'done', score: 82 },
-    { id: '2', name: 'BaoCao_DoAn_v3.pdf', type: 'pdf', size: '2.8 MB', uploadDate: '24/01/2026', status: 'done', score: 78 },
-    { id: '3', name: 'Video_ThuyetTrinh_Final.mp4', type: 'video', size: '125 MB', uploadDate: '23/01/2026', status: 'done', score: 75 },
-  ]);
+  const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const dropRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const simulateUpload = async (type: 'ppt' | 'pdf' | 'video') => {
-    const id = Date.now().toString();
-    const ext = type === 'ppt' ? 'pptx' : type === 'pdf' ? 'pdf' : 'mp4';
-    const names: Record<string, string> = { ppt: 'New_Slide.pptx', pdf: 'New_Report.pdf', video: 'New_Video.mp4' };
+  // Fetch documents on mount
+  import('react').then(({ useEffect }) => {
+    useEffect(() => {
+      loadDocuments();
+    }, []);
+  });
 
-    const newFile: UploadedFile = {
-      id,
-      name: names[type],
-      type,
-      size: '1.5 MB',
-      uploadDate: new Date().toLocaleDateString('vi-VN'),
-      status: 'analyzing',
-    };
-    setFiles((prev) => [newFile, ...prev]);
-    setUploadingId(id);
-
-    await new Promise((r) => setTimeout(r, 2500));
-    setFiles((prev) =>
-      prev.map((f) =>
-        f.id === id ? { ...f, status: 'done', score: Math.floor(Math.random() * 20) + 70 } : f
-      )
-    );
-    setUploadingId(null);
+  const loadDocuments = async () => {
+    try {
+      const docs = await documentAPI.list();
+      setFiles(
+        docs.map((d: any) => ({
+          id: d._id,
+          name: d.name,
+          type: d.type,
+          size: d.fileSize,
+          uploadDate: new Date(d.createdAt).toLocaleDateString('vi-VN'),
+          status: d.status,
+          score: d.score ? d.score / 10 : undefined, // Assuming backend score is 0-100, wait backend scales score to 0-100 if we used Math.round(overallScore * 10) in controller
+        }))
+      );
+    } catch (error) {
+      console.error('Failed to load documents:', error);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setFiles((prev) => prev.filter((f) => f.id !== id));
+  const handleUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const processUpload = async (file: File) => {
+    try {
+      // 1. Upload file
+      const uploaded = await documentAPI.upload(file);
+      const newFile: UploadedFile = {
+        id: uploaded._id,
+        name: uploaded.name,
+        type: uploaded.type,
+        size: uploaded.fileSize,
+        uploadDate: new Date(uploaded.createdAt).toLocaleDateString('vi-VN'),
+        status: 'analyzing',
+      };
+      
+      setFiles((prev) => [newFile, ...prev]);
+      setUploadingId(newFile.id);
+
+      // 2. Trigger analysis
+      try {
+        await documentAPI.analyze(newFile.id);
+        // Refresh documents after analysis
+        loadDocuments();
+      } catch (analyzeError) {
+        console.error('Analysis error:', analyzeError);
+        setFiles((prev) =>
+          prev.map((f) => (f.id === newFile.id ? { ...f, status: 'error' } : f))
+        );
+      } finally {
+        setUploadingId(null);
+      }
+    } catch (error) {
+      console.error('Upload failed:', error);
+      alert('Tải lên thất bại. Vui lòng thử lại.');
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      processUpload(e.target.files[0]);
+    }
+    // reset input
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await documentAPI.delete(id);
+      setFiles((prev) => prev.filter((f) => f.id !== id));
+    } catch (error) {
+      console.error('Delete failed:', error);
+    }
   };
 
   return (
@@ -109,7 +160,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
             key={type}
             className={`bg-white rounded-2xl border-2 ${cfg.border} p-6 text-center group hover:shadow-lg transition-all cursor-pointer relative overflow-hidden`}
             whileHover={{ y: -4, scale: 1.01 }}
-            onClick={() => simulateUpload(type)}
+            onClick={handleUploadClick}
           >
             <div className={`absolute inset-0 bg-gradient-to-br ${cfg.gradient} opacity-0 group-hover:opacity-5 transition-opacity`} />
             <div className={`w-16 h-16 ${cfg.bg} rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform`}>
@@ -133,9 +184,22 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         }`}
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setIsDragging(false); simulateUpload('ppt'); }}
+        onDrop={(e) => { 
+          e.preventDefault(); 
+          setIsDragging(false); 
+          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            processUpload(e.dataTransfer.files[0]);
+          }
+        }}
         whileHover={{ scale: 1.005 }}
       >
+        <input 
+          type="file" 
+          ref={fileInputRef} 
+          className="hidden" 
+          onChange={handleFileChange}
+          accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov" 
+        />
         <div className="p-12 text-center">
           <motion.div
             animate={isDragging ? { scale: 1.15, y: -5 } : { scale: 1, y: 0 }}

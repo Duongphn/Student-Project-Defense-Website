@@ -78,7 +78,7 @@ export const documentAPI = {
   upload: (file: File) => {
     const form = new FormData();
     form.append('file', file);
-    return fetchAPI('/documents', { method: 'POST', body: form });
+    return fetchAPI('/documents/upload', { method: 'POST', body: form });
   },
   get: (id: string) => fetchAPI(`/documents/${id}`),
   delete: (id: string) => fetchAPI(`/documents/${id}`, { method: 'DELETE' }),
