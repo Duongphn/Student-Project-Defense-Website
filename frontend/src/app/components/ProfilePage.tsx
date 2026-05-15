@@ -20,6 +20,12 @@ const levelMap = {
   advanced: { label: 'Nâng cao (C1-C2)', color: 'text-purple-700', bg: 'bg-purple-50', border: 'border-purple-200' },
 };
 
+const presentationModeMap = {
+  thesis_defense: { label: 'Bảo vệ đồ án', topicLabel: 'Tên đề tài', helper: 'AI cá nhân hóa theo đề tài đồ án của bạn' },
+  class_presentation: { label: 'Bài tập nhóm / Trên lớp', topicLabel: 'Chủ đề thuyết trình', helper: 'AI cá nhân hóa theo bài thuyết trình môn học' },
+  competition: { label: 'Cuộc thi', topicLabel: 'Dự án thi', helper: 'AI cá nhân hóa theo pitch/demo cuộc thi' },
+} as const;
+
 const achievements = [
   { icon: '🔥', label: '7 ngày liên tiếp', desc: 'Chuỗi luyện tập', color: 'from-orange-50 to-red-50', border: 'border-orange-200' },
   { icon: '🎯', label: 'Điểm 8.5/10', desc: 'Kỷ lục cá nhân', color: 'from-blue-50 to-indigo-50', border: 'border-blue-200' },
@@ -36,6 +42,8 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
       email: '',
       major: '',
       projectTitle: '',
+      presentationMode: 'thesis_defense',
+      presentationTopic: '',
       englishLevel: 'intermediate',
       streak: 0,
     }
@@ -56,6 +64,8 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
         name: formData.name,
         major: formData.major,
         projectTitle: formData.projectTitle,
+        presentationMode: formData.presentationMode,
+        presentationTopic: formData.presentationTopic || formData.projectTitle,
         englishLevel: formData.englishLevel,
       });
       await refreshUser();
@@ -71,6 +81,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
     : 'U';
 
   const levelCfg = levelMap[formData.englishLevel];
+  const modeCfg = presentationModeMap[formData.presentationMode || 'thesis_defense'];
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -127,7 +138,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     </div>
                     <div className="flex items-start gap-2 text-sm text-gray-600">
                       <FileText size={14} className="text-purple-500 flex-shrink-0 mt-0.5" />
-                      <span className="line-clamp-2 leading-relaxed">{formData.projectTitle || 'Chưa cập nhật'}</span>
+                      <span className="line-clamp-2 leading-relaxed">{formData.presentationTopic || formData.projectTitle || 'Chưa cập nhật'}</span>
                     </div>
                     <div className="flex items-center gap-2 text-sm text-gray-600">
                       <Calendar size={14} className="text-green-500 flex-shrink-0" />
@@ -260,6 +271,26 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
               </div>
 
               <div className="space-y-2">
+                <Label htmlFor="presentationMode">Chế độ thuyết trình</Label>
+                <Select
+                  value={formData.presentationMode || 'thesis_defense'}
+                  onValueChange={(v: 'thesis_defense' | 'class_presentation' | 'competition') =>
+                    setFormData({ ...formData, presentationMode: v })
+                  }
+                  disabled={!isEditing}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="thesis_defense">🎓 Bảo vệ đồ án</SelectItem>
+                    <SelectItem value="class_presentation">📚 Bài tập nhóm / Trên lớp</SelectItem>
+                    <SelectItem value="competition">🏆 Cuộc thi</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
                 <Label htmlFor="englishLevel">Trình độ tiếng Anh</Label>
                 <Select
                   value={formData.englishLevel}
@@ -310,26 +341,26 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-purple-600" />
-                Thông tin đề tài
+                Thông tin thuyết trình
               </CardTitle>
-              <CardDescription>AI sẽ cá nhân hóa bài học theo đề tài của bạn</CardDescription>
+              <CardDescription>{modeCfg.helper}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="projectTitle">Tên đề tài</Label>
+                <Label htmlFor="projectTitle">{modeCfg.topicLabel}</Label>
                 <Input
                   id="projectTitle"
-                  value={formData.projectTitle}
-                  onChange={(e) => setFormData({ ...formData, projectTitle: e.target.value })}
+                  value={formData.presentationTopic || formData.projectTitle}
+                  onChange={(e) => setFormData({ ...formData, projectTitle: e.target.value, presentationTopic: e.target.value })}
                   disabled={!isEditing}
-                  placeholder="Ví dụ: Charter Party Bill of Lading (CPBL) & Courier Receipt..."
+                  placeholder="Ví dụ: Phân tích chiến lược Marketing của Vinamilk..."
                 />
               </div>
 
-              {!isEditing && formData.projectTitle && (
+              {!isEditing && (formData.presentationTopic || formData.projectTitle) && (
                 <div className="p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl border border-blue-100">
-                  <p className="text-xs text-blue-500 font-medium mb-1">AI đang cá nhân hóa theo đề tài:</p>
-                  <p className="text-sm text-gray-700 font-medium">{formData.projectTitle}</p>
+                  <p className="text-xs text-blue-500 font-medium mb-1">AI đang cá nhân hóa theo {modeCfg.label.toLowerCase()}:</p>
+                  <p className="text-sm text-gray-700 font-medium">{formData.presentationTopic || formData.projectTitle}</p>
                 </div>
               )}
             </CardContent>

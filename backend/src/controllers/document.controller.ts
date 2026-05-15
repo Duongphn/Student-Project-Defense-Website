@@ -8,10 +8,11 @@ import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { FILE_TYPES } from '../utils/constants';
 
-function getFileType(filename: string): 'ppt' | 'pdf' | 'video' {
+function getFileType(filename: string): 'ppt' | 'pdf' | 'video' | 'outline' {
   const ext = path.extname(filename).toLowerCase();
   if (FILE_TYPES.ppt.includes(ext as any)) return 'ppt';
   if (FILE_TYPES.pdf.includes(ext as any)) return 'pdf';
+  if (FILE_TYPES.outline.includes(ext as any)) return 'outline';
   return 'video';
 }
 

@@ -8,6 +8,8 @@ export const registerSchema = z.object({
   major: z.string().optional().default(''),
   projectTitle: z.string().optional().default(''),
   englishLevel: z.enum(['basic', 'intermediate', 'advanced']).optional().default('intermediate'),
+  presentationMode: z.enum(['thesis_defense', 'class_presentation', 'competition']).optional().default('thesis_defense'),
+  presentationTopic: z.string().optional().default(''),
 });
 
 export const loginSchema = z.object({

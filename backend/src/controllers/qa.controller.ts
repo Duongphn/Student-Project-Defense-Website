@@ -11,7 +11,7 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
   const { count = 5, difficulty = 'mixed' } = req.body;
 
   const doc = await DocumentModel.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
-  const questions = await AIService.generateQuestions(doc, count, difficulty);
+  const questions = await AIService.generateQuestions(doc, count, difficulty, req.user.presentationMode || 'thesis_defense');
 
   const session = await QASession.create({
     userId: req.user._id,

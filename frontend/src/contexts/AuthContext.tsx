@@ -8,6 +8,8 @@ export interface UserProfile {
   university?: string;
   major: string;
   projectTitle: string;
+  presentationMode: 'thesis_defense' | 'class_presentation' | 'competition';
+  presentationTopic: string;
   englishLevel: 'basic' | 'intermediate' | 'advanced';
   avatar?: string;
   streak: number;
@@ -18,7 +20,7 @@ interface AuthContextValue {
   isLoggedIn: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; englishLevel?: string }) => Promise<void>;
+  register: (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; presentationMode?: string; presentationTopic?: string; englishLevel?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   setUser: (u: UserProfile | null) => void;
@@ -50,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(mapUser(u));
   };
 
-  const register = async (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; englishLevel?: string }) => {
+  const register = async (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; presentationMode?: string; presentationTopic?: string; englishLevel?: string }) => {
     const u = await authAPI.register(body);
     setUser(mapUser(u));
   };
@@ -86,6 +88,8 @@ function mapUser(raw: any): UserProfile {
     university: raw.university || '',
     major: raw.major || '',
     projectTitle: raw.projectTitle || '',
+    presentationMode: raw.presentationMode || 'thesis_defense',
+    presentationTopic: raw.presentationTopic || raw.projectTitle || '',
     englishLevel: raw.englishLevel || 'intermediate',
     avatar: raw.avatar || '',
     streak: raw.streak || 0,

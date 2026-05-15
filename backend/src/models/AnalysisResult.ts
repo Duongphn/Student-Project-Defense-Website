@@ -17,6 +17,12 @@ interface IMetrics {
   voiceVariation: string;
 }
 
+interface IExtractionSummary {
+  sourceType: string;
+  pagesOrSlides: number;
+  warnings: string[];
+}
+
 export interface IAnalysisResult extends MongoDocument {
   documentId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
@@ -43,6 +49,7 @@ export interface IAnalysisResult extends MongoDocument {
     overallComment: string;
   };
   qaScore: number;
+  extraction?: IExtractionSummary;
   previousScore?: number;
   createdAt: Date;
 }
@@ -96,6 +103,11 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
     },
 
     qaScore: { type: Number, default: 0 },
+    extraction: {
+      sourceType: String,
+      pagesOrSlides: Number,
+      warnings: [String],
+    },
     previousScore: Number,
   },
   { timestamps: true }

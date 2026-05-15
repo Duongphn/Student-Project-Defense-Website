@@ -15,6 +15,33 @@ interface AIAnalysisPageProps {
   onNavigate: (page: PageType) => void;
 }
 
+const analysisModeCopy = {
+  thesis_defense: {
+    tabs: ['Báo cáo', 'Nội dung', 'Phong thái'],
+    weights: ['40%', '25%', '20%', '15%'],
+    scaleTitle: 'Thang điểm chấm Report',
+    reportTitle: 'Tiêu chí chấm điểm Luận văn (Report)',
+    contentTitle: 'Tiêu chí chấm Nội dung thuyết trình',
+    performanceTitle: 'Tiêu chí chấm Phong thái trình bày',
+  },
+  class_presentation: {
+    tabs: ['Nội dung', 'Cấu trúc trình bày', 'Slide & Phong thái'],
+    weights: ['35%', '25%', '20%', '20%'],
+    scaleTitle: 'Thang điểm chấm nội dung bài thuyết trình',
+    reportTitle: 'Tiêu chí chấm Nội dung',
+    contentTitle: 'Tiêu chí chấm Cấu trúc trình bày',
+    performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+  },
+  competition: {
+    tabs: ['Ý tưởng & Giải pháp', 'Kỹ năng thuyết phục', 'Slide & Phong thái'],
+    weights: ['30%', '25%', '20%', '25%'],
+    scaleTitle: 'Thang điểm chấm ý tưởng và giải pháp',
+    reportTitle: 'Tiêu chí chấm Ý tưởng & Giải pháp',
+    contentTitle: 'Tiêu chí chấm Kỹ năng thuyết phục',
+    performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+  },
+} as const;
+
 // ── Helper components ────────────────────────────────────────────────────────
 function ScoreBar({ label, score, sublabel, delay = 0 }: { label: string; score: number; sublabel?: string; delay?: number }) {
   const color = score >= 80 ? 'from-green-400 to-green-500' : score >= 65 ? 'from-blue-400 to-blue-500' : 'from-orange-400 to-orange-500';
@@ -138,14 +165,16 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     );
   }
 
-  const { overallScore, report, content, performance, qaScore, previousScore } = analysisData;
+  const { overallScore, report, content, performance, qaScore, previousScore, extraction } = analysisData;
+  const mode = analysisData.presentationMode || 'thesis_defense';
+  const modeCopy = analysisModeCopy[mode as keyof typeof analysisModeCopy] || analysisModeCopy.thesis_defense;
   const improvement = previousScore ? (overallScore - previousScore).toFixed(1) : '0';
 
   const weightedCategories = [
-    { name: 'Báo cáo',    score: report.score,  weight: '40%' },
-    { name: 'Nội dung',   score: content.score, weight: '25%' },
-    { name: 'Phong thái', score: performance.score,    weight: '20%' },
-    { name: 'Q&A',        score: qaScore,      weight: '15%' },
+    { name: modeCopy.tabs[0], score: report.score, weight: modeCopy.weights[0] },
+    { name: modeCopy.tabs[1], score: content.score, weight: modeCopy.weights[1] },
+    { name: modeCopy.tabs[2], score: performance.score, weight: modeCopy.weights[2] },
+    { name: 'Q&A', score: qaScore, weight: modeCopy.weights[3] },
   ];
 
   return (
@@ -251,16 +280,49 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       </motion.div>
 
       {/* ── 4 Tabs ──────────────────────────────────────────────────────────── */}
+      {extraction && (
+        <motion.div
+          className="bg-white border border-gray-200 rounded-xl px-4 py-3 mb-6"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.7 }}
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-gray-700">
+                  Nguồn phân tích: {extraction.sourceType?.toUpperCase?.() || 'N/A'}
+                  {typeof extraction.pagesOrSlides === 'number' && extraction.pagesOrSlides > 0 ? ` · ${extraction.pagesOrSlides} trang/slide` : ''}
+                </p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  AI đang đánh giá dựa trên text trích xuất từ file upload.
+                </p>
+              </div>
+            </div>
+            {extraction.warnings?.length > 0 && (
+              <div className="sm:max-w-xl space-y-1">
+                {extraction.warnings.map((warning: string, index: number) => (
+                  <p key={index} className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1">
+                    {warning}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
+
       <Tabs defaultValue="report" className="space-y-6">
         <TabsList className="grid w-full grid-cols-3 h-12">
           <TabsTrigger value="report"  className="flex items-center gap-1.5 text-xs sm:text-sm">
-            <FileText className="w-4 h-4 hidden sm:block" /> Báo cáo
+            <FileText className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[0]}
           </TabsTrigger>
           <TabsTrigger value="content" className="flex items-center gap-1.5 text-xs sm:text-sm">
-            <Brain className="w-4 h-4 hidden sm:block" /> Nội dung
+            <Brain className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[1]}
           </TabsTrigger>
           <TabsTrigger value="perf"    className="flex items-center gap-1.5 text-xs sm:text-sm">
-            <Video className="w-4 h-4 hidden sm:block" /> Phong thái
+            <Video className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[2]}
           </TabsTrigger>
         </TabsList>
 
@@ -271,7 +333,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <CardContent className="pt-4 pb-4">
               <div className="flex items-center gap-2 mb-3">
                 <Star className="w-4 h-4 text-blue-600" />
-                <span className="text-sm font-semibold text-gray-700">Thang điểm chấm Report</span>
+                <span className="text-sm font-semibold text-gray-700">{modeCopy.scaleTitle}</span>
               </div>
               <ScaleLegend items={[
                 { range: '9–10', label: 'Strong academic research', color: 'bg-green-100 text-green-700'    },
@@ -286,7 +348,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BarChart2 className="w-5 h-5 text-blue-600" />
-                Tiêu chí chấm điểm Luận văn (Report)
+                {modeCopy.reportTitle}
               </CardTitle>
               <CardDescription>AI phân tích nội dung học thuật bằng LLM + NLP – trọng số 40% tổng điểm</CardDescription>
             </CardHeader>
@@ -372,7 +434,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BarChart2 className="w-5 h-5 text-purple-600" />
-                Tiêu chí chấm Nội dung thuyết trình
+                {modeCopy.contentTitle}
               </CardTitle>
               <CardDescription>AI sử dụng NLP, semantic analysis, discourse structure – trọng số 25% tổng điểm</CardDescription>
             </CardHeader>
@@ -452,7 +514,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <BarChart2 className="w-5 h-5 text-indigo-600" />
-                  Tiêu chí chấm Phong thái trình bày
+                  {modeCopy.performanceTitle}
                 </CardTitle>
                 <CardDescription>AI đo bằng Speech Recognition, Webcam Analysis, Gaze Tracking – trọng số 20%</CardDescription>
               </CardHeader>

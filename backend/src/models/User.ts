@@ -8,6 +8,8 @@ export interface IUser extends MongoDocument {
   major: string;
   projectTitle: string;
   englishLevel: 'basic' | 'intermediate' | 'advanced';
+  presentationMode: 'thesis_defense' | 'class_presentation' | 'competition';
+  presentationTopic: string;
   avatar?: string;
   streak: number;
   lastActiveDate: Date;
@@ -25,6 +27,12 @@ const userSchema = new Schema<IUser>(
     major: { type: String, default: '' },
     projectTitle: { type: String, default: '' },
     englishLevel: { type: String, enum: ['basic', 'intermediate', 'advanced'], default: 'intermediate' },
+    presentationMode: {
+      type: String,
+      enum: ['thesis_defense', 'class_presentation', 'competition'],
+      default: 'thesis_defense',
+    },
+    presentationTopic: { type: String, default: '' },
     avatar: { type: String, default: '' },
     streak: { type: Number, default: 0 },
     lastActiveDate: { type: Date, default: Date.now },

@@ -20,7 +20,7 @@ const features = [
     bgLight: 'bg-blue-50',
     textColor: 'text-blue-600',
     title: 'Tải tài liệu đa dạng',
-    description: 'Upload slide PPT, báo cáo PDF và video thuyết trình. AI phân tích toàn bộ nội dung trong vài giây.',
+    description: 'Upload slide, báo cáo, dàn ý hoặc video thuyết trình. AI phân tích toàn bộ nội dung trong vài giây.',
   },
   {
     icon: <Brain className="w-6 h-6" />,
@@ -35,16 +35,16 @@ const features = [
     color: 'from-indigo-500 to-blue-600',
     bgLight: 'bg-indigo-50',
     textColor: 'text-indigo-600',
-    title: 'Giả lập Hội đồng chấm',
-    description: 'Luyện tập trả lời câu hỏi phản biện với AI đóng vai giám khảo thực tế, tăng độ tự tin.',
+    title: 'Giả lập phản biện',
+    description: 'Luyện trả lời với AI đóng vai giám khảo, thầy cô hoặc ban giám khảo cuộc thi.',
   },
   {
     icon: <BookOpen className="w-6 h-6" />,
     color: 'from-violet-500 to-purple-600',
     bgLight: 'bg-violet-50',
     textColor: 'text-violet-600',
-    title: 'Tiếng Anh chuyên ngành',
-    description: 'Học từ vựng và mẫu câu liên quan trực tiếp đến đề tài của bạn, dùng ngay trong bài bảo vệ.',
+    title: 'Tiếng Anh thuyết trình',
+    description: 'Học từ vựng và mẫu câu cho mọi loại thuyết trình bằng tiếng Anh.',
   },
   {
     icon: <TrendingUp className="w-6 h-6" />,
@@ -66,7 +66,7 @@ const features = [
 
 const steps = [
   { num: '01', title: 'Đăng ký tài khoản', desc: 'Tạo hồ sơ với thông tin đề tài và trình độ tiếng Anh. Hoàn toàn miễn phí.', icon: <Shield className="w-6 h-6" /> },
-  { num: '02', title: 'Tải tài liệu lên', desc: 'Upload slide PPT, báo cáo PDF, hoặc video thuyết trình của bạn.', icon: <Upload className="w-6 h-6" /> },
+  { num: '02', title: 'Tải tài liệu lên', desc: 'Upload slide, báo cáo hoặc dàn ý thuyết trình của bạn.', icon: <Upload className="w-6 h-6" /> },
   { num: '03', title: 'Nhận phân tích AI', desc: 'AI phân tích toàn bộ và đưa ra nhận xét chi tiết về điểm mạnh và cần cải thiện.', icon: <Brain className="w-6 h-6" /> },
   { num: '04', title: 'Luyện tập & Tiến bộ', desc: 'Thực hành Q&A, học tiếng Anh và theo dõi tiến bộ của bạn hàng ngày.', icon: <TrendingUp className="w-6 h-6" /> },
 ];
@@ -99,6 +99,20 @@ const testimonials = [
     avatar: 'T',
     rating: 5,
     text: 'AI phân tích slide rất chi tiết, chỉ ra đúng những slide nào quá nhiều chữ và gợi ý cải thiện cụ thể. Slide của mình đẹp hơn nhiều sau khi sửa theo gợi ý.',
+  },
+  {
+    name: 'Lê Hoàng Nam',
+    school: 'ĐH Ngoại Thương • Marketing',
+    avatar: 'N',
+    rating: 5,
+    text: 'Mình dùng ThesisCore để luyện thuyết trình bài tập nhóm môn Strategic Marketing. AI chỉ ra đúng chỗ slide quá nhiều text và gợi ý cách trình bày số liệu hiệu quả hơn!',
+  },
+  {
+    name: 'Võ Minh Tâm',
+    school: 'ĐH FPT • Công nghệ Thông tin',
+    avatar: 'T',
+    rating: 5,
+    text: 'Đội mình dùng ThesisCore trước vòng chung kết Hackathon. AI giả lập ban giám khảo hỏi đúng những câu khó mà ban giám khảo thật cũng hỏi. Kết quả đội mình đạt giải Nhì!',
   },
 ];
 
@@ -223,7 +237,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: 0.2 }}
               >
-                <span className="text-gray-800">Bảo vệ đồ án</span>
+                <span className="text-gray-800">Thuyết trình</span>
                 <br />
                 <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">
                   tự tin & xuất sắc
@@ -238,8 +252,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.35 }}
               >
-                Nền tảng toàn diện giúp bạn luyện tập thuyết trình, nhận phân tích AI thông minh và
-                nâng cao tiếng Anh học thuật trực tiếp theo đề tài của mình.
+                Nền tảng AI giúp sinh viên luyện tập mọi loại thuyết trình, từ bảo vệ đồ án, bài tập nhóm đến cuộc thi khởi nghiệp.
               </motion.p>
 
               <motion.div
@@ -311,7 +324,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
                     <Brain className="w-5 h-5 text-white" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-gray-800">AI Phân tích bài bảo vệ</p>
+                    <p className="text-sm font-semibold text-gray-800">AI Phân tích thuyết trình</p>
                     <p className="text-xs text-gray-400">Slide_BaoVe_Final.pptx</p>
                   </div>
                   <div className="ml-auto px-2.5 py-1 bg-green-50 text-green-700 text-xs font-medium rounded-full">
@@ -457,7 +470,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
               <h2 className="text-4xl font-bold text-gray-800 mb-4">
                 Tất cả những gì bạn cần để{' '}
                 <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                  bảo vệ xuất sắc
+                  thuyết trình xuất sắc
                 </span>
               </h2>
               <p className="text-lg text-gray-500 max-w-2xl mx-auto">
@@ -530,7 +543,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
                   ThesisCore?
                 </span>
               </h2>
-              <p className="text-gray-500">Hàng ngàn sinh viên đã cải thiện kết quả bảo vệ đồ án.</p>
+              <p className="text-gray-500">Hàng ngàn sinh viên đã cải thiện kỹ năng thuyết trình.</p>
             </div>
           </FadeInSection>
 
@@ -615,7 +628,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
                   </motion.div>
 
                   <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-                    Sẵn sàng bảo vệ đồ án xuất sắc?
+                    Sẵn sàng thuyết trình xuất sắc?
                   </h2>
                   <p className="text-xl text-blue-100 mb-8 max-w-xl mx-auto">
                     Tham gia ngay cùng hơn 2,400 sinh viên đang luyện tập mỗi ngày với ThesisCore.

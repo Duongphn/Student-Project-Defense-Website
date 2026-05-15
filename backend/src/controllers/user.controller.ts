@@ -10,7 +10,7 @@ export const getProfile = asyncHandler(async (req: AuthRequest, res: Response) =
 });
 
 export const updateProfile = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const allowedFields = ['name', 'university', 'major', 'projectTitle', 'englishLevel'];
+  const allowedFields = ['name', 'university', 'major', 'projectTitle', 'englishLevel', 'presentationMode', 'presentationTopic'];
   const updates: any = {};
 
   for (const field of allowedFields) {

@@ -2,12 +2,14 @@ export const FILE_TYPES = {
   ppt: ['.ppt', '.pptx'],
   pdf: ['.pdf'],
   video: ['.mp4', '.avi', '.mov'],
+  outline: ['.txt', '.doc', '.docx'],
 } as const;
 
 export const ALLOWED_EXTENSIONS = [
   ...FILE_TYPES.ppt,
   ...FILE_TYPES.pdf,
   ...FILE_TYPES.video,
+  ...FILE_TYPES.outline,
 ];
 
 export const ENGLISH_LEVELS = ['basic', 'intermediate', 'advanced'] as const;

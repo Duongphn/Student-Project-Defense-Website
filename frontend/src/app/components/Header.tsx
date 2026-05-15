@@ -20,7 +20,7 @@ const appNavItems = [
   { label: 'Tải tài liệu', page: 'upload' as PageType, icon: <Upload size={15} /> },
   { label: 'AI Nhận xét', page: 'analysis' as PageType, icon: <BarChart2 size={15} /> },
   { label: 'Luyện Q&A', page: 'qa' as PageType, icon: <MessageSquare size={15} /> },
-  { label: 'Tiếng Anh', page: 'english' as PageType, icon: <BookOpen size={15} /> },
+  { label: 'Tiếng Anh TT', page: 'english' as PageType, icon: <BookOpen size={15} /> },
 ];
 
 export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
