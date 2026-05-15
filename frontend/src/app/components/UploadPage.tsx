@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Upload, FileText, FileVideo, Presentation, X, CheckCircle,
@@ -16,7 +16,7 @@ interface UploadPageProps {
 interface UploadedFile {
   id: string;
   name: string;
-  type: 'ppt' | 'pdf' | 'video';
+  type: 'ppt' | 'pdf' | 'video' | 'outline';
   size: string;
   uploadDate: string;
   status: 'uploading' | 'analyzing' | 'done' | 'error';
@@ -54,6 +54,16 @@ const fileTypeConfig = {
     accept: '.mp4,.avi,.mov',
     desc: 'Tải lên video .mp4 hoặc .avi',
   },
+  outline: {
+    icon: <FileText className="w-5 h-5" />,
+    color: 'text-teal-600',
+    bg: 'bg-teal-50',
+    border: 'border-teal-200',
+    gradient: 'from-teal-500 to-teal-600',
+    label: 'Dàn ý thuyết trình',
+    accept: '.txt,.doc,.docx',
+    desc: 'Tải lên dàn ý hoặc script bài nói',
+  },
 };
 
 export function UploadPage({ onNavigate }: UploadPageProps) {
@@ -63,12 +73,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch documents on mount
-  import('react').then(({ useEffect }) => {
-    useEffect(() => {
-      loadDocuments();
-    }, []);
-  });
+  useEffect(() => {
+    loadDocuments();
+  }, []);
 
   const loadDocuments = async () => {
     try {
@@ -81,7 +88,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
           size: d.fileSize,
           uploadDate: new Date(d.createdAt).toLocaleDateString('vi-VN'),
           status: d.status,
-          score: d.score ? d.score / 10 : undefined, // Assuming backend score is 0-100, wait backend scales score to 0-100 if we used Math.round(overallScore * 10) in controller
+          score: d.score,
         }))
       );
     } catch (error) {
@@ -149,12 +156,12 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-800 mb-1">Tải tài liệu bảo vệ</h1>
-        <p className="text-gray-500">Upload slide, báo cáo và video để AI phân tích chi tiết</p>
+        <h1 className="text-3xl font-bold text-gray-800 mb-1">Tải tài liệu thuyết trình</h1>
+        <p className="text-gray-500">Upload slide, báo cáo, dàn ý hoặc video để AI phân tích</p>
       </div>
 
       {/* Upload cards */}
-      <div className="grid md:grid-cols-3 gap-5 mb-8">
+      <div className="grid md:grid-cols-4 gap-5 mb-8">
         {(Object.entries(fileTypeConfig) as [keyof typeof fileTypeConfig, typeof fileTypeConfig.ppt][]).map(([type, cfg]) => (
           <motion.div
             key={type}
@@ -198,7 +205,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
           ref={fileInputRef} 
           className="hidden" 
           onChange={handleFileChange}
-          accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov" 
+          accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov,.txt,.doc,.docx" 
         />
         <div className="p-12 text-center">
           <motion.div
@@ -212,7 +219,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
           </h3>
           <p className="text-gray-400 text-sm mb-3">hoặc nhấn vào một loại file ở trên để chọn</p>
           <p className="text-xs text-gray-400 bg-white/60 inline-block px-4 py-2 rounded-full border border-gray-100">
-            Hỗ trợ: PPT, PPTX, PDF, MP4, AVI, MOV · Tối đa 500 MB
+            Hỗ trợ: PPT, PPTX, PDF, TXT, DOC, DOCX, MP4, AVI, MOV · Tối đa 500 MB
           </p>
         </div>
       </motion.div>

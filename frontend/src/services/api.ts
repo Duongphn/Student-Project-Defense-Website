@@ -53,7 +53,7 @@ export const authAPI = {
     setTokens(data.accessToken, data.refreshToken);
     return data.user;
   },
-  async register(body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; englishLevel?: string }) {
+  async register(body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; presentationMode?: string; presentationTopic?: string; englishLevel?: string }) {
     const data = await fetchAPI('/auth/register', { method: 'POST', body: JSON.stringify(body) });
     setTokens(data.accessToken, data.refreshToken);
     return data.user;
@@ -103,16 +103,32 @@ export const qaAPI = {
 
 // ── English API ────────────────────────────────────────────────────────────────
 export const englishAPI = {
-  getVocabulary: (level?: string, category?: string) => {
+  getSpecializations: () => fetchAPI('/english/specializations'),
+  getVocabulary: (level?: string, category?: string, specialization?: string) => {
     const params = new URLSearchParams();
     if (level) params.set('level', level);
     if (category) params.set('category', category);
+    if (specialization) params.set('specialization', specialization);
     const qs = params.toString();
     return fetchAPI(`/english/vocabulary${qs ? '?' + qs : ''}`);
   },
-  getPhrases: () => fetchAPI('/english/phrases'),
-  getProgress: () => fetchAPI('/english/progress'),
-  learnWord: (word: string) => fetchAPI('/english/progress', { method: 'POST', body: JSON.stringify({ word }) }),
+  getPhrases: (specialization?: string) => {
+    const params = new URLSearchParams();
+    if (specialization) params.set('specialization', specialization);
+    const qs = params.toString();
+    return fetchAPI(`/english/phrases${qs ? '?' + qs : ''}`);
+  },
+  getProgress: (specialization?: string) => {
+    const params = new URLSearchParams();
+    if (specialization) params.set('specialization', specialization);
+    const qs = params.toString();
+    return fetchAPI(`/english/progress${qs ? '?' + qs : ''}`);
+  },
+  learnWord: (word: string, specialization?: string, learned = true) =>
+    fetchAPI('/english/progress', {
+      method: 'POST',
+      body: JSON.stringify({ word, specialization, learned }),
+    }),
 };
 
 // ── Dashboard API ──────────────────────────────────────────────────────────────

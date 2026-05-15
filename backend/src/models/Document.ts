@@ -3,7 +3,7 @@ import mongoose, { Schema, Document as MongoDocument } from 'mongoose';
 export interface IDocument extends MongoDocument {
   userId: mongoose.Types.ObjectId;
   name: string;
-  type: 'ppt' | 'pdf' | 'video';
+  type: 'ppt' | 'pdf' | 'video' | 'outline';
   fileUrl: string;
   fileSize: string;
   status: 'uploading' | 'analyzing' | 'done' | 'error';
@@ -17,7 +17,7 @@ const documentSchema = new Schema<IDocument>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     name: { type: String, required: true },
-    type: { type: String, enum: ['ppt', 'pdf', 'video'], required: true },
+    type: { type: String, enum: ['ppt', 'pdf', 'video', 'outline'], required: true },
     fileUrl: { type: String, required: true },
     fileSize: { type: String, required: true },
     status: { type: String, enum: ['uploading', 'analyzing', 'done', 'error'], default: 'uploading' },

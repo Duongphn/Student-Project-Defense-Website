@@ -21,6 +21,12 @@ const quickActions = [
   { icon: <BookOpen className="w-7 h-7" />, title: 'Học tiếng Anh', description: 'Từ vựng chuyên ngành', page: 'english' as PageType, gradient: 'from-violet-500 to-purple-600', shadow: 'shadow-violet-200' },
 ];
 
+const modeCopy = {
+  thesis_defense: { topicLabel: 'Đề tài', qaTitle: 'Luyện Q&A', qaDescription: 'Giả lập hội đồng chấm', cta: 'Luyện Q&A ngay' },
+  class_presentation: { topicLabel: 'Chủ đề thuyết trình', qaTitle: 'Luyện phản biện', qaDescription: 'Giảng viên & lớp học hỏi', cta: 'Luyện phản biện ngay' },
+  competition: { topicLabel: 'Dự án thi', qaTitle: 'Luyện hỏi đáp cuộc thi', qaDescription: 'Ban giám khảo đặt câu hỏi', cta: 'Luyện hỏi đáp ngay' },
+} as const;
+
 const activityColor: Record<string, string> = {
   qa: 'bg-blue-500',
   upload: 'bg-purple-500',
@@ -77,6 +83,11 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     { color: 'bg-orange-500', textColor: 'text-orange-600' },
     { color: 'bg-indigo-500', textColor: 'text-indigo-600' },
   ];
+  const copy = modeCopy[user?.presentationMode || 'thesis_defense'];
+  const topic = user?.presentationTopic || user?.projectTitle || 'Chưa cập nhật';
+  const actions = quickActions.map((action) =>
+    action.page === 'qa' ? { ...action, title: copy.qaTitle, description: copy.qaDescription } : action
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -92,7 +103,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 Xin chào, {user?.name?.split(' ').slice(-1)[0]}! 👋
               </h1>
               <p className="text-blue-100 text-sm mb-3">
-                Đề tài: <span className="font-semibold text-white">{user?.projectTitle || 'Chưa cập nhật'}</span>
+                {copy.topicLabel}: <span className="font-semibold text-white">{topic}</span>
               </p>
               <div className="flex items-center gap-2 text-blue-100 text-xs">
                 <Flame className="w-4 h-4 text-orange-300" />
@@ -105,7 +116,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.97 }}
             >
-              Luyện Q&A ngay
+              {copy.cta}
               <ArrowRight size={16} />
             </motion.button>
           </div>
@@ -244,7 +255,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
         <div className="mb-8">
           <h2 className="text-lg font-bold text-gray-800 mb-4">Truy cập nhanh</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {quickActions.map((action) => (
+            {actions.map((action) => (
               <motion.button
                 key={action.page}
                 onClick={() => onNavigate(action.page)}

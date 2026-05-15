@@ -6,6 +6,7 @@ const router = Router();
 
 router.use(authMiddleware);
 
+router.get('/specializations', englishController.getSpecializations);
 router.get('/vocabulary', englishController.getVocabulary);
 router.get('/phrases', englishController.getPhrases);
 router.get('/progress', englishController.getProgress);

@@ -1,51 +1,111 @@
 import { Response } from 'express';
-import { VocabularyProgress } from '../models/VocabularyProgress';
+import { VocabularyProgress, IVocabularyProgress } from '../models/VocabularyProgress';
 import { Activity } from '../models/Activity';
 import { asyncHandler } from '../utils/asyncHandler';
 import { AuthRequest } from '../middleware/auth.middleware';
-import { vocabularyData, phrasesData } from '../seed/vocabulary.seed';
+import {
+  DEFAULT_SPECIALIZATION_ID,
+  GENERAL_SPECIALIZATION_ID,
+  getPhrasesForSpecialization,
+  getSpecialization,
+  getVocabularyForSpecialization,
+  specializations,
+  vocabularyData,
+} from '../seed/vocabulary.seed';
+
+const normalizeSpecialization = (value: unknown, fallback = DEFAULT_SPECIALIZATION_ID) => {
+  if (typeof value !== 'string') return fallback;
+  if (value === GENERAL_SPECIALIZATION_ID || getSpecialization(value)) return value;
+  return fallback;
+};
+
+const getLearnedWordsForSpecialization = (
+  progress: IVocabularyProgress | null,
+  specialization: string
+) => {
+  if (!progress) return [];
+  const words = progress.learnedWordsBySpecialization?.get(specialization);
+  if (words) return words;
+  return specialization === GENERAL_SPECIALIZATION_ID ? progress.learnedWords : [];
+};
+
+const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
+  if (!progress) return 0;
+
+  const words = new Set(progress.learnedWords);
+  progress.learnedWordsBySpecialization?.forEach((items) => {
+    items.forEach((word) => words.add(word));
+  });
+
+  return words.size;
+};
+
+export const getSpecializations = asyncHandler(async (_req: AuthRequest, res: Response) => {
+  res.json({
+    success: true,
+    data: specializations.map(({ id, label, description, practiceTopics }) => ({
+      id,
+      label,
+      description,
+      practiceTopics,
+    })),
+  });
+});
 
 export const getVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { level, category } = req.query;
+  const { level, category, specialization } = req.query;
+  const specializationId = normalizeSpecialization(specialization);
 
-  let filtered = vocabularyData;
-  if (level && typeof level === 'string') {
-    filtered = filtered.filter(v => v.level === level);
-  }
+  let filtered = getVocabularyForSpecialization(specializationId);
   if (category && typeof category === 'string') {
-    filtered = filtered.filter(v => v.category === category);
+    filtered = vocabularyData.filter((v) => v.category === category);
+  }
+  if (level && typeof level === 'string') {
+    filtered = filtered.filter((v) => v.level === level);
   }
 
   res.json({ success: true, data: filtered });
 });
 
-export const getPhrases = asyncHandler(async (_req: AuthRequest, res: Response) => {
-  res.json({ success: true, data: phrasesData });
+export const getPhrases = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const specializationId = normalizeSpecialization(req.query.specialization);
+
+  res.json({ success: true, data: getPhrasesForSpecialization(specializationId) });
 });
 
 export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const specializationId = normalizeSpecialization(req.query.specialization, GENERAL_SPECIALIZATION_ID);
+  const specializationVocabulary = getVocabularyForSpecialization(specializationId);
   let progress = await VocabularyProgress.findOne({ userId: req.user._id });
 
   if (!progress) {
     progress = await VocabularyProgress.create({
       userId: req.user._id,
       learnedWords: [],
-      totalWords: vocabularyData.length,
+      learnedWordsBySpecialization: new Map(),
+      totalWords: specializationVocabulary.length,
     });
   }
+
+  const learnedWords = getLearnedWordsForSpecialization(progress, specializationId);
 
   res.json({
     success: true,
     data: {
-      learnedWords: progress.learnedWords,
-      totalWords: vocabularyData.length,
-      percentage: Math.round((progress.learnedWords.length / vocabularyData.length) * 100),
+      learnedWords,
+      specialization: specializationId,
+      totalWords: specializationVocabulary.length,
+      percentage: specializationVocabulary.length > 0
+        ? Math.round((learnedWords.length / specializationVocabulary.length) * 100)
+        : 0,
     },
   });
 });
 
 export const updateProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { word } = req.body;
+  const { word, learned = true } = req.body;
+  const specializationId = normalizeSpecialization(req.body.specialization, GENERAL_SPECIALIZATION_ID);
+  const specializationVocabulary = getVocabularyForSpecialization(specializationId);
 
   let progress = await VocabularyProgress.findOne({ userId: req.user._id });
 
@@ -53,32 +113,55 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
     progress = await VocabularyProgress.create({
       userId: req.user._id,
       learnedWords: [],
-      totalWords: vocabularyData.length,
+      learnedWordsBySpecialization: new Map(),
+      totalWords: specializationVocabulary.length,
     });
   }
 
-  if (word && !progress.learnedWords.includes(word)) {
-    progress.learnedWords.push(word);
+  if (word && typeof word === 'string') {
+    const currentWords = getLearnedWordsForSpecialization(progress, specializationId);
+    const nextWords = new Set(currentWords);
+
+    if (learned) nextWords.add(word);
+    else nextWords.delete(word);
+
+    const updatedWords = Array.from(nextWords);
+    if (!progress.learnedWordsBySpecialization) {
+      progress.learnedWordsBySpecialization = new Map();
+    }
+
+    progress.learnedWordsBySpecialization.set(specializationId, updatedWords);
+
+    if (specializationId === GENERAL_SPECIALIZATION_ID) {
+      progress.learnedWords = updatedWords;
+    }
+
+    progress.totalWords = specializationVocabulary.length;
     progress.lastUpdated = new Date();
     await progress.save();
 
-    // Log every 10 words
-    if (progress.learnedWords.length % 10 === 0) {
+    const uniqueLearnedCount = countUniqueLearnedWords(progress);
+    if (learned && uniqueLearnedCount > 0 && uniqueLearnedCount % 10 === 0) {
       await Activity.create({
         userId: req.user._id,
-        action: `Học được ${progress.learnedWords.length} từ vựng`,
-        detail: `Tiến độ: ${Math.round((progress.learnedWords.length / vocabularyData.length) * 100)}%`,
+        action: `Học được ${uniqueLearnedCount} từ vựng tiếng Anh`,
+        detail: `Tiến độ chuyên ngành: ${Math.round((updatedWords.length / specializationVocabulary.length) * 100)}%`,
         type: 'english',
       });
     }
   }
 
+  const learnedWords = getLearnedWordsForSpecialization(progress, specializationId);
+
   res.json({
     success: true,
     data: {
-      learnedWords: progress.learnedWords,
-      totalWords: vocabularyData.length,
-      percentage: Math.round((progress.learnedWords.length / vocabularyData.length) * 100),
+      learnedWords,
+      specialization: specializationId,
+      totalWords: specializationVocabulary.length,
+      percentage: specializationVocabulary.length > 0
+        ? Math.round((learnedWords.length / specializationVocabulary.length) * 100)
+        : 0,
     },
   });
 });

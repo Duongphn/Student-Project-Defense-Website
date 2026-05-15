@@ -5,6 +5,7 @@ import {
   User, Bot, Trophy, RotateCcw, ChevronRight,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
+import { useAuth } from '@/contexts/AuthContext';
 import { qaAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
@@ -52,6 +53,27 @@ const difficultyConfig: Record<string, { label: string; color: string; bg: strin
   medium: { label: 'Trung bình', color: 'text-yellow-700', bg: 'bg-yellow-100' },
   hard:   { label: 'Khó',       color: 'text-red-700',    bg: 'bg-red-100'    },
 };
+
+const qaModeCopy = {
+  thesis_defense: {
+    title: 'Giả lập Hội đồng chấm đồ án',
+    subtitle: 'Luyện tập trả lời câu hỏi phản biện với AI đóng vai hội đồng',
+    asker: 'Hội đồng hỏi:',
+    hint: ['Claim', 'Evidence', 'Reasoning'],
+  },
+  class_presentation: {
+    title: 'Giả lập Giảng viên & Lớp học',
+    subtitle: 'Luyện giải thích, bảo vệ nguồn dữ liệu và liên hệ thực tế sau bài thuyết trình',
+    asker: 'Giảng viên / lớp hỏi:',
+    hint: ['Giải thích', 'Ví dụ', 'Liên hệ thực tế'],
+  },
+  competition: {
+    title: 'Giả lập Ban Giám khảo Cuộc thi',
+    subtitle: 'Luyện trả lời câu hỏi về khả thi, đối thủ, triển khai và impact',
+    asker: 'Ban giám khảo hỏi:',
+    hint: ['Vấn đề', 'Giải pháp', 'Bằng chứng', 'Impact'],
+  },
+} as const;
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 function CriterionBar({ criterion, delay = 0 }: { criterion: CriterionScore; delay?: number }) {
@@ -147,6 +169,7 @@ function BetterAnswerContent({ content }: { content: string }) {
 
 // ── Main component ─────────────────────────────────────────────────────────────
 export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
+  const { user } = useAuth();
   const [questions, setQuestions]       = useState<Question[]>([]);
   const [sessionId, setSessionId]      = useState('');
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -177,6 +200,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   }, []);
 
   const currentQ = questions[currentIndex];
+  const copy = qaModeCopy[user?.presentationMode || 'thesis_defense'];
   const progress = questions.length > 0 ? ((currentIndex + (showResult ? 1 : 0)) / questions.length) * 100 : 0;
 
   const handleSubmit = async () => {
@@ -328,8 +352,8 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-800 mb-1">Giả lập Hội đồng chấm đồ án</h1>
-        <p className="text-gray-500">Luyện tập trả lời câu hỏi phản biện với AI đóng vai giám khảo</p>
+        <h1 className="text-3xl font-bold text-gray-800 mb-1">{copy.title}</h1>
+        <p className="text-gray-500">{copy.subtitle}</p>
       </div>
 
       {/* Progress */}
@@ -384,7 +408,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                   <Bot className="w-5 h-5 text-white" />
                 </div>
                 <div>
-                  <CardTitle className="text-base text-gray-800">Hội đồng hỏi:</CardTitle>
+                  <CardTitle className="text-base text-gray-800">{copy.asker}</CardTitle>
                   <div className="flex items-center gap-2 mt-1">
                     <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${difficultyConfig[currentQ.difficulty].bg} ${difficultyConfig[currentQ.difficulty].color}`}>
                       {difficultyConfig[currentQ.difficulty].label}
@@ -402,7 +426,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               {/* Hint: Claim → Evidence → Reasoning */}
               <div className="mt-3 flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-gray-400">Gợi ý cấu trúc:</span>
-                {['Claim', 'Evidence', 'Reasoning'].map((step, i) => (
+                {copy.hint.map((step, i) => (
                   <span key={step} className="flex items-center gap-1">
                     {i > 0 && <span className="text-gray-300 text-xs">→</span>}
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{step}</span>

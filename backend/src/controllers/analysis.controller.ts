@@ -16,11 +16,13 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
     .sort({ createdAt: -1 });
 
   // Generate AI analysis
-  const mockData = await AIService.generateAnalysis(doc);
+  const presentationMode = req.user.presentationMode || 'thesis_defense';
+  const mockData = await AIService.generateAnalysis(doc, presentationMode);
 
   const analysis = await AnalysisResult.create({
     documentId: doc._id,
     userId: req.user._id,
+    presentationMode,
     ...mockData,
     previousScore: lastAnalysis?.overallScore,
   });

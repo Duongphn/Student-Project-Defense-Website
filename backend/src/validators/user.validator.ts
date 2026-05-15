@@ -6,6 +6,8 @@ export const updateProfileSchema = z.object({
   major: z.string().optional(),
   projectTitle: z.string().optional(),
   englishLevel: z.enum(['basic', 'intermediate', 'advanced']).optional(),
+  presentationMode: z.enum(['thesis_defense', 'class_presentation', 'competition']).optional(),
+  presentationTopic: z.string().optional(),
 });
 
 export const changePasswordSchema = z.object({

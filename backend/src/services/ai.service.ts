@@ -1,67 +1,116 @@
 import { GoogleGenAI } from '@google/genai';
-import fs from 'fs';
-import path from 'path';
 import { env } from '../config/env';
-const pdfParse = require('pdf-parse');
+import { DocumentTextExtractor, ExtractedDocumentContent } from './documentTextExtractor.service';
 
-// Use the API key from environment variables
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
+type PresentationMode = 'thesis_defense' | 'class_presentation' | 'competition';
+
 export class AIService {
-  /**
-   * Helper function to extract text from an uploaded file
-   */
   static async extractTextFromFile(fileUrl: string, type: string): Promise<string> {
-    const filePath = path.resolve(fileUrl.replace('/uploads/', 'uploads/'));
-    
-    if (!fs.existsSync(filePath)) {
-      return 'Nội dung tài liệu không khả dụng do không tìm thấy file.';
-    }
-    
-    if (type === 'pdf') {
-      try {
-        const dataBuffer = fs.readFileSync(filePath);
-        const data = await pdfParse(dataBuffer);
-        return data.text;
-      } catch (err) {
-        console.error('Error parsing PDF', err);
-        return 'Lỗi khi đọc file PDF.';
-      }
-    }
-    
-    // For PPT or video, we could implement other parsers, but for now we return a placeholder.
-    return `Nội dung văn bản không khả dụng cho định dạng ${type}.`;
+    const extracted = await this.extractDocumentContent(fileUrl, type);
+    return extracted.plainText || extracted.warnings.join('\n') || `No text content is available for ${type}.`;
   }
 
-  /**
-   * Generate an analysis result for a document using Gemini AI.
-   * This uses STRICT MODE prompt to prevent hallucination.
-   */
-  static async generateAnalysis(document: any) {
-    const textContent = await this.extractTextFromFile(document.fileUrl, document.type);
-    
-    const prompt = `YÊU CẦU TỐI THƯỢNG (CRITICAL SYSTEM INSTRUCTION):
-1. BẠN CHỈ ĐƯỢC PHÉP sử dụng thông tin có trong tài liệu được đính kèm.
-2. TUYỆT ĐỐI KHÔNG sử dụng kiến thức bên ngoài, KHÔNG tự bịa ra số liệu, thuật ngữ hay lý thuyết nếu nó không xuất hiện trong tài liệu.
-3. Nếu tài liệu thiếu thông tin (ví dụ: thiếu mô tả thuật toán), hãy chỉ rõ "Tài liệu không đề cập" và cho điểm phù hợp.
+  static async extractDocumentContent(fileUrl: string, type: string): Promise<ExtractedDocumentContent> {
+    return DocumentTextExtractor.extract(fileUrl, type);
+  }
 
-Tài liệu đồ án:
+  private static getRubricByMode(presentationMode: PresentationMode): string {
+    const rubrics: Record<PresentationMode, string> = {
+      thesis_defense: `- Report quality (40%): research problem, literature review, logical argument, methodology, data analysis, discussion/results, recommendation/conclusion, structure, referencing, academic language.
+- Presentation content (25%): academic vocabulary, clarity of explanation, logical structure, answer/content relevance, argument strength, critical thinking.
+- Presentation performance (20%): only assess from transcript/video/metrics when available; otherwise mark N/A and score cautiously from the prepared structure.
+- Q&A defense (15%): if no Q&A answer is available, score 0.`,
+      class_presentation: `- Content (35%): accuracy, depth, evidence, alignment with class assignment requirements.
+- Presentation structure (25%): opening-body-closing, logical flow, transitions, time allocation.
+- Slide & visual (20%): design, layout, amount of text, charts/visuals when extractable.
+- Delivery (20%): clarity, confidence, interaction; if no video/transcript exists, evaluate only the prepared material.`,
+      competition: `- Idea & solution (30%): creativity, feasibility, impact, problem-solution fit.
+- Persuasion (25%): storytelling, hook, differentiation, call-to-action.
+- Slide & demo (20%): visual impact, demo/prototype evidence when mentioned.
+- Delivery & Q&A (25%): energy, handling objections, market/competitor/deployment readiness.`,
+    };
+
+    return rubrics[presentationMode] || rubrics.thesis_defense;
+  }
+
+  private static getAnalysisModeContext(presentationMode: PresentationMode): string {
+    const contexts: Record<PresentationMode, string> = {
+      thesis_defense: 'This is a thesis/project defense document. Evaluate academic rigor, methodology, results, limitations, and defense readiness.',
+      class_presentation: 'This is a class presentation document. Evaluate correctness, class-presentation structure, evidence, slide clarity, and ability to explain to lecturers/classmates.',
+      competition: 'This is a competition pitch document. Evaluate creativity, persuasiveness, feasibility, impact, demo readiness, and judge Q&A readiness.',
+    };
+
+    return contexts[presentationMode] || contexts.thesis_defense;
+  }
+
+  private static getAnalysisFocus(sourceType: string, presentationMode: PresentationMode): string {
+    const modeContext = this.getAnalysisModeContext(presentationMode);
+
+    if (sourceType === 'pptx') {
+      return `${modeContext}
+The file is PPTX. Prioritize slide structure, flow, clarity, depth, vocabulary, and speaker notes if available. Do not judge visual design when the extracted text contains no visual data.`;
+    }
+
+    if (sourceType === 'pdf') {
+      return `${modeContext}
+The file is PDF. Prioritize argument quality, evidence, structure, results/conclusions, references if present, and language fit for the selected presentation mode.`;
+    }
+
+    if (sourceType === 'docx' || sourceType === 'txt') {
+      return `${modeContext}
+The file is an outline/script. Evaluate the planned speaking structure, transitions, evidence, and missing slide/demo/report details.`;
+    }
+
+    return `${modeContext}
+This format may not have complete extracted text. Only evaluate the extracted text and clearly state extraction limits.`;
+  }
+
+  static async generateAnalysis(document: any, presentationMode: PresentationMode = 'thesis_defense') {
+    const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
+    const textContent = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
+    const analysisFocus = this.getAnalysisFocus(extracted.sourceType, presentationMode);
+    const rubric = this.getRubricByMode(presentationMode);
+
+    const prompt = `CRITICAL SYSTEM INSTRUCTION:
+1. Use only information present in the attached document text.
+2. Do not invent external facts, data, terms, or theory if they are not in the document.
+3. If information is missing, explicitly say "The document does not mention this" and score accordingly.
+4. If extraction warnings exist, reflect those limits and do not behave as if images/video were fully inspected.
+
+FILE CONTEXT:
+- File name: ${document.name}
+- Upload type: ${document.type}
+- Extracted content type: ${extracted.sourceType}
+- Extracted pages/slides: ${extracted.pagesOrSlides}
+- Extraction warnings: ${extracted.warnings.length > 0 ? extracted.warnings.join(' | ') : 'None'}
+- Presentation mode: ${presentationMode}
+
+EVALUATION FOCUS:
+${analysisFocus}
+
+MODE-SPECIFIC RUBRIC:
+${rubric}
+
+Document content:
 """
 ${textContent.substring(0, 150000)}
 """
 
-Hãy đánh giá đồ án này. Trả về đúng định dạng JSON sau, không có markdown formatting hay text khác:
+Return only valid JSON with this exact shape:
 {
-  "overallScore": number (0-10, 1 chữ số thập phân),
+  "presentationMode": "${presentationMode}",
+  "overallScore": number,
   "report": {
     "score": number,
     "criteria": [
-      { "name": "Research problem", "score": number, "sublabel": "Mô tả ngắn" },
-      { "name": "Literature review", "score": number, "sublabel": "Mô tả ngắn" },
-      { "name": "Methodology", "score": number, "sublabel": "Mô tả ngắn" },
-      { "name": "Data analysis", "score": number, "sublabel": "Mô tả ngắn" },
-      { "name": "Results", "score": number, "sublabel": "Mô tả ngắn" },
-      { "name": "Conclusion", "score": number, "sublabel": "Mô tả ngắn" }
+      { "name": "Research problem / Core problem", "score": number, "sublabel": "Short note" },
+      { "name": "Evidence / Literature / Data", "score": number, "sublabel": "Short note" },
+      { "name": "Method / Approach", "score": number, "sublabel": "Short note" },
+      { "name": "Analysis / Feasibility", "score": number, "sublabel": "Short note" },
+      { "name": "Results / Impact", "score": number, "sublabel": "Short note" },
+      { "name": "Conclusion / Call to action", "score": number, "sublabel": "Short note" }
     ],
     "strengths": [string],
     "improvements": [string],
@@ -70,10 +119,10 @@ Hãy đánh giá đồ án này. Trả về đúng định dạng JSON sau, khô
   "content": {
     "score": number,
     "criteria": [
-      { "name": "Academic vocabulary", "score": number, "level": "Mức độ (ví dụ: Good, Intermediate)", "note": "Nhận xét" },
-      { "name": "Grammar accuracy", "score": number, "level": "Mức độ", "note": "Nhận xét" },
-      { "name": "Coherence", "score": number, "level": "Mức độ", "note": "Nhận xét" },
-      { "name": "Clarity", "score": number, "level": "Mức độ", "note": "Nhận xét" }
+      { "name": "Clarity", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" },
+      { "name": "Structure", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" },
+      { "name": "Depth", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" },
+      { "name": "Audience fit", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" }
     ],
     "strengths": [string],
     "suggestions": [string]
@@ -81,8 +130,8 @@ Hãy đánh giá đồ án này. Trả về đúng định dạng JSON sau, khô
   "performance": {
     "score": number,
     "criteria": [
-      { "name": "Structure", "score": number, "sublabel": "Mô tả" },
-      { "name": "Depth of detail", "score": number, "sublabel": "Mô tả" }
+      { "name": "Prepared delivery structure", "score": number, "sublabel": "Short note" },
+      { "name": "Visual/script readiness", "score": number, "sublabel": "Short note" }
     ],
     "metrics": {
       "speakingSpeed": "N/A",
@@ -92,65 +141,81 @@ Hãy đánh giá đồ án này. Trả về đúng định dạng JSON sau, khô
       "bodyLanguage": "N/A",
       "voiceVariation": "N/A"
     },
-    "strengths": ["Dựa trên cấu trúc văn bản", "Cách tổ chức thông tin"],
-    "suggestions": ["Cần làm rõ thêm ở phần ..."],
-    "overallComment": "Nhận xét tổng quan về chất lượng tài liệu và sự chuẩn bị."
+    "strengths": [string],
+    "suggestions": [string],
+    "overallComment": "Overall comment"
   },
-  "qaScore": number (0)
+  "qaScore": number,
+  "extraction": {
+    "sourceType": "${extracted.sourceType}",
+    "pagesOrSlides": ${extracted.pagesOrSlides},
+    "warnings": ${JSON.stringify(extracted.warnings)}
+  }
 }`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-      }
+      config: { responseMimeType: 'application/json' },
     });
 
     const resultText = response.text || '';
     try {
-      return JSON.parse(resultText);
+      const parsed = JSON.parse(resultText);
+      return {
+        ...parsed,
+        presentationMode,
+        extraction: {
+          sourceType: extracted.sourceType,
+          pagesOrSlides: extracted.pagesOrSlides,
+          warnings: extracted.warnings,
+        },
+      };
     } catch (e) {
       console.error('Parse JSON failed for generateAnalysis:', e, resultText);
       throw new Error('AI analysis failed to produce valid JSON');
     }
   }
 
-  /**
-   * Generate Q&A questions for a document using Gemini AI.
-   * Enforces quoting the document.
-   */
-  static async generateQuestions(document: any, count: number, difficulty: string) {
-    const textContent = document ? await this.extractTextFromFile(document.fileUrl, document.type) : 'Không có nội dung.';
-    
-    const prompt = `SYSTEM: Bạn là hội đồng phản biện. Đọc kỹ đồ án đính kèm.
-Nhiệm vụ: Tạo ra ${count} câu hỏi phản biện, mức độ khó (dựa trên thang đo tư duy): ${difficulty}.
+  static async generateQuestions(
+    document: any,
+    count: number,
+    difficulty: string,
+    presentationMode: PresentationMode = 'thesis_defense'
+  ) {
+    const textContent = document ? await this.extractTextFromFile(document.fileUrl, document.type) : 'No content.';
+    const rolePrompt: Record<PresentationMode, string> = {
+      thesis_defense: 'You are a thesis defense committee. Ask about academic justification, methodology, results, limitations, and defense readiness.',
+      class_presentation: 'You are a lecturer and classmates asking questions after a class presentation. Ask about explanations, data sources, examples, and logical flow.',
+      competition: 'You are competition judges. Ask sharp questions about feasibility, innovation, impact, competitors, deployment, and growth plan.',
+    };
 
-LUẬT QUAN TRỌNG:
-1. TẤT CẢ câu hỏi phải được bắt nguồn từ một "Trích dẫn cụ thể" (Quote) có trong đồ án.
-2. Không hỏi lý thuyết suông. Hãy hỏi về những giới hạn, sai số, lý do lựa chọn công nghệ, hoặc quyết định cụ thể mà sinh viên đã viết trong báo cáo.
+    const prompt = `SYSTEM: ${rolePrompt[presentationMode] || rolePrompt.thesis_defense}
+Task: Generate ${count} challenging questions. Difficulty: ${difficulty}.
 
-Tài liệu:
+RULES:
+1. Every question must be grounded in a concrete quote from the document.
+2. Do not ask generic theory. Ask about limits, assumptions, data, choices, feasibility, or claims found in the document.
+
+Document:
 """
 ${textContent.substring(0, 150000)}
 """
 
-Hãy trả về định dạng JSON array với format sau, không có markdown formatting hay text khác:
+Return only a JSON array:
 [
   {
-    "quote": "Câu trích dẫn chính xác từ bài làm của sinh viên",
-    "question": "Câu hỏi phản biện",
+    "quote": "Exact quote from the student's document",
+    "question": "Question",
     "difficulty": "${difficulty}",
-    "category": "Danh mục (ví dụ: Methodology, Results, Limitations)"
+    "category": "Category"
   }
 ]`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-      }
+      config: { responseMimeType: 'application/json' },
     });
 
     try {
@@ -169,44 +234,39 @@ Hãy trả về định dạng JSON array với format sau, không có markdown 
     }
   }
 
-  /**
-   * Grade a user's answer using Gemini AI and Google Search Grounding to verify external facts.
-   */
   static async gradeAnswer(questionObj: any, answer: string, document?: any) {
     const textContent = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
 
-    const prompt = `Bạn là hội đồng phản biện chấm điểm câu trả lời của sinh viên.
-Tài liệu của sinh viên:
+    const prompt = `You are an AI presentation examiner grading a student's answer.
+Student document:
 """
 ${textContent.substring(0, 50000)}
 """
 
-Câu trích dẫn từ đồ án: "${questionObj.quote}"
-Câu hỏi: "${questionObj.question}"
-Câu trả lời của sinh viên: "${answer}"
+Document quote: "${questionObj.quote}"
+Question: "${questionObj.question}"
+Student answer: "${answer}"
 
-Hãy đánh giá câu trả lời của sinh viên dựa trên độ chính xác thực tế, kiến thức trong tài liệu và các nguồn thông tin uy tín.
-Trả về kết quả dưới định dạng JSON sau, không có markdown formatting hay text khác:
+Evaluate the answer based on relevance, depth, clarity, and evidence grounded in the document. Return only valid JSON:
 {
-  "aiScore": number (0-10, có 1 chữ số thập phân),
+  "aiScore": number,
   "criteria": [
     { "key": "relevance", "label": "Độ liên quan", "sublabel": "Đúng trọng tâm câu hỏi", "score": number },
     { "key": "depth", "label": "Chiều sâu", "sublabel": "Phân tích chi tiết, có dẫn chứng", "score": number },
     { "key": "clarity", "label": "Rõ ràng", "sublabel": "Trình bày mạch lạc, dễ hiểu", "score": number },
-    { "key": "evidence", "label": "Dẫn chứng thực tế", "sublabel": "Độ chính xác của kiến thức chuyên môn", "score": number }
+    { "key": "evidence", "label": "Dẫn chứng", "sublabel": "Bám tài liệu và ví dụ cụ thể", "score": number }
   ],
-  "aiFeedback": "Nhận xét chi tiết về điểm mạnh, điểm yếu, và tính chính xác của các luận điểm sinh viên đưa ra.",
-  "betterAnswer": "Câu trả lời mẫu gợi ý"
+  "aiFeedback": "Detailed feedback",
+  "betterAnswer": "Suggested stronger answer"
 }`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
-        responseMimeType: "application/json",
-        // Enable Google Search Grounding
+        responseMimeType: 'application/json',
         tools: [{ googleSearch: {} }],
-      }
+      },
     });
 
     try {

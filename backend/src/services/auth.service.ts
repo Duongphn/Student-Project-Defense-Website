@@ -13,6 +13,8 @@ export class AuthService {
     major?: string;
     projectTitle?: string;
     englishLevel?: 'basic' | 'intermediate' | 'advanced';
+    presentationMode?: 'thesis_defense' | 'class_presentation' | 'competition';
+    presentationTopic?: string;
   }) {
     const existing = await User.findOne({ email: data.email });
     if (existing) {
@@ -29,6 +31,8 @@ export class AuthService {
       major: data.major || '',
       projectTitle: data.projectTitle || '',
       englishLevel: data.englishLevel || 'intermediate',
+      presentationMode: data.presentationMode || 'thesis_defense',
+      presentationTopic: data.presentationTopic || data.projectTitle || '',
     });
 
     const tokens = this.generateTokens(String(user._id));
@@ -121,6 +125,8 @@ export class AuthService {
       major: user.major,
       projectTitle: user.projectTitle,
       englishLevel: user.englishLevel,
+      presentationMode: user.presentationMode || 'thesis_defense',
+      presentationTopic: user.presentationTopic || user.projectTitle || '',
       avatar: user.avatar,
       streak: user.streak,
     };
