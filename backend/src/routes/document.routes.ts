@@ -3,6 +3,7 @@ import * as docController from '../controllers/document.controller';
 import * as analysisController from '../controllers/analysis.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { upload } from '../middleware/upload.middleware';
+import { rateLimit } from '../middleware/rateLimit.middleware';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ router.get('/:id', docController.getDocument);
 router.delete('/:id', docController.deleteDocument);
 
 // Analysis trigger
-router.post('/:id/analyze', analysisController.analyzeDocument);
-router.get('/:id/analysis', analysisController.getAnalysis);
+router.post('/:id/analyze', rateLimit({ windowMs: 60 * 1000, max: 6 }), analysisController.analyzeDocument);
+router.get('/:id/analysis', analysisController.getDocumentAnalysis);
 
 export default router;

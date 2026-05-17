@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
 // ── Token helpers ──────────────────────────────────────────────────────────────
 export function getAccessToken() { return localStorage.getItem('accessToken'); }
@@ -83,18 +83,19 @@ export const documentAPI = {
   get: (id: string) => fetchAPI(`/documents/${id}`),
   delete: (id: string) => fetchAPI(`/documents/${id}`, { method: 'DELETE' }),
   analyze: (id: string) => fetchAPI(`/documents/${id}/analyze`, { method: 'POST' }),
+  getAnalysis: (id: string) => fetchAPI(`/documents/${id}/analysis`),
 };
 
 // ── Analysis API ───────────────────────────────────────────────────────────────
 export const analysisAPI = {
-  getLatest: () => fetchAPI('/analysis/latest'),
+  getLatest: (documentId?: string) => fetchAPI(`/analysis/latest${documentId ? `?documentId=${encodeURIComponent(documentId)}` : ''}`),
   getById: (id: string) => fetchAPI(`/analysis/${id}`),
 };
 
 // ── Q&A API ────────────────────────────────────────────────────────────────────
 export const qaAPI = {
-  generate: (count: number, difficulty: string) =>
-    fetchAPI('/qa/generate', { method: 'POST', body: JSON.stringify({ count, difficulty }) }),
+  generate: (count: number, difficulty: string, documentId?: string) =>
+    fetchAPI('/qa/generate', { method: 'POST', body: JSON.stringify({ count, difficulty, documentId }) }),
   submitAnswer: (sessionId: string, questionIndex: number, answer: string) =>
     fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }),
   getSessions: () => fetchAPI('/qa/sessions'),
@@ -129,6 +130,11 @@ export const englishAPI = {
       method: 'POST',
       body: JSON.stringify({ word, specialization, learned }),
     }),
+  createVocabulary: (body: Record<string, any>) =>
+    fetchAPI('/english/vocabulary', { method: 'POST', body: JSON.stringify(body) }),
+  updateVocabulary: (id: string, body: Record<string, any>) =>
+    fetchAPI(`/english/vocabulary/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteVocabulary: (id: string) => fetchAPI(`/english/vocabulary/${id}`, { method: 'DELETE' }),
 };
 
 // ── Dashboard API ──────────────────────────────────────────────────────────────

@@ -6,7 +6,7 @@ export interface IDocument extends MongoDocument {
   type: 'ppt' | 'pdf' | 'video' | 'outline';
   fileUrl: string;
   fileSize: string;
-  status: 'uploading' | 'analyzing' | 'done' | 'error';
+  status: 'uploaded' | 'analyzing' | 'done' | 'error';
   analysisResult?: mongoose.Types.ObjectId;
   score?: number;
   createdAt: Date;
@@ -20,7 +20,7 @@ const documentSchema = new Schema<IDocument>(
     type: { type: String, enum: ['ppt', 'pdf', 'video', 'outline'], required: true },
     fileUrl: { type: String, required: true },
     fileSize: { type: String, required: true },
-    status: { type: String, enum: ['uploading', 'analyzing', 'done', 'error'], default: 'uploading' },
+    status: { type: String, enum: ['uploaded', 'analyzing', 'done', 'error'], default: 'uploaded' },
     analysisResult: { type: Schema.Types.ObjectId, ref: 'AnalysisResult' },
     score: { type: Number, min: 0, max: 100 },
   },

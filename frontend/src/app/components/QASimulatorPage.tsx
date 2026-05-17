@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Mic, Send, ThumbsUp, ThumbsDown, Sparkles,
@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
-import { qaAPI } from '@/services/api';
+import { documentAPI, qaAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
@@ -37,6 +37,27 @@ interface Question {
   difficulty: 'easy' | 'medium' | 'hard';
   category: string;
 }
+
+interface SourceDocument {
+  _id: string;
+  name: string;
+  type: string;
+  status: string;
+  createdAt: string;
+}
+
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: any) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((event: any) => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
 // ── Rubric criteria ────────────────────────────────────────────────────────────
 const CRITERIA_RUBRIC = [
@@ -170,6 +191,10 @@ function BetterAnswerContent({ content }: { content: string }) {
 // ── Main component ─────────────────────────────────────────────────────────────
 export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const { user } = useAuth();
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const [documents, setDocuments]       = useState<SourceDocument[]>([]);
+  const [recentSessions, setRecentSessions] = useState<any[]>([]);
+  const [selectedDocumentId, setSelectedDocumentId] = useState('');
   const [questions, setQuestions]       = useState<Question[]>([]);
   const [sessionId, setSessionId]      = useState('');
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -180,24 +205,66 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [finished, setFinished]         = useState(false);
   const [loadingQuestions, setLoadingQuestions] = useState(true);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [setupError, setSetupError] = useState('');
+  const [speechError, setSpeechError] = useState('');
+  const [interimTranscript, setInterimTranscript] = useState('');
 
-  // Load questions from API on mount
+  // Load documents from API on mount. Questions are generated after the user chooses a document.
   useEffect(() => {
     const load = async () => {
       try {
-        const session = await qaAPI.generate(5, 'mixed');
-        setSessionId(session._id);
-        setQuestions(session.questions.map((q: any, i: number) => ({
-          id: String(i),
-          question: q.question,
-          difficulty: q.difficulty || 'medium',
-          category: q.category || 'General',
-        })));
-      } catch { /* ignore */ }
+        const [docs, sessions] = await Promise.all([
+          documentAPI.list(),
+          qaAPI.getSessions().catch(() => []),
+        ]);
+        setDocuments(docs);
+        setRecentSessions(sessions);
+        const latestDone = docs.find((doc: SourceDocument) => doc.status === 'done') || docs[0];
+        setSelectedDocumentId(latestDone?._id || '');
+      } catch {
+        setSetupError('Không tải được danh sách tài liệu.');
+      }
       setLoadingQuestions(false);
     };
     load();
   }, []);
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+  }, []);
+
+  const mapQuestions = (items: any[]) => items.map((q: any, i: number) => ({
+    id: String(i),
+    question: q.question,
+    difficulty: q.difficulty || 'medium',
+    category: q.category || 'General',
+  }));
+
+  const generateSession = async () => {
+    if (!selectedDocumentId) {
+      setSetupError('Vui lòng chọn tài liệu trước khi tạo câu hỏi.');
+      return;
+    }
+
+    setLoadingQuestions(true);
+    setSetupError('');
+    try {
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
+      setSessionId(session._id);
+      setQuestions(mapQuestions(session.questions));
+      setAnswers([]);
+      setCurrentIndex(0);
+      setUserAnswer('');
+      setShowResult(false);
+      setFinished(false);
+      setHasStarted(true);
+    } catch {
+      setSetupError('Không tạo được câu hỏi Q&A. Vui lòng thử lại.');
+    } finally {
+      setLoadingQuestions(false);
+    }
+  };
 
   const currentQ = questions[currentIndex];
   const copy = qaModeCopy[user?.presentationMode || 'thesis_defense'];
@@ -241,16 +308,69 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setUserAnswer('');
     setLoadingQuestions(true);
     try {
-      const session = await qaAPI.generate(5, 'mixed');
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
       setSessionId(session._id);
-      setQuestions(session.questions.map((q: any, i: number) => ({
-        id: String(i),
-        question: q.question,
-        difficulty: q.difficulty || 'medium',
-        category: q.category || 'General',
-      })));
+      setQuestions(mapQuestions(session.questions));
     } catch { /* ignore */ }
     setLoadingQuestions(false);
+  };
+
+  const toggleRecording = () => {
+    setSpeechError('');
+    const SpeechRecognition = ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) as
+      | SpeechRecognitionConstructor
+      | undefined;
+    if (!SpeechRecognition) {
+      setSpeechError('Trình duyệt không hỗ trợ chuyển giọng nói thành văn bản. Hãy dùng Chrome hoặc Edge.');
+      return;
+    }
+
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      setIsRecording(false);
+      setInterimTranscript('');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'vi-VN';
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    recognition.onresult = (event: any) => {
+      let finalTranscript = '';
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript;
+        } else {
+          interim += event.results[i][0].transcript;
+        }
+      }
+      if (finalTranscript) {
+        setUserAnswer((prev) => `${prev}${prev ? ' ' : ''}${finalTranscript}`.trim());
+      }
+      setInterimTranscript(interim.trim());
+    };
+    recognition.onend = () => {
+      setIsRecording(false);
+      setInterimTranscript('');
+    };
+    recognition.onerror = (event: any) => {
+      setIsRecording(false);
+      setInterimTranscript('');
+      const message = event?.error === 'not-allowed'
+        ? 'Bạn cần cấp quyền microphone để ghi âm câu trả lời.'
+        : 'Không thể nhận dạng giọng nói. Vui lòng thử lại hoặc nhập bằng bàn phím.';
+      setSpeechError(message);
+    };
+    recognitionRef.current = recognition;
+    setIsRecording(true);
+    try {
+      recognition.start();
+    } catch {
+      setIsRecording(false);
+      setSpeechError('Không thể bắt đầu ghi âm. Vui lòng thử lại.');
+    }
   };
 
   const avgScore = answers.length > 0
@@ -262,6 +382,64 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       <div className="max-w-4xl mx-auto px-4 py-20 text-center">
         <div className="w-10 h-10 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
         <p className="text-gray-500">Đang tạo câu hỏi phản biện từ AI...</p>
+      </div>
+    );
+  }
+
+  if (!hasStarted) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-gray-800 mb-1">{copy.title}</h1>
+          <p className="text-gray-500">{copy.subtitle}</p>
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Chọn tài liệu để luyện Q&A</CardTitle>
+            <CardDescription>AI sẽ tạo câu hỏi dựa trên nội dung của tài liệu bạn chọn.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {setupError && <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">{setupError}</div>}
+            {documents.length > 0 ? (
+              <select
+                value={selectedDocumentId}
+                onChange={(event) => setSelectedDocumentId(event.target.value)}
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+              >
+                {documents.map((doc) => (
+                  <option key={doc._id} value={doc._id}>
+                    {doc.name} - {doc.type.toUpperCase()} - {doc.status}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                Chưa có tài liệu nào. Hãy upload file trước khi luyện Q&A.
+              </div>
+            )}
+            <div className="flex justify-between">
+              <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
+              <Button onClick={generateSession} disabled={!selectedDocumentId} className="bg-gradient-to-r from-blue-600 to-purple-600">
+                Tạo câu hỏi
+              </Button>
+            </div>
+            {recentSessions.length > 0 && (
+              <div className="border-t pt-4">
+                <h3 className="text-sm font-semibold text-gray-700 mb-2">Lịch sử Q&A gần đây</h3>
+                <div className="space-y-2">
+                  {recentSessions.slice(0, 5).map((session) => (
+                    <div key={session._id} className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm">
+                      <span className="text-gray-600">
+                        {session.documentId?.name || 'Tài liệu cũ'} - {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                      </span>
+                      <span className="font-semibold text-blue-600">{session.averageScore || 0}/10</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -460,9 +638,19 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 onChange={(e) => setUserAnswer(e.target.value)}
                 className="min-h-[140px] resize-none mb-4"
               />
+              {interimTranscript && (
+                <p className="mb-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-700">
+                  Đang nhận dạng: {interimTranscript}
+                </p>
+              )}
+              {speechError && (
+                <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+                  {speechError}
+                </p>
+              )}
               <div className="flex items-center justify-between">
                 <motion.button
-                  onClick={() => setIsRecording(!isRecording)}
+                  onClick={toggleRecording}
                   className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition-all ${
                     isRecording
                       ? 'bg-red-50 text-red-600 border-red-200'

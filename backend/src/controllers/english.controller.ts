@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { VocabularyProgress, IVocabularyProgress } from '../models/VocabularyProgress';
+import { VocabularyItem } from '../models/VocabularyItem';
 import { Activity } from '../models/Activity';
 import { asyncHandler } from '../utils/asyncHandler';
 import { AuthRequest } from '../middleware/auth.middleware';
@@ -56,6 +57,13 @@ export const getVocabulary = asyncHandler(async (req: AuthRequest, res: Response
   const { level, category, specialization } = req.query;
   const specializationId = normalizeSpecialization(specialization);
 
+  const dbFilter: Record<string, any> = {};
+  if (category && typeof category === 'string') dbFilter.category = category;
+  else dbFilter.category = specializationId;
+  if (level && typeof level === 'string') dbFilter.level = level;
+
+  const customVocabulary = await VocabularyItem.find(dbFilter).sort({ word: 1 }).lean();
+
   let filtered = getVocabularyForSpecialization(specializationId);
   if (category && typeof category === 'string') {
     filtered = vocabularyData.filter((v) => v.category === category);
@@ -64,7 +72,37 @@ export const getVocabulary = asyncHandler(async (req: AuthRequest, res: Response
     filtered = filtered.filter((v) => v.level === level);
   }
 
-  res.json({ success: true, data: filtered });
+  res.json({ success: true, data: [...filtered, ...customVocabulary] });
+});
+
+export const createVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const item = await VocabularyItem.create({
+    ...req.body,
+    createdBy: req.user._id,
+  });
+
+  res.status(201).json({ success: true, data: item });
+});
+
+export const updateVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const item = await VocabularyItem.findByIdAndUpdate(req.params.id, req.body, {
+    new: true,
+    runValidators: true,
+  });
+  if (!item) {
+    return res.status(404).json({ success: false, message: 'Vocabulary item not found' });
+  }
+
+  res.json({ success: true, data: item });
+});
+
+export const deleteVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const item = await VocabularyItem.findByIdAndDelete(req.params.id);
+  if (!item) {
+    return res.status(404).json({ success: false, message: 'Vocabulary item not found' });
+  }
+
+  res.json({ success: true, message: 'Vocabulary item deleted' });
 });
 
 export const getPhrases = asyncHandler(async (req: AuthRequest, res: Response) => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { HomePage } from '@/app/components/HomePage';
@@ -31,10 +31,19 @@ export type { UserProfile } from '@/contexts/AuthContext';
 const AUTH_PAGES: PageType[] = ['login', 'register'];
 // Pages with footer
 const FOOTER_PAGES: PageType[] = ['home'];
+const PROTECTED_PAGES: PageType[] = ['dashboard', 'upload', 'analysis', 'qa', 'english', 'profile'];
 
 function AppContent() {
   const [currentPage, setCurrentPage] = useState<PageType>('home');
   const { user, isLoggedIn, isLoading, logout } = useAuth();
+
+  const navigate = (page: PageType) => {
+    if (!isLoading && !isLoggedIn && PROTECTED_PAGES.includes(page)) {
+      setCurrentPage('login');
+      return;
+    }
+    setCurrentPage(page);
+  };
 
   const handleLoginSuccess = () => setCurrentPage('dashboard');
   const handleRegisterSuccess = () => setCurrentPage('dashboard');
@@ -44,8 +53,15 @@ function AppContent() {
     setCurrentPage('home');
   };
 
-  const showHeader = !AUTH_PAGES.includes(currentPage);
-  const showFooter = FOOTER_PAGES.includes(currentPage);
+  const visiblePage: PageType = !isLoggedIn && PROTECTED_PAGES.includes(currentPage) ? 'login' : currentPage;
+  const showHeader = !AUTH_PAGES.includes(visiblePage);
+  const showFooter = FOOTER_PAGES.includes(visiblePage);
+
+  useEffect(() => {
+    if (!isLoading && !isLoggedIn && PROTECTED_PAGES.includes(currentPage)) {
+      setCurrentPage('login');
+    }
+  }, [currentPage, isLoading, isLoggedIn]);
 
   if (isLoading) {
     return (
@@ -59,27 +75,31 @@ function AppContent() {
   }
 
   const renderPage = () => {
-    switch (currentPage) {
+    if (visiblePage === 'login' && currentPage !== 'login') {
+      return <LoginPage onNavigate={navigate} onLoginSuccess={handleLoginSuccess} />;
+    }
+
+    switch (visiblePage) {
       case 'home':
-        return <HomePage onNavigate={setCurrentPage} isLoggedIn={isLoggedIn} />;
+        return <HomePage onNavigate={navigate} isLoggedIn={isLoggedIn} />;
       case 'login':
-        return <LoginPage onNavigate={setCurrentPage} onLoginSuccess={handleLoginSuccess} />;
+        return <LoginPage onNavigate={navigate} onLoginSuccess={handleLoginSuccess} />;
       case 'register':
-        return <RegisterPage onNavigate={setCurrentPage} onRegisterSuccess={handleRegisterSuccess} />;
+        return <RegisterPage onNavigate={navigate} onRegisterSuccess={handleRegisterSuccess} />;
       case 'dashboard':
-        return <Dashboard onNavigate={setCurrentPage} />;
+        return <Dashboard onNavigate={navigate} />;
       case 'upload':
-        return <UploadPage onNavigate={setCurrentPage} />;
+        return <UploadPage onNavigate={navigate} />;
       case 'analysis':
-        return <AIAnalysisPage onNavigate={setCurrentPage} />;
+        return <AIAnalysisPage onNavigate={navigate} />;
       case 'qa':
-        return <QASimulatorPage onNavigate={setCurrentPage} />;
+        return <QASimulatorPage onNavigate={navigate} />;
       case 'english':
-        return <EnglishLearningPage onNavigate={setCurrentPage} />;
+        return <EnglishLearningPage onNavigate={navigate} />;
       case 'profile':
-        return <ProfilePage onNavigate={setCurrentPage} />;
+        return <ProfilePage onNavigate={navigate} />;
       default:
-        return <HomePage onNavigate={setCurrentPage} isLoggedIn={isLoggedIn} />;
+        return <HomePage onNavigate={navigate} isLoggedIn={isLoggedIn} />;
     }
   };
 
@@ -90,7 +110,7 @@ function AppContent() {
           currentPage={currentPage}
           isLoggedIn={isLoggedIn}
           userProfile={user}
-          onNavigate={setCurrentPage}
+          onNavigate={navigate}
           onLogout={handleLogout}
         />
       )}
@@ -98,7 +118,7 @@ function AppContent() {
       <main className="flex-1">
         <AnimatePresence mode="wait">
           <motion.div
-            key={currentPage}
+            key={visiblePage}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
@@ -109,7 +129,7 @@ function AppContent() {
         </AnimatePresence>
       </main>
 
-      {showFooter && <Footer onNavigate={setCurrentPage} />}
+      {showFooter && <Footer onNavigate={navigate} />}
     </div>
   );
 }

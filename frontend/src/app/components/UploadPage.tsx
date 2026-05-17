@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Upload, FileText, FileVideo, Presentation, X, CheckCircle,
-  CloudUpload, AlertCircle, Eye,
+  CloudUpload, AlertCircle, Eye, PlayCircle,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -19,7 +19,7 @@ interface UploadedFile {
   type: 'ppt' | 'pdf' | 'video' | 'outline';
   size: string;
   uploadDate: string;
-  status: 'uploading' | 'analyzing' | 'done' | 'error';
+  status: 'uploaded' | 'analyzing' | 'done' | 'error';
   score?: number;
 }
 
@@ -69,7 +69,7 @@ const fileTypeConfig = {
 export function UploadPage({ onNavigate }: UploadPageProps) {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -102,7 +102,6 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
 
   const processUpload = async (file: File) => {
     try {
-      // 1. Upload file
       const uploaded = await documentAPI.upload(file);
       const newFile: UploadedFile = {
         id: uploaded._id,
@@ -110,28 +109,29 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         type: uploaded.type,
         size: uploaded.fileSize,
         uploadDate: new Date(uploaded.createdAt).toLocaleDateString('vi-VN'),
-        status: 'analyzing',
+        status: uploaded.status || 'uploaded',
       };
-      
-      setFiles((prev) => [newFile, ...prev]);
-      setUploadingId(newFile.id);
 
-      // 2. Trigger analysis
-      try {
-        await documentAPI.analyze(newFile.id);
-        // Refresh documents after analysis
-        loadDocuments();
-      } catch (analyzeError) {
-        console.error('Analysis error:', analyzeError);
-        setFiles((prev) =>
-          prev.map((f) => (f.id === newFile.id ? { ...f, status: 'error' } : f))
-        );
-      } finally {
-        setUploadingId(null);
-      }
+      setFiles((prev) => [newFile, ...prev]);
     } catch (error) {
       console.error('Upload failed:', error);
       alert('Tải lên thất bại. Vui lòng thử lại.');
+    }
+  };
+
+  const handleAnalyze = async (id: string) => {
+    setActiveAnalysisId(id);
+    setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'analyzing' } : f)));
+
+    try {
+      await documentAPI.analyze(id);
+      localStorage.setItem('analysisDocumentId', id);
+      await loadDocuments();
+    } catch (analyzeError) {
+      console.error('Analysis error:', analyzeError);
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
+    } finally {
+      setActiveAnalysisId(null);
     }
   };
 
@@ -290,6 +290,11 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                               </span>
                             )}
                           </div>
+                        ) : file.status === 'uploaded' ? (
+                          <div className="flex items-center gap-1.5 text-gray-500 text-sm">
+                            <FileText className="w-4 h-4" />
+                            Chưa phân tích
+                          </div>
                         ) : (
                           <div className="flex items-center gap-1.5 text-red-500 text-sm">
                             <AlertCircle className="w-4 h-4" />
@@ -300,7 +305,28 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
 
                       {/* Actions */}
                       <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Button variant="outline" size="sm" onClick={() => onNavigate('analysis')} className="flex items-center gap-1.5 text-xs">
+                        {(file.status === 'uploaded' || file.status === 'error') && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleAnalyze(file.id)}
+                            disabled={activeAnalysisId === file.id}
+                            className="flex items-center gap-1.5 text-xs"
+                          >
+                            <PlayCircle size={13} />
+                            {file.status === 'error' ? 'Thử lại' : 'Phân tích'}
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            localStorage.setItem('analysisDocumentId', file.id);
+                            onNavigate('analysis');
+                          }}
+                          disabled={file.status !== 'done'}
+                          className="flex items-center gap-1.5 text-xs"
+                        >
                           <Eye size={13} />
                           Chi tiết
                         </Button>

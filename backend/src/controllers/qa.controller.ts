@@ -7,14 +7,32 @@ import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { DocumentModel } from '../models/Document';
 
-export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { count = 5, difficulty = 'mixed' } = req.body;
+async function findUserDocument(userId: string, documentId?: string) {
+  if (documentId) {
+    const doc = await DocumentModel.findOne({ _id: documentId, userId });
+    if (!doc) throw ApiError.notFound('Tai lieu Q&A khong ton tai');
+    return doc;
+  }
 
-  const doc = await DocumentModel.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
-  const questions = await AIService.generateQuestions(doc, count, difficulty, req.user.presentationMode || 'thesis_defense');
+  return DocumentModel.findOne({ userId }).sort({ createdAt: -1 });
+}
+
+export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { count = 5, difficulty = 'mixed', documentId } = req.body;
+
+  const doc = await findUserDocument(req.user._id, documentId);
+  if (!doc) throw ApiError.badRequest('Vui long tai len tai lieu truoc khi luyen Q&A');
+
+  const questions = await AIService.generateQuestions(
+    doc,
+    count,
+    difficulty,
+    req.user.presentationMode || 'thesis_defense'
+  );
 
   const session = await QASession.create({
     userId: req.user._id,
+    documentId: doc._id,
     questions,
     totalQuestions: questions.length,
     averageScore: 0,
@@ -29,35 +47,34 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
   const sessionId = req.params.id;
 
   const session = await QASession.findOne({ _id: sessionId, userId: req.user._id });
-  if (!session) throw ApiError.notFound('Phiên Q&A không tồn tại');
-  if (questionIndex >= session.questions.length) throw ApiError.badRequest('Câu hỏi không hợp lệ');
+  if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
+  if (questionIndex >= session.questions.length) throw ApiError.badRequest('Cau hoi khong hop le');
 
   const question = session.questions[questionIndex];
-  const doc = await DocumentModel.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
+  const doc = session.documentId
+    ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user._id })
+    : await DocumentModel.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
   const grading = await AIService.gradeAnswer(question, answer, doc);
 
-  // Update the question with answer and grading
   session.questions[questionIndex].userAnswer = answer;
   session.questions[questionIndex].aiScore = grading.aiScore;
   session.questions[questionIndex].criteria = grading.criteria;
   session.questions[questionIndex].aiFeedback = grading.aiFeedback;
   session.questions[questionIndex].betterAnswer = grading.betterAnswer;
 
-  // Recalculate session stats
-  const answeredQuestions = session.questions.filter(q => q.userAnswer !== '');
+  const answeredQuestions = session.questions.filter((q) => q.userAnswer !== '');
   session.averageScore = parseFloat(
     (answeredQuestions.reduce((sum, q) => sum + q.aiScore, 0) / answeredQuestions.length).toFixed(1)
   );
-  session.excellentCount = answeredQuestions.filter(q => q.aiScore >= 8).length;
+  session.excellentCount = answeredQuestions.filter((q) => q.aiScore >= 8).length;
 
   await session.save();
 
-  // Log activity if all questions answered
   if (answeredQuestions.length === session.totalQuestions) {
     await Activity.create({
       userId: req.user._id,
-      action: 'Hoàn thành bài luyện Q&A',
-      detail: `Điểm: ${session.averageScore}/10 · ${session.excellentCount}/${session.totalQuestions} câu xuất sắc`,
+      action: 'Hoan thanh bai luyen Q&A',
+      detail: `Diem: ${session.averageScore}/10 - ${session.excellentCount}/${session.totalQuestions} cau xuat sac`,
       type: 'qa',
     });
   }
@@ -79,15 +96,18 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
   const sessions = await QASession.find({ userId: req.user._id })
     .sort({ createdAt: -1 })
-    .select('averageScore totalQuestions excellentCount createdAt')
+    .select('documentId averageScore totalQuestions excellentCount createdAt')
+    .populate('documentId', 'name type')
     .lean();
 
   res.json({ success: true, data: sessions });
 });
 
 export const getSession = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const session = await QASession.findOne({ _id: req.params.id, userId: req.user._id }).lean();
-  if (!session) throw ApiError.notFound('Phiên Q&A không tồn tại');
+  const session = await QASession.findOne({ _id: req.params.id, userId: req.user._id })
+    .populate('documentId', 'name type')
+    .lean();
+  if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
 
   res.json({ success: true, data: session });
 });
