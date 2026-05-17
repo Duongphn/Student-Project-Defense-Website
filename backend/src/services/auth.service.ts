@@ -17,12 +17,9 @@ export class AuthService {
     presentationTopic?: string;
   }) {
     const existing = await User.findOne({ email: data.email });
-    if (existing) {
-      throw ApiError.conflict('Email đã được sử dụng');
-    }
+    if (existing) throw ApiError.conflict('Email da duoc su dung');
 
     const hashedPassword = await bcrypt.hash(data.password, 12);
-
     const user = await User.create({
       name: data.name,
       email: data.email,
@@ -36,67 +33,53 @@ export class AuthService {
     });
 
     const tokens = this.generateTokens(String(user._id));
-    user.refreshToken = tokens.refreshToken;
+    user.refreshToken = await this.hashRefreshToken(tokens.refreshToken);
     await user.save();
 
-    return {
-      user: this.sanitizeUser(user),
-      ...tokens,
-    };
+    return { user: this.sanitizeUser(user), ...tokens };
   }
 
   static async login(email: string, password: string) {
     const user = await User.findOne({ email });
-    if (!user) {
-      throw ApiError.unauthorized('Email hoặc mật khẩu không đúng');
-    }
+    if (!user) throw ApiError.unauthorized('Email hoac mat khau khong dung');
 
     const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      throw ApiError.unauthorized('Email hoặc mật khẩu không đúng');
-    }
+    if (!isMatch) throw ApiError.unauthorized('Email hoac mat khau khong dung');
 
-    // Update streak
     const now = new Date();
     const lastActive = user.lastActiveDate ? new Date(user.lastActiveDate) : null;
     if (lastActive) {
       const diffDays = Math.floor((now.getTime() - lastActive.getTime()) / (1000 * 60 * 60 * 24));
-      if (diffDays === 1) {
-        user.streak += 1;
-      } else if (diffDays > 1) {
-        user.streak = 1;
-      }
+      if (diffDays === 1) user.streak += 1;
+      else if (diffDays > 1) user.streak = 1;
     } else {
       user.streak = 1;
     }
     user.lastActiveDate = now;
 
     const tokens = this.generateTokens(String(user._id));
-    user.refreshToken = tokens.refreshToken;
+    user.refreshToken = await this.hashRefreshToken(tokens.refreshToken);
     await user.save();
 
-    return {
-      user: this.sanitizeUser(user),
-      ...tokens,
-    };
+    return { user: this.sanitizeUser(user), ...tokens };
   }
 
   static async refreshToken(token: string) {
     try {
       const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET) as { userId: string };
       const user = await User.findById(decoded.userId);
+      if (!user?.refreshToken) throw ApiError.unauthorized('Refresh token khong hop le');
 
-      if (!user || user.refreshToken !== token) {
-        throw ApiError.unauthorized('Refresh token không hợp lệ');
-      }
+      const isValidRefreshToken = await bcrypt.compare(token, user.refreshToken);
+      if (!isValidRefreshToken) throw ApiError.unauthorized('Refresh token khong hop le');
 
       const tokens = this.generateTokens(String(user._id));
-      user.refreshToken = tokens.refreshToken;
+      user.refreshToken = await this.hashRefreshToken(tokens.refreshToken);
       await user.save();
 
       return tokens;
     } catch (error) {
-      throw ApiError.unauthorized('Refresh token hết hạn');
+      throw ApiError.unauthorized('Refresh token het han');
     }
   }
 
@@ -114,6 +97,10 @@ export class AuthService {
     } as jwt.SignOptions);
 
     return { accessToken, refreshToken };
+  }
+
+  private static async hashRefreshToken(token: string) {
+    return bcrypt.hash(token, 12);
   }
 
   private static sanitizeUser(user: IUser) {

@@ -128,7 +128,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     else setIsLoading(true);
     
     try {
-      const data = await analysisAPI.getLatest();
+      const selectedDocumentId = localStorage.getItem('analysisDocumentId') || undefined;
+      const data = await analysisAPI.getLatest(selectedDocumentId);
       setAnalysisData(data);
       setError('');
     } catch (err: any) {

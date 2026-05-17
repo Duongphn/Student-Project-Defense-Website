@@ -31,13 +31,8 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
     type: getFileType(req.file.originalname),
     fileUrl: `/uploads/${req.file.filename}`,
     fileSize: formatFileSize(req.file.size),
-    status: 'uploading',
+    status: 'uploaded',
   });
-
-  // Update status to analyzing after a short delay (simulate processing)
-  setTimeout(async () => {
-    await DocumentModel.findByIdAndUpdate(doc._id, { status: 'analyzing' });
-  }, 1000);
 
   await Activity.create({
     userId: req.user._id,

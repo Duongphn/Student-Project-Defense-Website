@@ -219,9 +219,22 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
     }
   };
 
-  const playAudio = (word: string) => {
-    setPlayingWord(word);
-    setTimeout(() => setPlayingWord(null), 1000);
+  const playAudio = (text: string) => {
+    if (!('speechSynthesis' in window)) {
+      setError('Trinh duyet khong ho tro phat am tu dong.');
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = 0.9;
+    utterance.onend = () => setPlayingWord(null);
+    utterance.onerror = () => setPlayingWord(null);
+
+    setPlayingWord(text);
+    window.speechSynthesis.speak(utterance);
   };
 
   const practiceTopics = selectedSpecializationInfo?.practiceTopics || [];

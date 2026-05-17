@@ -8,6 +8,9 @@ router.use(authMiddleware);
 
 router.get('/specializations', englishController.getSpecializations);
 router.get('/vocabulary', englishController.getVocabulary);
+router.post('/vocabulary', englishController.createVocabulary);
+router.put('/vocabulary/:id', englishController.updateVocabulary);
+router.delete('/vocabulary/:id', englishController.deleteVocabulary);
 router.get('/phrases', englishController.getPhrases);
 router.get('/progress', englishController.getProgress);
 router.post('/progress', englishController.updateProgress);

@@ -5,6 +5,81 @@ import { DocumentTextExtractor, ExtractedDocumentContent } from './documentTextE
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
 type PresentationMode = 'thesis_defense' | 'class_presentation' | 'competition';
+type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+
+const SECTION_WEIGHTS: Record<PresentationMode, { report: number; content: number; performance: number; qaScore: number }> = {
+  thesis_defense: { report: 40, content: 25, performance: 20, qaScore: 15 },
+  class_presentation: { report: 35, content: 25, performance: 20, qaScore: 20 },
+  competition: { report: 30, content: 25, performance: 20, qaScore: 25 },
+};
+
+function clampScore(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function toNumber(value: unknown, fallback = 0): number {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function normalizeOverallScore(value: unknown): number {
+  const score = toNumber(value);
+  return clampScore(score > 10 ? score / 10 : score, 0, 10);
+}
+
+function normalizeDisplayScore(value: unknown, weightedMax?: number): number {
+  const score = toNumber(value);
+
+  if (weightedMax && score > 10 && score <= weightedMax) {
+    return Math.round(clampScore((score / weightedMax) * 100, 0, 100));
+  }
+
+  if (score <= 10) {
+    return Math.round(clampScore(score * 10, 0, 100));
+  }
+
+  return Math.round(clampScore(score, 0, 100));
+}
+
+function normalizeCriteriaScores(criteria: any[] = []) {
+  return criteria.map((criterion) => ({
+    ...criterion,
+    score: normalizeDisplayScore(criterion?.score),
+  }));
+}
+
+function normalizeAnalysisPayload(parsed: any, presentationMode: PresentationMode) {
+  const weights = SECTION_WEIGHTS[presentationMode] || SECTION_WEIGHTS.thesis_defense;
+
+  return {
+    ...parsed,
+    overallScore: normalizeOverallScore(parsed?.overallScore),
+    report: {
+      ...parsed?.report,
+      score: normalizeDisplayScore(parsed?.report?.score, weights.report),
+      criteria: normalizeCriteriaScores(parsed?.report?.criteria),
+    },
+    content: {
+      ...parsed?.content,
+      score: normalizeDisplayScore(parsed?.content?.score, weights.content),
+      criteria: normalizeCriteriaScores(parsed?.content?.criteria),
+    },
+    performance: {
+      ...parsed?.performance,
+      score: normalizeDisplayScore(parsed?.performance?.score, weights.performance),
+      criteria: normalizeCriteriaScores(parsed?.performance?.criteria),
+    },
+    qaScore: normalizeDisplayScore(parsed?.qaScore, weights.qaScore),
+  };
+}
+
+function normalizeQuestionDifficulty(value: unknown): QuestionDifficulty {
+  if (value === 'easy' || value === 'medium' || value === 'hard') {
+    return value;
+  }
+
+  return 'medium';
+}
 
 export class AIService {
   static async extractTextFromFile(fileUrl: string, type: string): Promise<string> {
@@ -161,7 +236,7 @@ Return only valid JSON with this exact shape:
 
     const resultText = response.text || '';
     try {
-      const parsed = JSON.parse(resultText);
+      const parsed = normalizeAnalysisPayload(JSON.parse(resultText), presentationMode);
       return {
         ...parsed,
         presentationMode,
@@ -222,6 +297,7 @@ Return only a JSON array:
       const qList = JSON.parse(response.text || '[]');
       return qList.map((q: any) => ({
         ...q,
+        difficulty: normalizeQuestionDifficulty(q?.difficulty),
         userAnswer: '',
         aiScore: 0,
         criteria: [],

@@ -21,6 +21,7 @@ interface IQuestion {
 
 export interface IQASession extends MongoDocument {
   userId: mongoose.Types.ObjectId;
+  documentId?: mongoose.Types.ObjectId;
   questions: IQuestion[];
   averageScore: number;
   totalQuestions: number;
@@ -56,6 +57,7 @@ const questionSchema = new Schema<IQuestion>(
 const qaSessionSchema = new Schema<IQASession>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    documentId: { type: Schema.Types.ObjectId, ref: 'Document' },
     questions: [questionSchema],
     averageScore: { type: Number, default: 0 },
     totalQuestions: { type: Number, default: 0 },
