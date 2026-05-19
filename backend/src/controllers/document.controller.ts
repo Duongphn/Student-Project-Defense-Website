@@ -7,6 +7,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { FILE_TYPES } from '../utils/constants';
+import { resolveUploadedFilePath } from '../utils/uploadPaths';
 
 function getFileType(filename: string): 'ppt' | 'pdf' | 'video' | 'outline' {
   const ext = path.extname(filename).toLowerCase();
@@ -64,7 +65,7 @@ export const deleteDocument = asyncHandler(async (req: AuthRequest, res: Respons
   if (!doc) throw ApiError.notFound('Tài liệu không tồn tại');
 
   // Delete physical file
-  const filePath = path.resolve(doc.fileUrl.replace('/uploads/', 'uploads/'));
+  const filePath = resolveUploadedFilePath(doc.fileUrl);
   if (fs.existsSync(filePath)) {
     fs.unlinkSync(filePath);
   }

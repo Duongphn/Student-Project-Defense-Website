@@ -1,10 +1,10 @@
 import express from 'express';
 import cors from 'cors';
-import path from 'path';
 import { env } from './config/env';
 import { connectDB } from './config/database';
 import { corsOptions } from './config/cors';
 import { errorHandler } from './middleware/error.middleware';
+import { getUploadDir } from './utils/uploadPaths';
 
 // Route imports
 import authRoutes from './routes/auth.routes';
@@ -23,7 +23,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Serve uploaded files statically
-app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR)));
+app.use('/uploads', express.static(getUploadDir()));
 
 // Health check
 app.get('/api/health', (_req, res) => {

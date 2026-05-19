@@ -70,6 +70,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
+  const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>({});
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -120,7 +121,15 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   };
 
   const handleAnalyze = async (id: string) => {
+    if (activeAnalysisId) return;
+
+    const currentFile = files.find((file) => file.id === id);
     setActiveAnalysisId(id);
+    setAnalysisErrors((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'analyzing' } : f)));
 
     try {
@@ -129,6 +138,13 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       await loadDocuments();
     } catch (analyzeError) {
       console.error('Analysis error:', analyzeError);
+      const fallback = currentFile?.type === 'video'
+        ? 'Không thể hoàn tất phân tích video/audio. Vui lòng thử video ngắn hơn, rõ tiếng hơn hoặc kiểm tra cấu hình AI.'
+        : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
+      setAnalysisErrors((prev) => ({
+        ...prev,
+        [id]: analyzeError instanceof Error ? analyzeError.message || fallback : fallback,
+      }));
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
     } finally {
       setActiveAnalysisId(null);
@@ -158,6 +174,15 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Tải tài liệu thuyết trình</h1>
         <p className="text-gray-500">Upload slide, báo cáo, dàn ý hoặc video để AI phân tích</p>
+      </div>
+
+      <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+        <div className="flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-amber-800 leading-relaxed">
+            Khi phân tích video, hệ thống có thể gửi audio/video tới AI provider để tạo transcript và ước lượng speech, body language, eye contact. Các chỉ số này chỉ mang tính tham khảo; video dài hoặc chất lượng thấp có thể xử lý lâu hơn và trả cảnh báo.
+          </p>
+        </div>
       </div>
 
       {/* Upload cards */}
@@ -221,6 +246,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
           <p className="text-xs text-gray-400 bg-white/60 inline-block px-4 py-2 rounded-full border border-gray-100">
             Hỗ trợ: PPT, PPTX, PDF, TXT, DOC, DOCX, MP4, AVI, MOV · Tối đa 500 MB
           </p>
+          <p className="text-xs text-gray-400 mt-2">
+            Video upload sẽ được phân tích audio, hình ảnh và eye-contact estimate ở backend nên có thể mất nhiều thời gian hơn tài liệu text.
+          </p>
         </div>
       </motion.div>
 
@@ -258,7 +286,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, x: 20, scale: 0.95 }}
                       transition={{ delay: i * 0.05 }}
-                      className="flex items-center gap-4 p-4 bg-gray-50/70 rounded-xl border border-gray-100 hover:bg-white hover:shadow-sm transition-all group"
+                      className="flex flex-wrap items-center gap-4 p-4 bg-gray-50/70 rounded-xl border border-gray-100 hover:bg-white hover:shadow-sm transition-all group"
                     >
                       <div className={`w-10 h-10 ${cfg.bg} rounded-xl flex items-center justify-center flex-shrink-0`}>
                         <span className={cfg.color}>{cfg.icon}</span>
@@ -276,7 +304,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                         {file.status === 'analyzing' ? (
                           <div className="flex items-center gap-2 text-blue-600 text-sm">
                             <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                            Đang phân tích...
+                            {file.type === 'video' ? 'Đang phân tích video/audio...' : 'Đang phân tích...'}
                           </div>
                         ) : file.status === 'done' ? (
                           <div className="flex items-center gap-2">
@@ -310,7 +338,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                             variant="outline"
                             size="sm"
                             onClick={() => handleAnalyze(file.id)}
-                            disabled={activeAnalysisId === file.id}
+                            disabled={Boolean(activeAnalysisId)}
                             className="flex items-center gap-1.5 text-xs"
                           >
                             <PlayCircle size={13} />
@@ -337,6 +365,18 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                           <X className="w-4 h-4" />
                         </button>
                       </div>
+                      {file.type === 'video' && (
+                        <div className="basis-full pl-14 -mt-2 text-xs text-gray-500">
+                          Video analysis có thể mất vài phút; speech/gaze/body-language là ước lượng AI.
+                        </div>
+                      )}
+                      {analysisErrors[file.id] && (
+                        <div className="basis-full pl-14 -mt-2">
+                          <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                            {analysisErrors[file.id]}
+                          </p>
+                        </div>
+                      )}
                     </motion.div>
                   );
                 })}

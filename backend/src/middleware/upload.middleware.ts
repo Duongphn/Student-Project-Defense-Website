@@ -1,14 +1,10 @@
 import multer from 'multer';
 import path from 'path';
-import fs from 'fs';
 import { env } from '../config/env';
 import { ALLOWED_EXTENSIONS } from '../utils/constants';
+import { getUploadDir } from '../utils/uploadPaths';
 
-// Ensure upload directory exists
-const uploadDir = path.resolve(env.UPLOAD_DIR);
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+const uploadDir = getUploadDir();
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {

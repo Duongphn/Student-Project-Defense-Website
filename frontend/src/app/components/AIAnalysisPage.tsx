@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import {
   Brain, FileText, Video, TrendingUp, AlertCircle,
   CheckCircle2, Lightbulb, BarChart2, Star, RefreshCw,
-  Info,
+  Info, Mic, Camera, Eye,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -117,6 +117,27 @@ function LevelPill({ level }: { level: string }) {
   return <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${colorClass}`}>{level}</span>;
 }
 
+function formatPercent(value?: number) {
+  if (typeof value !== 'number' || Number.isNaN(value)) return 'N/A';
+  const normalized = value > 1 ? value / 100 : value;
+  return `${Math.round(Math.min(1, Math.max(0, normalized)) * 100)}%`;
+}
+
+function formatConfidence(value?: number) {
+  if (typeof value !== 'number' || Number.isNaN(value)) return 'N/A';
+  return `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`;
+}
+
+function MetricTile({ label, value }: { label: string; value?: string | number }) {
+  const displayValue = value === undefined || value === null || value === '' ? 'N/A' : value;
+  return (
+    <div className="p-3 rounded-xl border bg-gray-50 border-gray-200 min-h-[72px]">
+      <p className="text-xs text-gray-500 mb-0.5">{label}</p>
+      <p className="font-bold text-gray-800 text-sm break-words">{displayValue}</p>
+    </div>
+  );
+}
+
 export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   const [analysisData, setAnalysisData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -170,6 +191,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   const mode = analysisData.presentationMode || 'thesis_defense';
   const modeCopy = analysisModeCopy[mode as keyof typeof analysisModeCopy] || analysisModeCopy.thesis_defense;
   const improvement = previousScore ? (overallScore - previousScore).toFixed(1) : '0';
+  const mediaAnalysis = performance?.mediaAnalysis;
+  const mediaWarnings: string[] = mediaAnalysis?.warnings || [];
 
   const weightedCategories = [
     { name: modeCopy.tabs[0], score: report.score, weight: modeCopy.weights[0] },
@@ -540,16 +563,111 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
                     { label: 'Pronunciation',       value: performance?.metrics?.pronunciation || 'N/A' },
                     { label: 'Body language',       value: performance?.metrics?.bodyLanguage || 'N/A' },
                     { label: 'Voice variation',     value: performance?.metrics?.voiceVariation || 'N/A' },
+                    { label: 'Eye contact estimate', value: performance?.metrics?.eyeContact || 'N/A' },
+                    { label: 'Lighting quality',     value: performance?.metrics?.lightingQuality || 'N/A' },
                   ].map((stat) => (
-                    <div key={stat.label} className="p-3 rounded-xl border bg-gray-50 border-gray-200">
-                      <p className="text-xs text-gray-500 mb-0.5">{stat.label}</p>
-                      <p className="font-bold text-gray-800 text-sm">{stat.value}</p>
-                    </div>
+                    <MetricTile key={stat.label} label={stat.label} value={stat.value} />
                   ))}
                 </div>
               </CardContent>
             </Card>
           </div>
+
+          {mediaAnalysis && (
+            <div className="grid lg:grid-cols-3 gap-5">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Mic className="w-5 h-5 text-blue-600" />
+                    Speech recognition
+                  </CardTitle>
+                  <CardDescription>
+                    Language: {mediaAnalysis.languageDetected || 'unknown'} · Confidence: {formatConfidence(mediaAnalysis.transcriptConfidence)}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <MetricTile label="Speed" value={mediaAnalysis.speech?.speakingSpeedWpm ? `${Math.round(mediaAnalysis.speech.speakingSpeedWpm)} WPM` : 'N/A'} />
+                    <MetricTile label="Filler count" value={mediaAnalysis.speech?.fillerWordCount ?? 'N/A'} />
+                    <MetricTile label="Pause rate" value={mediaAnalysis.speech?.pauseRate || 'N/A'} />
+                    <MetricTile label="Voice variation" value={mediaAnalysis.speech?.voiceVariationComment || 'N/A'} />
+                  </div>
+                  {(mediaAnalysis.transcriptSummary || mediaAnalysis.transcript) && (
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+                      <p className="text-xs font-semibold text-blue-700 mb-1">Transcript summary</p>
+                      <p className="text-sm text-gray-700 leading-relaxed">
+                        {mediaAnalysis.transcriptSummary || mediaAnalysis.transcript?.slice(0, 280)}
+                      </p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Camera className="w-5 h-5 text-indigo-600" />
+                    Webcam-style visual analysis
+                  </CardTitle>
+                  <CardDescription>Estimates from uploaded video frames</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3">
+                    <MetricTile label="Face presence" value={formatPercent(mediaAnalysis.visual?.facePresenceRate)} />
+                    <MetricTile label="Posture stability" value={mediaAnalysis.visual?.postureStability || 'N/A'} />
+                    <MetricTile label="Gesture level" value={mediaAnalysis.visual?.gestureLevel || 'N/A'} />
+                    <MetricTile label="Lighting" value={mediaAnalysis.visual?.lightingQuality || 'N/A'} />
+                  </div>
+                  {mediaAnalysis.visual?.bodyLanguageComment && (
+                    <p className="text-sm text-gray-600 leading-relaxed mt-3">{mediaAnalysis.visual.bodyLanguageComment}</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Eye className="w-5 h-5 text-purple-600" />
+                    Gaze / attention estimate
+                  </CardTitle>
+                  <CardDescription>Approximate eye contact, not biometric precision</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <MetricTile label="Eye contact" value={formatPercent(mediaAnalysis.gaze?.eyeContactRate)} />
+                    <MetricTile label="Look-away events" value={mediaAnalysis.gaze?.lookAwayEvents ?? 'N/A'} />
+                    <MetricTile label="Consistency" value={mediaAnalysis.gaze?.attentionConsistency || 'N/A'} />
+                    <MetricTile label="Confidence" value={formatConfidence(mediaAnalysis.gaze?.confidence)} />
+                  </div>
+                  {(mediaAnalysis.gaze?.limitations?.length || 0) > 0 && (
+                    <div className="space-y-1">
+                      {mediaAnalysis.gaze.limitations.map((item: string, index: number) => (
+                        <p key={index} className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1">{item}</p>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {mediaWarnings.length > 0 && (
+            <Card className="border-amber-200 bg-amber-50/50">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <AlertCircle className="w-5 h-5 text-amber-600" />
+                  Media analysis warnings
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {mediaWarnings.map((warning, index) => (
+                  <p key={index} className="text-sm text-amber-800 bg-white/70 border border-amber-100 rounded-lg px-3 py-2">
+                    {warning}
+                  </p>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           <div className="grid md:grid-cols-2 gap-5">
             <Card>

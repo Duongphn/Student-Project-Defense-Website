@@ -4,6 +4,7 @@
   "main": "dist/app.js",
   "scripts": {
     "dev": "nodemon",
+    "test:media": "ts-node tests/mediaAnalysis.normalizer.test.ts",
     "build": "tsc",
     "start": "node dist/app.js"
   },

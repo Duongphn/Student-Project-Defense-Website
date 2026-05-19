@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { parseOffice } from 'officeparser';
+import { resolveUploadedFilePath } from '../utils/uploadPaths';
 const pdfParse = require('pdf-parse');
 
 export type ExtractedDocumentType = 'pdf' | 'pptx' | 'ppt' | 'docx' | 'txt' | 'video' | 'unsupported';
@@ -15,7 +16,7 @@ export interface ExtractedDocumentContent {
 const MIN_USEFUL_TEXT_LENGTH = 80;
 
 function resolveUploadPath(fileUrl: string): string {
-  return path.resolve(fileUrl.replace('/uploads/', 'uploads/'));
+  return resolveUploadedFilePath(fileUrl);
 }
 
 function normalizeText(text: string): string {
@@ -73,7 +74,7 @@ export class DocumentTextExtractor {
         plainText: '',
         sourceType: 'video',
         pagesOrSlides: 0,
-        warnings: ['Video chưa được hỗ trợ trích xuất transcript trong phiên bản này.'],
+        warnings: ['Video không có text trực tiếp; transcript và media metrics sẽ được xử lý qua media analysis nếu có thể.'],
       };
     }
 

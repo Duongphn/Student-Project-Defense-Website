@@ -141,6 +141,10 @@ Tạo file `backend/.env` từ file mẫu `backend/.env.example`:
 | `JWT_REFRESH_EXPIRES_IN` | Thời hạn Refresh Token | `7d` |
 | `UPLOAD_DIR` | Thư mục lưu file upload | `uploads` |
 | `MAX_FILE_SIZE` | Dung lượng tối đa (bytes) | `524288000` (500 MB) |
+| `MAX_VIDEO_ANALYSIS_FILE_SIZE` | Dung lượng video tối đa cho AI media analysis (bytes) | `209715200` (200 MB) |
+| `MAX_VIDEO_DURATION_SECONDS` | Ngưỡng thời lượng video khuyến nghị để AI cảnh báo | `600` |
+| `MEDIA_ANALYSIS_TIMEOUT_MS` | Timeout cho upload/phân tích media qua AI provider | `180000` |
+| `MEDIA_ANALYSIS_MODEL` | Gemini model dùng cho phân tích video upload | `gemini-2.5-flash` |
 | `FRONTEND_URL` | URL frontend (CORS) | `http://localhost:5173` |
 
 ---
@@ -309,6 +313,7 @@ Student Project Defense Website/
 ### 🤖 AI Analysis
 - Phân tích nội dung tài liệu bằng AI
 - Đánh giá chất lượng, cấu trúc
+- Phân tích video upload để tạo transcript, speech metrics, visual presentation signals và gaze/attention estimate
 - Xem lịch sử kết quả phân tích
 
 ### ❓ Q&A Simulator
