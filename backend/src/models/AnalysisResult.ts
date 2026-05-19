@@ -15,11 +15,48 @@ interface IMetrics {
   pronunciation: string;
   bodyLanguage: string;
   voiceVariation: string;
+  eyeContact?: string;
+  facePresence?: string;
+  lightingQuality?: string;
+  gestureLevel?: string;
+  attentionConsistency?: string;
 }
 
 interface IExtractionSummary {
   sourceType: string;
   pagesOrSlides: number;
+  warnings: string[];
+}
+
+interface IMediaAnalysis {
+  source: 'video_upload';
+  languageDetected: 'vi' | 'en' | 'mixed' | 'unknown';
+  transcript?: string;
+  transcriptSummary?: string;
+  transcriptConfidence?: number;
+  durationEstimateSeconds?: number;
+  speech?: {
+    speakingSpeedWpm?: number;
+    pauseRate?: string;
+    fillerWordCount?: number;
+    fillerWords?: string[];
+    pronunciationComment?: string;
+    voiceVariationComment?: string;
+  };
+  visual?: {
+    facePresenceRate?: number;
+    postureStability?: string;
+    gestureLevel?: string;
+    lightingQuality?: string;
+    bodyLanguageComment?: string;
+  };
+  gaze?: {
+    eyeContactRate?: number;
+    lookAwayEvents?: number;
+    attentionConsistency?: string;
+    confidence?: number;
+    limitations?: string[];
+  };
   warnings: string[];
 }
 
@@ -44,6 +81,7 @@ export interface IAnalysisResult extends MongoDocument {
     score: number;
     criteria: ICriterion[];
     metrics: IMetrics;
+    mediaAnalysis?: IMediaAnalysis;
     strengths: string[];
     suggestions: string[];
     overallComment: string;
@@ -96,6 +134,42 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
         pronunciation: String,
         bodyLanguage: String,
         voiceVariation: String,
+        eyeContact: String,
+        facePresence: String,
+        lightingQuality: String,
+        gestureLevel: String,
+        attentionConsistency: String,
+      },
+      mediaAnalysis: {
+        source: { type: String, enum: ['video_upload'] },
+        languageDetected: { type: String, enum: ['vi', 'en', 'mixed', 'unknown'] },
+        transcript: String,
+        transcriptSummary: String,
+        transcriptConfidence: Number,
+        durationEstimateSeconds: Number,
+        speech: {
+          speakingSpeedWpm: Number,
+          pauseRate: String,
+          fillerWordCount: Number,
+          fillerWords: [String],
+          pronunciationComment: String,
+          voiceVariationComment: String,
+        },
+        visual: {
+          facePresenceRate: Number,
+          postureStability: String,
+          gestureLevel: String,
+          lightingQuality: String,
+          bodyLanguageComment: String,
+        },
+        gaze: {
+          eyeContactRate: Number,
+          lookAwayEvents: Number,
+          attentionConsistency: String,
+          confidence: Number,
+          limitations: [String],
+        },
+        warnings: [String],
       },
       strengths: [String],
       suggestions: [String],

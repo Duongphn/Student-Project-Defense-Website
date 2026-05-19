@@ -12,6 +12,10 @@ const envSchema = z.object({
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   UPLOAD_DIR: z.string().default('uploads'),
   MAX_FILE_SIZE: z.string().default('524288000'),
+  MAX_VIDEO_ANALYSIS_FILE_SIZE: z.string().default('209715200'),
+  MAX_VIDEO_DURATION_SECONDS: z.string().default('600'),
+  MEDIA_ANALYSIS_TIMEOUT_MS: z.string().default('180000'),
+  MEDIA_ANALYSIS_MODEL: z.string().default('gemini-2.5-flash'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
 });

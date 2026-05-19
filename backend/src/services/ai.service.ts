@@ -1,6 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env';
 import { DocumentTextExtractor, ExtractedDocumentContent } from './documentTextExtractor.service';
+import { MediaAnalysisService } from './mediaAnalysis.service';
+import { MediaAnalysisResult } from '../types/mediaAnalysis';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
@@ -48,7 +50,83 @@ function normalizeCriteriaScores(criteria: any[] = []) {
   }));
 }
 
-function normalizeAnalysisPayload(parsed: any, presentationMode: PresentationMode) {
+function percentMetric(value?: number): string | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return `${Math.round(clampScore(value, 0, 1) * 100)}%`;
+}
+
+function normalizeMetricValue(value: unknown): string {
+  return typeof value === 'string' && value.trim() ? value.trim() : 'N/A';
+}
+
+function buildMediaMetricFallbacks(mediaAnalysis?: MediaAnalysisResult) {
+  if (!mediaAnalysis) return {};
+
+  const speech = mediaAnalysis.speech;
+  const visual = mediaAnalysis.visual;
+  const gaze = mediaAnalysis.gaze;
+  const fillerWords = speech?.fillerWords?.length ? ` (${speech.fillerWords.join(', ')})` : '';
+
+  return {
+    speakingSpeed: speech?.speakingSpeedWpm !== undefined ? `${Math.round(speech.speakingSpeedWpm)} WPM` : undefined,
+    pauseRate: speech?.pauseRate,
+    fillerWords: speech?.fillerWordCount !== undefined ? `${speech.fillerWordCount}${fillerWords}` : undefined,
+    pronunciation: speech?.pronunciationComment,
+    bodyLanguage: visual?.bodyLanguageComment || visual?.postureStability,
+    voiceVariation: speech?.voiceVariationComment,
+    eyeContact: percentMetric(gaze?.eyeContactRate),
+    facePresence: percentMetric(visual?.facePresenceRate),
+    lightingQuality: visual?.lightingQuality,
+    gestureLevel: visual?.gestureLevel,
+    attentionConsistency: gaze?.attentionConsistency,
+  };
+}
+
+function normalizePerformanceMetrics(metrics: any = {}, mediaAnalysis?: MediaAnalysisResult) {
+  const mediaFallbacks = buildMediaMetricFallbacks(mediaAnalysis) as Record<string, string | undefined>;
+  const keys = [
+    'speakingSpeed',
+    'pauseRate',
+    'fillerWords',
+    'pronunciation',
+    'bodyLanguage',
+    'voiceVariation',
+    'eyeContact',
+    'facePresence',
+    'lightingQuality',
+    'gestureLevel',
+    'attentionConsistency',
+  ];
+
+  return keys.reduce<Record<string, string>>((result, key) => {
+    result[key] = normalizeMetricValue(mediaFallbacks[key] || metrics?.[key]);
+    return result;
+  }, {});
+}
+
+function buildMediaEvidence(mediaAnalysis?: MediaAnalysisResult): string {
+  if (!mediaAnalysis) {
+    return 'No uploaded video media analysis is available.';
+  }
+
+  return JSON.stringify(
+    {
+      languageDetected: mediaAnalysis.languageDetected,
+      transcriptSummary: mediaAnalysis.transcriptSummary,
+      transcriptConfidence: mediaAnalysis.transcriptConfidence,
+      durationEstimateSeconds: mediaAnalysis.durationEstimateSeconds,
+      transcript: mediaAnalysis.transcript?.substring(0, 60000),
+      speech: mediaAnalysis.speech,
+      visual: mediaAnalysis.visual,
+      gaze: mediaAnalysis.gaze,
+      warnings: mediaAnalysis.warnings,
+    },
+    null,
+    2
+  );
+}
+
+function normalizeAnalysisPayload(parsed: any, presentationMode: PresentationMode, mediaAnalysis?: MediaAnalysisResult) {
   const weights = SECTION_WEIGHTS[presentationMode] || SECTION_WEIGHTS.thesis_defense;
 
   return {
@@ -68,6 +146,8 @@ function normalizeAnalysisPayload(parsed: any, presentationMode: PresentationMod
       ...parsed?.performance,
       score: normalizeDisplayScore(parsed?.performance?.score, weights.performance),
       criteria: normalizeCriteriaScores(parsed?.performance?.criteria),
+      metrics: normalizePerformanceMetrics(parsed?.performance?.metrics, mediaAnalysis),
+      ...(mediaAnalysis ? { mediaAnalysis } : {}),
     },
     qaScore: normalizeDisplayScore(parsed?.qaScore, weights.qaScore),
   };
@@ -138,21 +218,29 @@ The file is PDF. Prioritize argument quality, evidence, structure, results/concl
 The file is an outline/script. Evaluate the planned speaking structure, transitions, evidence, and missing slide/demo/report details.`;
     }
 
+    if (sourceType === 'video') {
+      return `${modeContext}
+The file is an uploaded presentation video. Use media evidence when available for transcript, speech, visual presentation, and eye-contact estimates. Treat gaze as an estimate with confidence/limitations, not a precise biometric measurement.`;
+    }
+
     return `${modeContext}
 This format may not have complete extracted text. Only evaluate the extracted text and clearly state extraction limits.`;
   }
 
   static async generateAnalysis(document: any, presentationMode: PresentationMode = 'thesis_defense') {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
+    const mediaAnalysis = await MediaAnalysisService.analyzeVideoUpload(document);
     const textContent = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
     const analysisFocus = this.getAnalysisFocus(extracted.sourceType, presentationMode);
     const rubric = this.getRubricByMode(presentationMode);
+    const mediaEvidence = buildMediaEvidence(mediaAnalysis);
 
     const prompt = `CRITICAL SYSTEM INSTRUCTION:
-1. Use only information present in the attached document text.
+1. Use only information present in the attached document text and uploaded video media evidence.
 2. Do not invent external facts, data, terms, or theory if they are not in the document.
 3. If information is missing, explicitly say "The document does not mention this" and score accordingly.
-4. If extraction warnings exist, reflect those limits and do not behave as if images/video were fully inspected.
+4. If extraction or media warnings exist, reflect those limits and do not behave as if images/video were fully inspected.
+5. Gaze/eye-contact fields are estimates only. Include confidence and limitations when available.
 
 FILE CONTEXT:
 - File name: ${document.name}
@@ -160,6 +248,7 @@ FILE CONTEXT:
 - Extracted content type: ${extracted.sourceType}
 - Extracted pages/slides: ${extracted.pagesOrSlides}
 - Extraction warnings: ${extracted.warnings.length > 0 ? extracted.warnings.join(' | ') : 'None'}
+- Media analysis warnings: ${mediaAnalysis?.warnings?.length ? mediaAnalysis.warnings.join(' | ') : 'None'}
 - Presentation mode: ${presentationMode}
 
 EVALUATION FOCUS:
@@ -171,6 +260,11 @@ ${rubric}
 Document content:
 """
 ${textContent.substring(0, 150000)}
+"""
+
+Uploaded video media evidence:
+"""
+${mediaEvidence}
 """
 
 Return only valid JSON with this exact shape:
@@ -214,8 +308,14 @@ Return only valid JSON with this exact shape:
       "fillerWords": "N/A",
       "pronunciation": "N/A",
       "bodyLanguage": "N/A",
-      "voiceVariation": "N/A"
+      "voiceVariation": "N/A",
+      "eyeContact": "N/A",
+      "facePresence": "N/A",
+      "lightingQuality": "N/A",
+      "gestureLevel": "N/A",
+      "attentionConsistency": "N/A"
     },
+    "mediaAnalysis": ${mediaAnalysis ? JSON.stringify(mediaAnalysis) : 'null'},
     "strengths": [string],
     "suggestions": [string],
     "overallComment": "Overall comment"
@@ -236,7 +336,7 @@ Return only valid JSON with this exact shape:
 
     const resultText = response.text || '';
     try {
-      const parsed = normalizeAnalysisPayload(JSON.parse(resultText), presentationMode);
+      const parsed = normalizeAnalysisPayload(JSON.parse(resultText), presentationMode, mediaAnalysis);
       return {
         ...parsed,
         presentationMode,
