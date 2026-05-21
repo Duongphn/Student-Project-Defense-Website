@@ -6,8 +6,18 @@ dotenv.config();
 const envSchema = z.object({
   PORT: z.string().default('5000'),
   MONGODB_URI: z.string().default('mongodb://127.0.0.1:27017/thesiscore'),
-  JWT_SECRET: z.string().default('thesiscore_jwt_secret_dev'),
-  JWT_REFRESH_SECRET: z.string().default('thesiscore_refresh_secret_dev'),
+  JWT_SECRET: z
+    .string()
+    .min(
+      32,
+      'JWT_SECRET phải có tối thiểu 32 ký tự. Generate: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"'
+    ),
+  JWT_REFRESH_SECRET: z
+    .string()
+    .min(
+      32,
+      'JWT_REFRESH_SECRET phải có tối thiểu 32 ký tự và khác JWT_SECRET. Generate riêng bằng crypto.randomBytes.'
+    ),
   JWT_EXPIRES_IN: z.string().default('1d'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   UPLOAD_DIR: z.string().default('uploads'),

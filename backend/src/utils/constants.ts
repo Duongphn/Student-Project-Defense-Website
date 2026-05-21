@@ -22,3 +22,7 @@ export const ANALYSIS_WEIGHTS = {
   performance: 0.2,
   qa: 0.15,
 } as const;
+
+export const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as const;
+export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
