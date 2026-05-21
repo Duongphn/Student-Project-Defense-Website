@@ -7,6 +7,7 @@ import { Activity } from '../models/Activity';
 import { asyncHandler } from '../utils/asyncHandler';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { vocabularyData } from '../seed/vocabulary.seed';
+import { parsePagination } from '../utils/pagination';
 
 const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
   if (!progress) return 0;
@@ -92,9 +93,15 @@ export const getSkills = asyncHandler(async (req: AuthRequest, res: Response) =>
 });
 
 export const getActivities = asyncHandler(async (req: AuthRequest, res: Response) => {
+  // Default limit 10 cho activity feed (giữ behavior cũ), client truyền ?limit= để custom.
+  const rawLimit = Number.parseInt(String(req.query.limit ?? ''), 10);
+  const { offset } = parsePagination(req);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 10;
+
   const activities = await Activity.find({ userId: req.user._id })
     .sort({ createdAt: -1 })
-    .limit(10)
+    .skip(offset)
+    .limit(limit)
     .lean();
 
   res.json({ success: true, data: activities });
