@@ -171,3 +171,40 @@ export const dashboardAPI = {
   getSkills: () => fetchAPI('/dashboard/skills'),
   getActivities: () => fetchAPI('/dashboard/activities'),
 };
+
+// ── Admin API ──────────────────────────────────────────────────────────────────
+export const adminAPI = {
+  getStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
+    fetchAPI(`/admin/stats?period=${period}`),
+
+  getUsers: (params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    status?: 'all' | 'active' | 'locked';
+    sort?: 'newest' | 'oldest';
+  } = {}) => {
+    const q = new URLSearchParams();
+    if (params.page) q.set('page', String(params.page));
+    if (params.limit) q.set('limit', String(params.limit));
+    if (params.search) q.set('search', params.search);
+    if (params.status) q.set('status', params.status);
+    if (params.sort) q.set('sort', params.sort);
+    return fetchAPI(`/admin/users?${q}`);
+  },
+
+  getUserById: (id: string) =>
+    fetchAPI(`/admin/users/${id}`),
+
+  lockUser: (id: string, locked: boolean) =>
+    fetchAPI(`/admin/users/${id}/lock`, {
+      method: 'PATCH',
+      body: JSON.stringify({ locked }),
+    }),
+
+  getDocumentStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
+    fetchAPI(`/admin/documents?period=${period}`),
+
+  getSystemHealth: () =>
+    fetchAPI('/admin/system'),
+};

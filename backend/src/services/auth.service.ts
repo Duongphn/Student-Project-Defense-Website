@@ -38,7 +38,7 @@ export class AuthService {
       presentationTopic: data.presentationTopic || data.projectTitle || '',
     });
 
-    const tokens = this.generateTokens(String(user._id));
+    const tokens = this.generateTokens(String(user._id), user.isAdmin);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -63,7 +63,7 @@ export class AuthService {
     }
     user.lastActiveDate = now;
 
-    const tokens = this.generateTokens(String(user._id));
+    const tokens = this.generateTokens(String(user._id), user.isAdmin);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -93,7 +93,7 @@ export class AuthService {
     }
     if (matchedIndex === -1) throw ApiError.unauthorized('Refresh token khong hop le');
 
-    const tokens = this.generateTokens(String(user._id));
+    const tokens = this.generateTokens(String(user._id), user.isAdmin);
     // Thay thế entry cũ bằng entry mới (rotate per-device)
     user.refreshTokens[matchedIndex] = {
       hash: await this.hashRefreshToken(tokens.refreshToken),
@@ -138,8 +138,8 @@ export class AuthService {
     await user.save();
   }
 
-  private static generateTokens(userId: string) {
-    const accessToken = jwt.sign({ userId }, env.JWT_SECRET, {
+  private static generateTokens(userId: string, isAdmin = false) {
+    const accessToken = jwt.sign({ userId, isAdmin }, env.JWT_SECRET, {
       expiresIn: env.JWT_EXPIRES_IN,
     } as jwt.SignOptions);
 
@@ -167,6 +167,7 @@ export class AuthService {
       presentationTopic: user.presentationTopic || user.projectTitle || '',
       avatar: user.avatar,
       streak: user.streak,
+      isAdmin: user.isAdmin || false,
     };
   }
 }

@@ -22,6 +22,9 @@ export const authMiddleware = async (req: AuthRequest, _res: Response, next: Nex
     if (!user) {
       throw ApiError.unauthorized('Người dùng không tồn tại');
     }
+    if (user.isLocked) {
+      throw ApiError.forbidden('Tài khoản đã bị khoá');
+    }
 
     req.user = user;
     next();

@@ -12,6 +12,7 @@ import { LoginPage } from '@/app/components/LoginPage';
 import { RegisterPage } from '@/app/components/RegisterPage';
 import { Header } from '@/app/components/Header';
 import { Footer } from '@/app/components/Footer';
+import { AdminLayout } from '@/app/components/AdminLayout';
 
 export type PageType =
   | 'home'
@@ -22,7 +23,8 @@ export type PageType =
   | 'analysis'
   | 'qa'
   | 'english'
-  | 'profile';
+  | 'profile'
+  | 'admin';
 
 // Re-export UserProfile from AuthContext for backward compat
 export type { UserProfile } from '@/contexts/AuthContext';
@@ -31,7 +33,7 @@ export type { UserProfile } from '@/contexts/AuthContext';
 const AUTH_PAGES: PageType[] = ['login', 'register'];
 // Pages with footer
 const FOOTER_PAGES: PageType[] = ['home'];
-const PROTECTED_PAGES: PageType[] = ['dashboard', 'upload', 'analysis', 'qa', 'english', 'profile'];
+const PROTECTED_PAGES: PageType[] = ['dashboard', 'upload', 'analysis', 'qa', 'english', 'profile', 'admin'];
 
 function AppContent() {
   const [currentPage, setCurrentPage] = useState<PageType>('home');
@@ -98,6 +100,9 @@ function AppContent() {
         return <EnglishLearningPage onNavigate={navigate} />;
       case 'profile':
         return <ProfilePage onNavigate={navigate} />;
+      case 'admin':
+        if (!user?.isAdmin) return <HomePage onNavigate={navigate} isLoggedIn={isLoggedIn} />;
+        return <AdminLayout onNavigate={navigate} />;
       default:
         return <HomePage onNavigate={navigate} isLoggedIn={isLoggedIn} />;
     }
