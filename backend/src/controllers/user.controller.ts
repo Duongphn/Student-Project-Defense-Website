@@ -24,7 +24,7 @@ export const updateProfile = asyncHandler(async (req: AuthRequest, res: Response
   const user = await User.findByIdAndUpdate(req.user._id, updates, {
     new: true,
     runValidators: true,
-  }).select('-password -refreshToken');
+  }).select('-password -refreshTokens');
 
   res.json({ success: true, data: user });
 });
@@ -54,7 +54,7 @@ export const uploadAvatar = asyncHandler(async (req: AuthRequest, res: Response)
     req.user._id,
     { avatar: avatarUrl },
     { new: true }
-  ).select('-password -refreshToken');
+  ).select('-password -refreshTokens');
 
   if (current?.avatar) {
     try {

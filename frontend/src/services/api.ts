@@ -12,6 +12,38 @@ export function clearTokens() {
   localStorage.removeItem('refreshToken');
 }
 
+// ── Refresh mutex ──────────────────────────────────────────────────────────────
+// Tránh N call song song cùng gọi /auth/refresh khi access token hết hạn.
+// Chỉ 1 promise refresh active tại một thời điểm; mọi call khác await chung.
+let refreshPromise: Promise<string> | null = null;
+
+async function refreshAccessToken(): Promise<string> {
+  if (refreshPromise) return refreshPromise;
+
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) throw new Error('No refresh token');
+
+  refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        clearTokens();
+        throw new Error('Session expired');
+      }
+      const json = await res.json();
+      setTokens(json.data.accessToken, json.data.refreshToken);
+      return json.data.accessToken as string;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+}
+
 // ── Fetch wrapper with auto-auth ───────────────────────────────────────────────
 async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
   const token = getAccessToken();
@@ -25,20 +57,9 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
 
   // Auto refresh on 401
   if (res.status === 401 && getRefreshToken()) {
-    const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: getRefreshToken() }),
-    });
-    if (refreshRes.ok) {
-      const refreshData = await refreshRes.json();
-      setTokens(refreshData.data.accessToken, refreshData.data.refreshToken);
-      headers['Authorization'] = `Bearer ${refreshData.data.accessToken}`;
-      res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-    } else {
-      clearTokens();
-      throw new Error('Session expired');
-    }
+    const newAccessToken = await refreshAccessToken();
+    headers['Authorization'] = `Bearer ${newAccessToken}`;
+    res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   }
 
   const data = await res.json();
@@ -59,7 +80,13 @@ export const authAPI = {
     return data.user;
   },
   async logout() {
-    try { await fetchAPI('/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
+    const refreshToken = getRefreshToken();
+    try {
+      await fetchAPI('/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken }),
+      });
+    } catch { /* ignore */ }
     clearTokens();
   },
 };
