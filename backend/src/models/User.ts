@@ -19,6 +19,8 @@ export interface IUser extends MongoDocument {
   avatar?: string;
   streak: number;
   lastActiveDate: Date;
+  isAdmin: boolean;
+  isLocked: boolean;
   refreshTokens: IRefreshTokenEntry[];
   createdAt: Date;
   updatedAt: Date;
@@ -42,6 +44,8 @@ const userSchema = new Schema<IUser>(
     avatar: { type: String, default: '' },
     streak: { type: Number, default: 0 },
     lastActiveDate: { type: Date, default: Date.now },
+    isAdmin: { type: Boolean, default: false },
+    isLocked: { type: Boolean, default: false },
     refreshTokens: {
       type: [
         new Schema<IRefreshTokenEntry>(
