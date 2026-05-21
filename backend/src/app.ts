@@ -1,10 +1,10 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { env } from './config/env';
 import { connectDB } from './config/database';
 import { corsOptions } from './config/cors';
 import { errorHandler } from './middleware/error.middleware';
-import { getUploadDir } from './utils/uploadPaths';
 
 // Route imports
 import authRoutes from './routes/auth.routes';
@@ -17,13 +17,20 @@ import dashboardRoutes from './routes/dashboard.routes';
 
 const app = express();
 
+// Security headers
+app.disable('x-powered-by');
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // API JSON-only, no HTML to protect
+    crossOriginResourcePolicy: { policy: 'cross-origin' }, // FE/BE on different domains
+    hsts: { maxAge: 31536000, includeSubDomains: true, preload: false },
+  })
+);
+
 // Middleware
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-// Serve uploaded files statically
-app.use('/uploads', express.static(getUploadDir()));
 
 // Health check
 app.get('/api/health', (_req, res) => {

@@ -12,6 +12,7 @@ router.use(authMiddleware);
 router.post('/upload', upload.single('file'), docController.uploadDocument);
 router.get('/', docController.getDocuments);
 router.get('/:id', docController.getDocument);
+router.get('/:id/file', docController.downloadDocument);
 router.delete('/:id', docController.deleteDocument);
 
 // Analysis trigger

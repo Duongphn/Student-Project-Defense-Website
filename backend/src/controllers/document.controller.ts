@@ -72,3 +72,24 @@ export const deleteDocument = asyncHandler(async (req: AuthRequest, res: Respons
 
   res.json({ success: true, message: 'Xóa tài liệu thành công' });
 });
+
+export const downloadDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id });
+  if (!doc) throw ApiError.notFound('Tài liệu không tồn tại');
+
+  let filePath: string;
+  try {
+    filePath = resolveUploadedFilePath(doc.fileUrl);
+  } catch {
+    throw ApiError.notFound('Tài liệu không tồn tại');
+  }
+  if (!fs.existsSync(filePath)) throw ApiError.notFound('File không tồn tại trên server');
+
+  res.sendFile(filePath, {
+    headers: {
+      'Content-Disposition': `inline; filename="${encodeURIComponent(doc.name)}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    },
+  });
+});

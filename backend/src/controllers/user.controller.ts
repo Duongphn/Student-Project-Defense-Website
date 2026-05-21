@@ -1,8 +1,10 @@
 import { Response } from 'express';
+import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
+import { resolveUploadedFilePath } from '../utils/uploadPaths';
 import { AuthRequest } from '../middleware/auth.middleware';
 
 export const getProfile = asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -45,12 +47,23 @@ export const changePassword = asyncHandler(async (req: AuthRequest, res: Respons
 export const uploadAvatar = asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!req.file) throw ApiError.badRequest('Vui lòng chọn ảnh');
 
+  const current = await User.findById(req.user._id).select('avatar');
   const avatarUrl = `/uploads/${req.file.filename}`;
+
   const user = await User.findByIdAndUpdate(
     req.user._id,
     { avatar: avatarUrl },
     { new: true }
   ).select('-password -refreshToken');
+
+  if (current?.avatar) {
+    try {
+      const oldPath = resolveUploadedFilePath(current.avatar);
+      await fs.promises.unlink(oldPath).catch(() => {});
+    } catch {
+      /* invalid stored path, ignore */
+    }
+  }
 
   res.json({ success: true, data: user });
 });
