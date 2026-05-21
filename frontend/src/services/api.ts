@@ -175,7 +175,7 @@ export const dashboardAPI = {
 // ── Admin API ──────────────────────────────────────────────────────────────────
 export const adminAPI = {
   getStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
-    fetchAPI(`/admin/stats?period=${period}`).then((r) => r.data),
+    fetchAPI(`/admin/stats?period=${period}`),
 
   getUsers: (params: {
     page?: number;
@@ -190,21 +190,21 @@ export const adminAPI = {
     if (params.search) q.set('search', params.search);
     if (params.status) q.set('status', params.status);
     if (params.sort) q.set('sort', params.sort);
-    return fetchAPI(`/admin/users?${q}`).then((r) => r.data);
+    return fetchAPI(`/admin/users?${q}`);
   },
 
   getUserById: (id: string) =>
-    fetchAPI(`/admin/users/${id}`).then((r) => r.data),
+    fetchAPI(`/admin/users/${id}`),
 
   lockUser: (id: string, locked: boolean) =>
     fetchAPI(`/admin/users/${id}/lock`, {
       method: 'PATCH',
       body: JSON.stringify({ locked }),
-    }).then((r) => r.data),
+    }),
 
   getDocumentStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
-    fetchAPI(`/admin/documents?period=${period}`).then((r) => r.data),
+    fetchAPI(`/admin/documents?period=${period}`),
 
   getSystemHealth: () =>
-    fetchAPI('/admin/system').then((r) => r.data),
+    fetchAPI('/admin/system'),
 };
