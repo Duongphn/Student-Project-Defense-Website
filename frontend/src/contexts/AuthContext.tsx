@@ -13,6 +13,7 @@ export interface UserProfile {
   englishLevel: 'basic' | 'intermediate' | 'advanced';
   avatar?: string;
   streak: number;
+  isAdmin?: boolean;
 }
 
 interface AuthContextValue {
@@ -93,5 +94,6 @@ function mapUser(raw: any): UserProfile {
     englishLevel: raw.englishLevel || 'intermediate',
     avatar: raw.avatar || '',
     streak: raw.streak || 0,
+    isAdmin: raw.isAdmin || false,
   };
 }
