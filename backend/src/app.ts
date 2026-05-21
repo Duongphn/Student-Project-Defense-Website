@@ -1,10 +1,15 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import { env } from './config/env';
 import { connectDB } from './config/database';
 import { corsOptions } from './config/cors';
+import { logger, httpLogger, requestIdMiddleware } from './config/logger';
+import { initSentry, Sentry } from './config/sentry';
 import { errorHandler } from './middleware/error.middleware';
+
+initSentry();
 
 // Route imports
 import authRoutes from './routes/auth.routes';
@@ -16,6 +21,11 @@ import englishRoutes from './routes/english.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 
 const app = express();
+
+// Request ID phải set trước mọi middleware khác để header luôn xuất hiện
+// kể cả khi rate-limit/helmet/error handler short-circuit response.
+app.use(requestIdMiddleware);
+app.use(httpLogger);
 
 // Security headers
 app.disable('x-powered-by');
@@ -32,11 +42,17 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Health check
+// Health check (liveness + readiness): trả 503 khi MongoDB không connected
+// để load balancer / Render auto-restart hoặc remove khỏi pool.
 app.get('/api/health', (_req, res) => {
-  res.json({
-    success: true,
-    message: 'ThesisCore API is running',
+  const dbState = mongoose.connection.readyState;
+  const dbStatus =
+    dbState === 1 ? 'connected' : dbState === 2 ? 'connecting' : dbState === 3 ? 'disconnecting' : 'disconnected';
+  const ok = dbState === 1;
+  res.status(ok ? 200 : 503).json({
+    success: ok,
+    message: ok ? 'ThesisCore API is running' : 'Service unavailable',
+    db: dbStatus,
     timestamp: new Date().toISOString(),
   });
 });
@@ -55,6 +71,12 @@ app.use((_req, res) => {
   res.status(404).json({ success: false, message: 'Route không tồn tại' });
 });
 
+// Báo Sentry trước khi error handler trả response
+app.use((err: any, _req: any, _res: any, next: any) => {
+  if (env.SENTRY_DSN) Sentry.captureException(err);
+  next(err);
+});
+
 // Error handler
 app.use(errorHandler);
 
@@ -65,16 +87,11 @@ const startServer = async () => {
   await connectDB();
 
   app.listen(PORT, () => {
-    console.log(`
-🚀 ThesisCore Backend Server
-━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📡 Port:     ${PORT}
-🌐 URL:      http://localhost:${PORT}
-💊 Health:   http://localhost:${PORT}/api/health
-📁 Frontend: ${env.FRONTEND_URL}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    `);
+    logger.info(
+      { port: PORT, frontend: env.FRONTEND_URL, sentry: !!env.SENTRY_DSN },
+      'ThesisCore backend started'
+    );
   });
 };
 
-startServer().catch(console.error);
+startServer().catch((err) => logger.fatal({ err }, 'Failed to start server'));

@@ -120,6 +120,26 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     }
   };
 
+  // Polling document.status sau khi backend trả 202 cho /analyze.
+  // Timeout 5 phut (= 150 lan x 2s) — du cho video Gemini analysis.
+  const pollDocumentStatus = async (
+    id: string,
+    intervalMs = 2000,
+    maxAttempts = 150
+  ): Promise<'done' | 'error'> => {
+    for (let i = 0; i < maxAttempts; i++) {
+      try {
+        const doc: any = await documentAPI.get(id);
+        if (doc?.status === 'done') return 'done';
+        if (doc?.status === 'error') return 'error';
+      } catch {
+        /* retry */
+      }
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+    throw new Error('Phan tich qua thoi gian cho. Thu lai sau.');
+  };
+
   const handleAnalyze = async (id: string) => {
     if (activeAnalysisId) return;
 
@@ -133,7 +153,11 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'analyzing' } : f)));
 
     try {
-      await documentAPI.analyze(id);
+      await documentAPI.analyze(id); // 202: phan tich chay nen, polling de cho done/error
+      const finalStatus = await pollDocumentStatus(id);
+      if (finalStatus === 'error') {
+        throw new Error('Server bao loi trong qua trinh phan tich');
+      }
       localStorage.setItem('analysisDocumentId', id);
       await loadDocuments();
     } catch (analyzeError) {

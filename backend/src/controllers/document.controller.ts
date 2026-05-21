@@ -8,6 +8,7 @@ import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { FILE_TYPES } from '../utils/constants';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
+import { parsePagination } from '../utils/pagination';
 
 function getFileType(filename: string): 'ppt' | 'pdf' | 'video' | 'outline' {
   const ext = path.extname(filename).toLowerCase();
@@ -46,8 +47,11 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
 });
 
 export const getDocuments = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { limit, offset } = parsePagination(req);
   const docs = await DocumentModel.find({ userId: req.user._id })
     .sort({ createdAt: -1 })
+    .skip(offset)
+    .limit(limit)
     .lean();
 
   res.json({ success: true, data: docs });

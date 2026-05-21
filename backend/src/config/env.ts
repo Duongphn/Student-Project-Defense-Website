@@ -28,6 +28,9 @@ const envSchema = z.object({
   MEDIA_ANALYSIS_MODEL: z.string().default('gemini-2.5-flash'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
+  SENTRY_DSN: z.string().optional(),
+  NODE_ENV: z.string().default('development'),
+  LOG_LEVEL: z.string().default('info'),
 });
 
 const parsed = envSchema.safeParse(process.env);

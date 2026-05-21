@@ -18,7 +18,7 @@ export const authMiddleware = async (req: AuthRequest, _res: Response, next: Nex
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
 
-    const user = await User.findById(decoded.userId).select('-password -refreshToken');
+    const user = await User.findById(decoded.userId).select('-password -refreshTokens');
     if (!user) {
       throw ApiError.unauthorized('Người dùng không tồn tại');
     }

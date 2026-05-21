@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const registerSchema = z.object({
   name: z.string().min(2, 'Tên tối thiểu 2 ký tự').max(100),
-  email: z.string().email('Email không hợp lệ'),
+  email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
   password: z.string().min(6, 'Mật khẩu tối thiểu 6 ký tự'),
   university: z.string().optional().default(''),
   major: z.string().optional().default(''),
@@ -13,7 +13,7 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().email('Email không hợp lệ'),
+  email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
   password: z.string().min(1, 'Mật khẩu không được để trống'),
 });
 

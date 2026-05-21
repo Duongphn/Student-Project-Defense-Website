@@ -6,6 +6,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { DocumentModel } from '../models/Document';
+import { parsePagination } from '../utils/pagination';
 
 async function findUserDocument(userId: string, documentId?: string) {
   if (documentId) {
@@ -94,8 +95,11 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
 });
 
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { limit, offset } = parsePagination(req);
   const sessions = await QASession.find({ userId: req.user._id })
     .sort({ createdAt: -1 })
+    .skip(offset)
+    .limit(limit)
     .select('documentId averageScore totalQuestions excellentCount createdAt')
     .populate('documentId', 'name type')
     .lean();
