@@ -12,10 +12,11 @@ import {
 } from "lucide-react";
 import { PageType } from "@/app/App";
 import { useAuth } from "@/contexts/AuthContext";
+import type { UserProfile } from "@/contexts/AuthContext";
 
 interface LoginPageProps {
   onNavigate: (page: PageType) => void;
-  onLoginSuccess: () => void;
+  onLoginSuccess: (user: UserProfile) => void;
 }
 
 const features = [
@@ -52,8 +53,8 @@ export function LoginPage({
     setIsLoading(true);
     setError("");
     try {
-      await login(email, password);
-      onLoginSuccess();
+      const user = await login(email, password);
+      onLoginSuccess(user);
     } catch (err: any) {
       setError(err.message || "Đăng nhập thất bại");
     } finally {
