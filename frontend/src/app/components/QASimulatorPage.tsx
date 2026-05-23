@@ -36,6 +36,8 @@ interface Question {
   question: string;
   difficulty: 'easy' | 'medium' | 'hard';
   category: string;
+  quote?: string;
+  quoteVerified?: boolean;
 }
 
 interface SourceDocument {
@@ -599,6 +601,19 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
             <CardContent>
               <div className="bg-white p-5 rounded-xl border-l-4 border-blue-500 shadow-sm">
                 <p className="text-gray-800 leading-relaxed">{currentQ.question}</p>
+                {currentQ.quote && (
+                  <div className="mt-3 pt-3 border-t border-gray-100">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-semibold text-gray-500">Trích dẫn từ tài liệu:</span>
+                      {currentQ.quoteVerified === false && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">
+                          ⚠ AI chưa xác thực trích dẫn
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm italic text-gray-600 leading-relaxed">"{currentQ.quote}"</p>
+                  </div>
+                )}
               </div>
 
               {/* Hint: Claim → Evidence → Reasoning */}

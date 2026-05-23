@@ -15,6 +15,49 @@ export interface ExtractedDocumentContent {
 
 const MIN_USEFUL_TEXT_LENGTH = 80;
 
+// In-memory cache: extract PDF/PPTX/DOCX là chi phí cao (vài giây cho file lớn).
+// Cùng 1 doc thường được extract 2-3 lần trong vòng đời 1 analysis + Q&A session.
+// Key = `${filePath}:${mtimeMs}` để invalidate khi file bị overwrite.
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 50;
+
+interface CacheEntry {
+  value: ExtractedDocumentContent;
+  expiresAt: number;
+}
+
+const extractCache = new Map<string, CacheEntry>();
+
+function cacheGet(key: string): ExtractedDocumentContent | undefined {
+  const entry = extractCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt < Date.now()) {
+    extractCache.delete(key);
+    return undefined;
+  }
+  // LRU-style: refresh recency bằng cách xoá rồi set lại.
+  extractCache.delete(key);
+  extractCache.set(key, entry);
+  return entry.value;
+}
+
+function cacheSet(key: string, value: ExtractedDocumentContent): void {
+  if (extractCache.size >= CACHE_MAX_ENTRIES) {
+    const oldest = extractCache.keys().next().value;
+    if (oldest !== undefined) extractCache.delete(oldest);
+  }
+  extractCache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+function buildCacheKey(filePath: string): string | null {
+  try {
+    const stat = fs.statSync(filePath);
+    return `${filePath}:${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return null;
+  }
+}
+
 function resolveUploadPath(fileUrl: string): string {
   return resolveUploadedFilePath(fileUrl);
 }
@@ -52,6 +95,18 @@ export class DocumentTextExtractor {
       };
     }
 
+    const cacheKey = buildCacheKey(filePath);
+    if (cacheKey) {
+      const cached = cacheGet(cacheKey);
+      if (cached) return cached;
+    }
+
+    const result = await this.extractImpl(filePath, ext, type);
+    if (cacheKey) cacheSet(cacheKey, result);
+    return result;
+  }
+
+  private static async extractImpl(filePath: string, ext: string, type: string): Promise<ExtractedDocumentContent> {
     if (type === 'pdf') {
       return this.extractPdf(filePath);
     }

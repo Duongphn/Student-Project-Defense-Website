@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { QASession } from '../models/QASession';
 import { Activity } from '../models/Activity';
+import { AnalysisResult } from '../models/AnalysisResult';
 import { AIService } from '../services/ai.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
@@ -24,11 +25,17 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
   const doc = await findUserDocument(req.user._id, documentId);
   if (!doc) throw ApiError.badRequest('Vui long tai len tai lieu truoc khi luyen Q&A');
 
+  // Lấy AnalysisResult mới nhất của doc này (nếu có) để target các điểm yếu.
+  const latestAnalysis = await AnalysisResult.findOne({ userId: req.user._id, documentId: doc._id })
+    .sort({ createdAt: -1 })
+    .lean();
+
   const questions = await AIService.generateQuestions(
     doc,
     count,
     difficulty,
-    req.user.presentationMode || 'thesis_defense'
+    req.user.presentationMode || 'thesis_defense',
+    latestAnalysis,
   );
 
   const session = await QASession.create({

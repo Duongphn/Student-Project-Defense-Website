@@ -334,6 +334,14 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               </div>
             )}
           </div>
+          {extraction.truncated && (
+            <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-lg bg-orange-50 border border-orange-100">
+              <AlertCircle className="w-4 h-4 text-orange-600 flex-shrink-0 mt-0.5" />
+              <p className="text-xs text-orange-700">
+                Tài liệu dài ({extraction.totalChars?.toLocaleString?.() || '?'} ký tự) — AI chỉ đọc 150,000 ký tự đầu. Kết quả có thể chưa bao quát phần cuối.
+              </p>
+            </div>
+          )}
         </motion.div>
       )}
 
@@ -533,6 +541,23 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
         {/* ══ 3. PHONG THÁI TRÌNH BÀY ══════════════════════════════════════ */}
         <TabsContent value="perf" className="space-y-5">
+          {performance?.skipped && (
+            <Card className="border-amber-200 bg-amber-50/50">
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-start gap-3">
+                  <Info className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-semibold text-amber-800 mb-1">
+                      Bạn chưa upload video — phần Phong thái không được tính điểm.
+                    </p>
+                    <p className="text-xs text-amber-700">
+                      Điểm tổng (Overall) đã được tái phân bổ trọng số sang Báo cáo, Nội dung và Q&A. Để được đánh giá phong thái trình bày (giọng nói, body language, eye contact), hãy upload thêm video bài thuyết trình.
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
           <div className="grid md:grid-cols-2 gap-5">
             <Card>
               <CardHeader>

@@ -7,6 +7,10 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 
+// Job được coi là "chết" nếu analysisStartedAt cũ hơn STUCK_TIMEOUT_MS.
+// Một lần re-claim sẽ ghi đè analyzing job cũ.
+const STUCK_TIMEOUT_MS = 10 * 60 * 1000;
+
 async function processAnalysisJob(docId: string, userId: string, presentationMode: string) {
   const doc = await DocumentModel.findById(docId);
   if (!doc) return;
@@ -18,14 +22,14 @@ async function processAnalysisJob(docId: string, userId: string, presentationMod
     const analysis = await AnalysisResult.create({
       documentId: doc._id,
       userId,
-      presentationMode,
-      ...aiData,
+      ...aiData, // aiData đã chứa presentationMode
       previousScore: lastAnalysis?.overallScore,
     });
 
     doc.status = 'done';
     doc.score = Math.round(aiData.overallScore * 10);
     doc.analysisResult = analysis._id as any;
+    doc.analysisStartedAt = undefined;
     await doc.save();
 
     await Activity.create({
@@ -36,20 +40,42 @@ async function processAnalysisJob(docId: string, userId: string, presentationMod
     });
   } catch (error) {
     console.error('[analyze] Job failed', { docId, error });
-    await DocumentModel.findByIdAndUpdate(docId, { status: 'error' }).catch(() => {});
+    await DocumentModel.findByIdAndUpdate(docId, { status: 'error', analysisStartedAt: undefined }).catch(() => {});
   }
 }
 
+// Cron quét doc bị stuck ở 'analyzing' quá lâu (server crash giữa chừng).
+// Set về 'error' để user thấy và có thể re-trigger.
+export async function reapStuckAnalyses(): Promise<number> {
+  const threshold = new Date(Date.now() - STUCK_TIMEOUT_MS);
+  const result = await DocumentModel.updateMany(
+    { status: 'analyzing', analysisStartedAt: { $lt: threshold } },
+    { status: 'error', analysisStartedAt: null },
+  );
+  if (result.modifiedCount > 0) {
+    console.warn(`[analyze] Reaped ${result.modifiedCount} stuck analyzing jobs`);
+  }
+  return result.modifiedCount;
+}
+
 export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
-  // Atomic claim: chỉ start phân tích nếu doc đang KHÔNG ở trạng thái 'analyzing'.
-  // Tránh race khi user click 2 lần hoặc 2 tab cùng request.
+  // Atomic claim: cho phép start nếu doc KHÔNG ở 'analyzing', HOẶC analyzing đã quá lâu
+  // (job cũ coi như chết). Tránh race khi user click 2 lần hoặc 2 tab cùng request.
+  const stuckCutoff = new Date(Date.now() - STUCK_TIMEOUT_MS);
   const doc = await DocumentModel.findOneAndUpdate(
-    { _id: req.params.id, userId: req.user._id, status: { $ne: 'analyzing' } },
-    { status: 'analyzing' },
+    {
+      _id: req.params.id,
+      userId: req.user._id,
+      $or: [
+        { status: { $ne: 'analyzing' } },
+        { analysisStartedAt: { $lt: stuckCutoff } },
+      ],
+    },
+    { status: 'analyzing', analysisStartedAt: new Date() },
     { new: true }
   );
   if (!doc) {
-    // Doc không tồn tại HOẶC đang được phân tích
+    // Doc không tồn tại HOẶC đang được phân tích (chưa quá timeout)
     const existing = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id });
     if (!existing) throw ApiError.notFound('Tai lieu khong ton tai');
     throw ApiError.conflict('Tai lieu dang duoc phan tich');
