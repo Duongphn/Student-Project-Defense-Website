@@ -26,6 +26,8 @@ interface IExtractionSummary {
   sourceType: string;
   pagesOrSlides: number;
   warnings: string[];
+  truncated?: boolean;
+  totalChars?: number;
 }
 
 interface IMediaAnalysis {
@@ -63,6 +65,7 @@ interface IMediaAnalysis {
 export interface IAnalysisResult extends MongoDocument {
   documentId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
+  presentationMode?: 'thesis_defense' | 'class_presentation' | 'competition';
   overallScore: number;
   report: {
     score: number;
@@ -78,7 +81,8 @@ export interface IAnalysisResult extends MongoDocument {
     suggestions: string[];
   };
   performance: {
-    score: number;
+    score: number | null;
+    skipped?: boolean;
     criteria: ICriterion[];
     metrics: IMetrics;
     mediaAnalysis?: IMediaAnalysis;
@@ -107,6 +111,7 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
   {
     documentId: { type: Schema.Types.ObjectId, ref: 'Document', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    presentationMode: { type: String, enum: ['thesis_defense', 'class_presentation', 'competition'] },
     overallScore: { type: Number, required: true, min: 0, max: 10 },
 
     report: {
@@ -125,7 +130,8 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
     },
 
     performance: {
-      score: { type: Number, required: true },
+      score: { type: Number, default: null },
+      skipped: { type: Boolean, default: false },
       criteria: [criterionSchema],
       metrics: {
         speakingSpeed: String,
@@ -181,6 +187,8 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
       sourceType: String,
       pagesOrSlides: Number,
       warnings: [String],
+      truncated: { type: Boolean, default: false },
+      totalChars: Number,
     },
     previousScore: Number,
   },

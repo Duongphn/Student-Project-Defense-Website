@@ -8,6 +8,7 @@ import { corsOptions } from './config/cors';
 import { logger, httpLogger, requestIdMiddleware } from './config/logger';
 import { initSentry, Sentry } from './config/sentry';
 import { errorHandler } from './middleware/error.middleware';
+import { reapStuckAnalyses } from './controllers/analysis.controller';
 
 initSentry();
 
@@ -94,6 +95,12 @@ const startServer = async () => {
       'ThesisCore backend started'
     );
   });
+
+  // Quét doc bị stuck ở 'analyzing' quá lâu (server crash giữa job).
+  // Chạy mỗi 5 phút, fire-and-forget — lỗi không làm crash app.
+  setInterval(() => {
+    reapStuckAnalyses().catch((err) => logger.warn({ err }, 'reapStuckAnalyses failed'));
+  }, 5 * 60 * 1000).unref();
 };
 
 startServer().catch((err) => logger.fatal({ err }, 'Failed to start server'));
