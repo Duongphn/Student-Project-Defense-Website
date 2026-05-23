@@ -3,10 +3,25 @@ import { env } from '../config/env';
 import { DocumentTextExtractor, ExtractedDocumentContent } from './documentTextExtractor.service';
 import { MediaAnalysisService } from './mediaAnalysis.service';
 import { MediaAnalysisResult } from '../types/mediaAnalysis';
+import {
+  analysisResponseSchema,
+  buildQuestionListSchema,
+  gradeAnswerResponseSchema,
+  QA_CATEGORIES,
+  PresentationMode,
+  zAnalysis,
+  zGradeAnswer,
+  zQuestionList,
+} from './ai.schemas';
+import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitize';
+import { withRetry } from '../utils/retry';
+import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+const MODEL = 'gemini-2.5-flash';
+const MAX_DOC_CHARS = 150_000;
+const MAX_GRADE_DOC_CHARS = 50_000;
 
-type PresentationMode = 'thesis_defense' | 'class_presentation' | 'competition';
 type QuestionDifficulty = 'easy' | 'medium' | 'hard';
 
 const SECTION_WEIGHTS: Record<PresentationMode, { report: number; content: number; performance: number; qaScore: number }> = {
@@ -15,62 +30,46 @@ const SECTION_WEIGHTS: Record<PresentationMode, { report: number; content: numbe
   competition: { report: 30, content: 25, performance: 20, qaScore: 25 },
 };
 
-function clampScore(value: number, min: number, max: number): number {
+// ── Helpers thuần (không có "đoán thang điểm") ────────────────────────────────
+
+function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
 function toNumber(value: unknown, fallback = 0): number {
+  if (value === null || value === undefined) return fallback;
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function normalizeOverallScore(value: unknown): number {
-  const score = toNumber(value);
-  return clampScore(score > 10 ? score / 10 : score, 0, 10);
+// criterion.score: model trả 0-10 (theo spec prompt) → quy về 0-100 cho FE.
+function criterionTo100(value: unknown): number {
+  return Math.round(clamp(toNumber(value) * 10, 0, 100));
 }
 
-function normalizeDisplayScore(value: unknown, weightedMax?: number): number {
-  const score = toNumber(value);
-
-  if (weightedMax && score > 10 && score <= weightedMax) {
-    return Math.round(clampScore((score / weightedMax) * 100, 0, 100));
-  }
-
-  if (score <= 10) {
-    return Math.round(clampScore(score * 10, 0, 100));
-  }
-
-  return Math.round(clampScore(score, 0, 100));
+// section.score: model trả 0-100 thẳng → chỉ clamp.
+function sectionTo100(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  return Math.round(clamp(toNumber(value), 0, 100));
 }
 
-function normalizeCriteriaScores(criteria: any[] = []) {
-  return criteria.map((criterion) => ({
-    ...criterion,
-    score: normalizeDisplayScore(criterion?.score),
-  }));
+function normalizeCriteria(criteria: any[] = []) {
+  return criteria.map((c) => ({ ...c, score: criterionTo100(c?.score) }));
 }
 
 function percentMetric(value?: number): string | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-  return `${Math.round(clampScore(value, 0, 1) * 100)}%`;
+  return `${Math.round(clamp(value, 0, 1) * 100)}%`;
 }
 
-function normalizeMetricValue(value: unknown): string {
-  return typeof value === 'string' && value.trim() ? value.trim() : 'N/A';
-}
-
-function buildMediaMetricFallbacks(mediaAnalysis?: MediaAnalysisResult) {
-  if (!mediaAnalysis) return {};
-
-  const speech = mediaAnalysis.speech;
-  const visual = mediaAnalysis.visual;
-  const gaze = mediaAnalysis.gaze;
-  const fillerWords = speech?.fillerWords?.length ? ` (${speech.fillerWords.join(', ')})` : '';
-
+function buildMediaMetricFallbacks(media?: MediaAnalysisResult) {
+  if (!media) return {} as Record<string, string | undefined>;
+  const { speech, visual, gaze } = media;
+  const fillers = speech?.fillerWords?.length ? ` (${speech.fillerWords.join(', ')})` : '';
   return {
     speakingSpeed: speech?.speakingSpeedWpm !== undefined ? `${Math.round(speech.speakingSpeedWpm)} WPM` : undefined,
     pauseRate: speech?.pauseRate,
-    fillerWords: speech?.fillerWordCount !== undefined ? `${speech.fillerWordCount}${fillerWords}` : undefined,
+    fillerWords: speech?.fillerWordCount !== undefined ? `${speech.fillerWordCount}${fillers}` : undefined,
     pronunciation: speech?.pronunciationComment,
     bodyLanguage: visual?.bodyLanguageComment || visual?.postureStability,
     voiceVariation: speech?.voiceVariationComment,
@@ -82,84 +81,107 @@ function buildMediaMetricFallbacks(mediaAnalysis?: MediaAnalysisResult) {
   };
 }
 
-function normalizePerformanceMetrics(metrics: any = {}, mediaAnalysis?: MediaAnalysisResult) {
-  const mediaFallbacks = buildMediaMetricFallbacks(mediaAnalysis) as Record<string, string | undefined>;
+function normalizeMetrics(metrics: any = {}, media?: MediaAnalysisResult) {
+  const fallbacks = buildMediaMetricFallbacks(media);
   const keys = [
-    'speakingSpeed',
-    'pauseRate',
-    'fillerWords',
-    'pronunciation',
-    'bodyLanguage',
-    'voiceVariation',
-    'eyeContact',
-    'facePresence',
-    'lightingQuality',
-    'gestureLevel',
-    'attentionConsistency',
+    'speakingSpeed', 'pauseRate', 'fillerWords', 'pronunciation',
+    'bodyLanguage', 'voiceVariation', 'eyeContact', 'facePresence',
+    'lightingQuality', 'gestureLevel', 'attentionConsistency',
   ];
-
-  return keys.reduce<Record<string, string>>((result, key) => {
-    result[key] = normalizeMetricValue(mediaFallbacks[key] || metrics?.[key]);
-    return result;
+  return keys.reduce<Record<string, string>>((acc, k) => {
+    const val = fallbacks[k] || metrics?.[k];
+    acc[k] = typeof val === 'string' && val.trim() ? val.trim() : 'N/A';
+    return acc;
   }, {});
 }
 
-function buildMediaEvidence(mediaAnalysis?: MediaAnalysisResult): string {
-  if (!mediaAnalysis) {
-    return 'No uploaded video media analysis is available.';
-  }
-
+function buildMediaEvidence(media?: MediaAnalysisResult): string {
+  if (!media) return 'No uploaded video media analysis is available.';
   return JSON.stringify(
     {
-      languageDetected: mediaAnalysis.languageDetected,
-      transcriptSummary: mediaAnalysis.transcriptSummary,
-      transcriptConfidence: mediaAnalysis.transcriptConfidence,
-      durationEstimateSeconds: mediaAnalysis.durationEstimateSeconds,
-      transcript: mediaAnalysis.transcript?.substring(0, 60000),
-      speech: mediaAnalysis.speech,
-      visual: mediaAnalysis.visual,
-      gaze: mediaAnalysis.gaze,
-      warnings: mediaAnalysis.warnings,
+      languageDetected: media.languageDetected,
+      transcriptSummary: media.transcriptSummary,
+      transcriptConfidence: media.transcriptConfidence,
+      durationEstimateSeconds: media.durationEstimateSeconds,
+      transcript: media.transcript?.substring(0, 60000),
+      speech: media.speech,
+      visual: media.visual,
+      gaze: media.gaze,
+      warnings: media.warnings,
     },
     null,
-    2
+    2,
   );
 }
 
-function normalizeAnalysisPayload(parsed: any, presentationMode: PresentationMode, mediaAnalysis?: MediaAnalysisResult) {
-  const weights = SECTION_WEIGHTS[presentationMode] || SECTION_WEIGHTS.thesis_defense;
-
-  return {
-    ...parsed,
-    overallScore: normalizeOverallScore(parsed?.overallScore),
-    report: {
-      ...parsed?.report,
-      score: normalizeDisplayScore(parsed?.report?.score, weights.report),
-      criteria: normalizeCriteriaScores(parsed?.report?.criteria),
-    },
-    content: {
-      ...parsed?.content,
-      score: normalizeDisplayScore(parsed?.content?.score, weights.content),
-      criteria: normalizeCriteriaScores(parsed?.content?.criteria),
-    },
-    performance: {
-      ...parsed?.performance,
-      score: normalizeDisplayScore(parsed?.performance?.score, weights.performance),
-      criteria: normalizeCriteriaScores(parsed?.performance?.criteria),
-      metrics: normalizePerformanceMetrics(parsed?.performance?.metrics, mediaAnalysis),
-      ...(mediaAnalysis ? { mediaAnalysis } : {}),
-    },
-    qaScore: normalizeDisplayScore(parsed?.qaScore, weights.qaScore),
-  };
+// Tái phân bổ trọng số khi performance bị skip (no video).
+// Trả về overallScore 0-10 dựa trên các section còn lại.
+function computeOverallScore(
+  sections: { score: number | null; weight: number }[],
+): number {
+  const usable = sections.filter((s) => s.score !== null && Number.isFinite(s.score));
+  if (usable.length === 0) return 0;
+  const totalWeight = usable.reduce((sum, s) => sum + s.weight, 0);
+  if (totalWeight === 0) return 0;
+  // section.score là 0-100, đưa về 0-10 bằng /10.
+  const weightedSum = usable.reduce((sum, s) => sum + ((s.score as number) / 10) * s.weight, 0);
+  return Math.round(clamp(weightedSum / totalWeight, 0, 10) * 10) / 10;
 }
 
-function normalizeQuestionDifficulty(value: unknown): QuestionDifficulty {
-  if (value === 'easy' || value === 'medium' || value === 'hard') {
-    return value;
+function safeJsonParse(text: string): any {
+  if (!text) throw new Error('Empty response from AI');
+  // Gemini structured output trả JSON chuẩn, nhưng phòng trường hợp model
+  // tự thêm markdown fence, lột bỏ trước khi parse.
+  let cleaned = text.trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
   }
-
-  return 'medium';
+  return JSON.parse(cleaned);
 }
+
+// ── Mode-specific text ────────────────────────────────────────────────────────
+
+function getRubricByMode(mode: PresentationMode): string {
+  const rubrics: Record<PresentationMode, string> = {
+    thesis_defense: `- Report quality (40%): research problem, literature review, logical argument, methodology, data analysis, discussion/results, recommendation/conclusion, structure, referencing, academic language.
+- Presentation content (25%): academic vocabulary, clarity of explanation, logical structure, answer/content relevance, argument strength, critical thinking.
+- Presentation performance (20%): only assess from transcript/video/metrics when available; otherwise SET performance.skipped=true and performance.score=null.
+- Q&A defense (15%): if no Q&A answer is available, score 0.`,
+    class_presentation: `- Content (35%): accuracy, depth, evidence, alignment with class assignment requirements.
+- Presentation structure (25%): opening-body-closing, logical flow, transitions, time allocation.
+- Slide & visual (20%): design, layout, amount of text, charts/visuals when extractable.
+- Delivery (20%): clarity, confidence, interaction; if no video/transcript exists, SET performance.skipped=true and performance.score=null.`,
+    competition: `- Idea & solution (30%): creativity, feasibility, impact, problem-solution fit.
+- Persuasion (25%): storytelling, hook, differentiation, call-to-action.
+- Slide & demo (20%): visual impact, demo/prototype evidence when mentioned.
+- Delivery & Q&A (25%): energy, handling objections; if no video, SET performance.skipped=true and performance.score=null.`,
+  };
+  return rubrics[mode] || rubrics.thesis_defense;
+}
+
+function getAnalysisFocus(sourceType: string, mode: PresentationMode): string {
+  const modeCtx: Record<PresentationMode, string> = {
+    thesis_defense: 'This is a thesis/project defense document. Evaluate academic rigor, methodology, results, limitations, and defense readiness.',
+    class_presentation: 'This is a class presentation document. Evaluate correctness, class-presentation structure, evidence, slide clarity.',
+    competition: 'This is a competition pitch document. Evaluate creativity, persuasiveness, feasibility, impact, demo readiness.',
+  };
+  const base = modeCtx[mode] || modeCtx.thesis_defense;
+
+  if (sourceType === 'pptx') return `${base}\nThe file is PPTX. Prioritize slide structure, flow, clarity, depth, vocabulary, speaker notes.`;
+  if (sourceType === 'pdf') return `${base}\nThe file is PDF. Prioritize argument quality, evidence, structure, results/conclusions, references.`;
+  if (sourceType === 'docx' || sourceType === 'txt') return `${base}\nThe file is outline/script. Evaluate planned speaking structure, evidence, missing slide/demo details.`;
+  if (sourceType === 'video') return `${base}\nThe file is video. Use media evidence for transcript, speech, visual presentation, eye-contact estimates.`;
+  return `${base}\nFormat may have incomplete extracted text. Only evaluate extracted text and state extraction limits.`;
+}
+
+const SCORING_SCALE_INSTRUCTION = `SCORING SCALE (STRICT):
+- Each criterion.score: integer 0-10. 0=missing, 3=poor, 5=acceptable, 7=good, 9=excellent, 10=outstanding.
+- Each section.score (report/content/performance): integer 0-100. Compute as weighted average of its criteria scaled to 0-100.
+- overallScore: number 0-10 (one decimal). Compute as weighted sum of section scores divided by 10.
+- qaScore: integer 0-100. AI estimate of Q&A defense readiness based on document depth.
+- DO NOT mix scales. DO NOT return scores above the stated maximum.`;
+
+// ── AIService ─────────────────────────────────────────────────────────────────
 
 export class AIService {
   static async extractTextFromFile(fileUrl: string, type: string): Promise<string> {
@@ -171,84 +193,46 @@ export class AIService {
     return DocumentTextExtractor.extract(fileUrl, type);
   }
 
-  private static getRubricByMode(presentationMode: PresentationMode): string {
-    const rubrics: Record<PresentationMode, string> = {
-      thesis_defense: `- Report quality (40%): research problem, literature review, logical argument, methodology, data analysis, discussion/results, recommendation/conclusion, structure, referencing, academic language.
-- Presentation content (25%): academic vocabulary, clarity of explanation, logical structure, answer/content relevance, argument strength, critical thinking.
-- Presentation performance (20%): only assess from transcript/video/metrics when available; otherwise mark N/A and score cautiously from the prepared structure.
-- Q&A defense (15%): if no Q&A answer is available, score 0.`,
-      class_presentation: `- Content (35%): accuracy, depth, evidence, alignment with class assignment requirements.
-- Presentation structure (25%): opening-body-closing, logical flow, transitions, time allocation.
-- Slide & visual (20%): design, layout, amount of text, charts/visuals when extractable.
-- Delivery (20%): clarity, confidence, interaction; if no video/transcript exists, evaluate only the prepared material.`,
-      competition: `- Idea & solution (30%): creativity, feasibility, impact, problem-solution fit.
-- Persuasion (25%): storytelling, hook, differentiation, call-to-action.
-- Slide & demo (20%): visual impact, demo/prototype evidence when mentioned.
-- Delivery & Q&A (25%): energy, handling objections, market/competitor/deployment readiness.`,
-    };
-
-    return rubrics[presentationMode] || rubrics.thesis_defense;
-  }
-
-  private static getAnalysisModeContext(presentationMode: PresentationMode): string {
-    const contexts: Record<PresentationMode, string> = {
-      thesis_defense: 'This is a thesis/project defense document. Evaluate academic rigor, methodology, results, limitations, and defense readiness.',
-      class_presentation: 'This is a class presentation document. Evaluate correctness, class-presentation structure, evidence, slide clarity, and ability to explain to lecturers/classmates.',
-      competition: 'This is a competition pitch document. Evaluate creativity, persuasiveness, feasibility, impact, demo readiness, and judge Q&A readiness.',
-    };
-
-    return contexts[presentationMode] || contexts.thesis_defense;
-  }
-
-  private static getAnalysisFocus(sourceType: string, presentationMode: PresentationMode): string {
-    const modeContext = this.getAnalysisModeContext(presentationMode);
-
-    if (sourceType === 'pptx') {
-      return `${modeContext}
-The file is PPTX. Prioritize slide structure, flow, clarity, depth, vocabulary, and speaker notes if available. Do not judge visual design when the extracted text contains no visual data.`;
-    }
-
-    if (sourceType === 'pdf') {
-      return `${modeContext}
-The file is PDF. Prioritize argument quality, evidence, structure, results/conclusions, references if present, and language fit for the selected presentation mode.`;
-    }
-
-    if (sourceType === 'docx' || sourceType === 'txt') {
-      return `${modeContext}
-The file is an outline/script. Evaluate the planned speaking structure, transitions, evidence, and missing slide/demo/report details.`;
-    }
-
-    if (sourceType === 'video') {
-      return `${modeContext}
-The file is an uploaded presentation video. Use media evidence when available for transcript, speech, visual presentation, and eye-contact estimates. Treat gaze as an estimate with confidence/limitations, not a precise biometric measurement.`;
-    }
-
-    return `${modeContext}
-This format may not have complete extracted text. Only evaluate the extracted text and clearly state extraction limits.`;
-  }
+  // ── A. Document analysis ─────────────────────────────────────────────────
 
   static async generateAnalysis(document: any, presentationMode: PresentationMode = 'thesis_defense') {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
     const mediaAnalysis = await MediaAnalysisService.analyzeVideoUpload(document);
-    const textContent = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
-    const analysisFocus = this.getAnalysisFocus(extracted.sourceType, presentationMode);
-    const rubric = this.getRubricByMode(presentationMode);
+    const fullText = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
+
+    const totalChars = fullText.length;
+    const truncated = totalChars > MAX_DOC_CHARS;
+    const textContent = truncated ? fullText.substring(0, MAX_DOC_CHARS) : fullText;
+    const truncationNote = truncated
+      ? `\n[Document truncated: showing first ${MAX_DOC_CHARS.toLocaleString()} of ${totalChars.toLocaleString()} chars. Mention this limitation in your evaluation.]`
+      : '';
+
+    const noVideo = !mediaAnalysis;
+    const analysisFocus = getAnalysisFocus(extracted.sourceType, presentationMode);
+    const rubric = getRubricByMode(presentationMode);
     const mediaEvidence = buildMediaEvidence(mediaAnalysis);
+
+    const safeName = sanitizeForPrompt(document.name, 200);
+    const safeExtractionWarnings = sanitizeListForPrompt(extracted.warnings, 200).join(' | ') || 'None';
+    const safeMediaWarnings = sanitizeListForPrompt(mediaAnalysis?.warnings || [], 200).join(' | ') || 'None';
 
     const prompt = `CRITICAL SYSTEM INSTRUCTION:
 1. Use only information present in the attached document text and uploaded video media evidence.
 2. Do not invent external facts, data, terms, or theory if they are not in the document.
 3. If information is missing, explicitly say "The document does not mention this" and score accordingly.
-4. If extraction or media warnings exist, reflect those limits and do not behave as if images/video were fully inspected.
-5. Gaze/eye-contact fields are estimates only. Include confidence and limitations when available.
+4. If extraction or media warnings exist, reflect those limits.
+5. Gaze/eye-contact fields are estimates only.
+6. ${noVideo ? 'NO VIDEO uploaded — you MUST set performance.skipped=true and performance.score=null. Still fill criteria with notes about "no video evidence" but do not invent scores.' : 'Video evidence is provided — assess performance from media metrics.'}
+
+${SCORING_SCALE_INSTRUCTION}
 
 FILE CONTEXT:
-- File name: ${document.name}
-- Upload type: ${document.type}
+- File name: ${safeName}
+- Upload type: ${sanitizeForPrompt(document.type, 50)}
 - Extracted content type: ${extracted.sourceType}
 - Extracted pages/slides: ${extracted.pagesOrSlides}
-- Extraction warnings: ${extracted.warnings.length > 0 ? extracted.warnings.join(' | ') : 'None'}
-- Media analysis warnings: ${mediaAnalysis?.warnings?.length ? mediaAnalysis.warnings.join(' | ') : 'None'}
+- Extraction warnings: ${safeExtractionWarnings}
+- Media analysis warnings: ${safeMediaWarnings}
 - Presentation mode: ${presentationMode}
 
 EVALUATION FOCUS:
@@ -257,9 +241,9 @@ ${analysisFocus}
 MODE-SPECIFIC RUBRIC:
 ${rubric}
 
-Document content:
+Document content:${truncationNote}
 """
-${textContent.substring(0, 150000)}
+${textContent}
 """
 
 Uploaded video media evidence:
@@ -267,189 +251,344 @@ Uploaded video media evidence:
 ${mediaEvidence}
 """
 
-Return only valid JSON with this exact shape:
-{
-  "presentationMode": "${presentationMode}",
-  "overallScore": number,
-  "report": {
-    "score": number,
-    "criteria": [
-      { "name": "Research problem / Core problem", "score": number, "sublabel": "Short note" },
-      { "name": "Evidence / Literature / Data", "score": number, "sublabel": "Short note" },
-      { "name": "Method / Approach", "score": number, "sublabel": "Short note" },
-      { "name": "Analysis / Feasibility", "score": number, "sublabel": "Short note" },
-      { "name": "Results / Impact", "score": number, "sublabel": "Short note" },
-      { "name": "Conclusion / Call to action", "score": number, "sublabel": "Short note" }
-    ],
-    "strengths": [string],
-    "improvements": [string],
-    "suggestions": [string]
-  },
-  "content": {
-    "score": number,
-    "criteria": [
-      { "name": "Clarity", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" },
-      { "name": "Structure", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" },
-      { "name": "Depth", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" },
-      { "name": "Audience fit", "score": number, "level": "Excellent|Good|Average|Weak", "note": "Comment" }
-    ],
-    "strengths": [string],
-    "suggestions": [string]
-  },
-  "performance": {
-    "score": number,
-    "criteria": [
-      { "name": "Prepared delivery structure", "score": number, "sublabel": "Short note" },
-      { "name": "Visual/script readiness", "score": number, "sublabel": "Short note" }
-    ],
-    "metrics": {
-      "speakingSpeed": "N/A",
-      "pauseRate": "N/A",
-      "fillerWords": "N/A",
-      "pronunciation": "N/A",
-      "bodyLanguage": "N/A",
-      "voiceVariation": "N/A",
-      "eyeContact": "N/A",
-      "facePresence": "N/A",
-      "lightingQuality": "N/A",
-      "gestureLevel": "N/A",
-      "attentionConsistency": "N/A"
-    },
-    "mediaAnalysis": ${mediaAnalysis ? JSON.stringify(mediaAnalysis) : 'null'},
-    "strengths": [string],
-    "suggestions": [string],
-    "overallComment": "Overall comment"
-  },
-  "qaScore": number,
-  "extraction": {
-    "sourceType": "${extracted.sourceType}",
-    "pagesOrSlides": ${extracted.pagesOrSlides},
-    "warnings": ${JSON.stringify(extracted.warnings)}
-  }
-}`;
+Return JSON matching the provided schema exactly. All criterion scores 0-10, section scores 0-100, overallScore 0-10.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: { responseMimeType: 'application/json' },
-    });
-
-    const resultText = response.text || '';
-    try {
-      const parsed = normalizeAnalysisPayload(JSON.parse(resultText), presentationMode, mediaAnalysis);
-      return {
-        ...parsed,
-        presentationMode,
-        extraction: {
-          sourceType: extracted.sourceType,
-          pagesOrSlides: extracted.pagesOrSlides,
-          warnings: extracted.warnings,
+    const response = await withRetry(() =>
+      ai.models.generateContent({
+        model: MODEL,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: analysisResponseSchema as any,
         },
-      };
+      }),
+    );
+
+    let parsed: any;
+    try {
+      parsed = zAnalysis.parse(safeJsonParse(response.text || ''));
     } catch (e) {
-      console.error('Parse JSON failed for generateAnalysis:', e, resultText);
+      console.error('[ai.generateAnalysis] schema validation failed', e, response.text?.slice(0, 500));
       throw new Error('AI analysis failed to produce valid JSON');
     }
+
+    const weights = SECTION_WEIGHTS[presentationMode] || SECTION_WEIGHTS.thesis_defense;
+    const reportScore = sectionTo100(parsed.report?.score) ?? 0;
+    const contentScore = sectionTo100(parsed.content?.score) ?? 0;
+    const performanceSkipped = noVideo || parsed.performance?.skipped === true || parsed.performance?.score === null;
+    const performanceScore = performanceSkipped ? null : sectionTo100(parsed.performance?.score);
+    const qaScore = sectionTo100(parsed.qaScore) ?? 0;
+
+    const overallScore = computeOverallScore([
+      { score: reportScore, weight: weights.report },
+      { score: contentScore, weight: weights.content },
+      { score: performanceScore, weight: weights.performance },
+      { score: qaScore, weight: weights.qaScore },
+    ]);
+
+    return {
+      presentationMode,
+      overallScore,
+      report: {
+        ...parsed.report,
+        score: reportScore,
+        criteria: normalizeCriteria(parsed.report?.criteria),
+      },
+      content: {
+        ...parsed.content,
+        score: contentScore,
+        criteria: normalizeCriteria(parsed.content?.criteria),
+      },
+      performance: {
+        ...parsed.performance,
+        score: performanceScore,
+        skipped: performanceSkipped,
+        criteria: normalizeCriteria(parsed.performance?.criteria),
+        metrics: normalizeMetrics(parsed.performance?.metrics, mediaAnalysis),
+        ...(mediaAnalysis ? { mediaAnalysis } : {}),
+      },
+      qaScore,
+      extraction: {
+        sourceType: extracted.sourceType,
+        pagesOrSlides: extracted.pagesOrSlides,
+        warnings: extracted.warnings,
+        truncated,
+        totalChars,
+      },
+    };
   }
+
+  // ── B. Q&A generation with target-weakness + verify + dedup ──────────────
 
   static async generateQuestions(
     document: any,
     count: number,
     difficulty: string,
-    presentationMode: PresentationMode = 'thesis_defense'
+    presentationMode: PresentationMode = 'thesis_defense',
+    latestAnalysis?: any,
   ) {
-    const textContent = document ? await this.extractTextFromFile(document.fileUrl, document.type) : 'No content.';
+    const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
+    const fullText = extracted.plainText || 'No content.';
+    const textForVerify = fullText; // dùng full text để verify quote, không cắt.
+    const textForPrompt = fullText.substring(0, MAX_DOC_CHARS);
+
+    const weakAreas = extractWeakAreas(latestAnalysis);
+    const categoriesEnum = QA_CATEGORIES[presentationMode] || QA_CATEGORIES.thesis_defense;
+
+    // Mixed difficulty: tự chia tỷ lệ rồi gọi 1 lần với spec rõ ràng.
+    const wantMixed = difficulty === 'mixed';
+    const targetDistribution = wantMixed ? splitDifficulty(count) : null;
+
     const rolePrompt: Record<PresentationMode, string> = {
-      thesis_defense: 'You are a thesis defense committee. Ask about academic justification, methodology, results, limitations, and defense readiness.',
-      class_presentation: 'You are a lecturer and classmates asking questions after a class presentation. Ask about explanations, data sources, examples, and logical flow.',
-      competition: 'You are competition judges. Ask sharp questions about feasibility, innovation, impact, competitors, deployment, and growth plan.',
+      thesis_defense: 'You are a thesis defense committee. Ask about academic justification, methodology, results, limitations, defense readiness.',
+      class_presentation: 'You are a lecturer and classmates. Ask about explanations, data sources, examples, logical flow.',
+      competition: 'You are competition judges. Ask sharp questions about feasibility, innovation, impact, competitors, deployment.',
     };
 
-    const prompt = `SYSTEM: ${rolePrompt[presentationMode] || rolePrompt.thesis_defense}
-Task: Generate ${count} challenging questions. Difficulty: ${difficulty}.
+    const difficultyInstruction = wantMixed && targetDistribution
+      ? `Generate exactly ${count} questions with this difficulty distribution: ${targetDistribution.easy} easy, ${targetDistribution.medium} medium, ${targetDistribution.hard} hard.`
+      : `Generate exactly ${count} questions, all with difficulty="${difficulty}".`;
 
+    const weakAreasBlock = weakAreas.length
+      ? `\nWEAK AREAS detected by prior AI analysis (focus AT LEAST 60% of questions here):\n${weakAreas.map((w) => `- ${w.name} (score ${w.score}/10): ${w.note}`).join('\n')}\n`
+      : '';
+
+    const buildPrompt = (avoid: string[] = []) => `SYSTEM: ${rolePrompt[presentationMode] || rolePrompt.thesis_defense}
+${difficultyInstruction}
+${weakAreasBlock}
 RULES:
-1. Every question must be grounded in a concrete quote from the document.
-2. Do not ask generic theory. Ask about limits, assumptions, data, choices, feasibility, or claims found in the document.
+1. EVERY question must include a "quote" field with EXACT VERBATIM text from the document (≥ 8 words). Copy character-for-character.
+2. Do NOT paraphrase or summarize in the quote field.
+3. Do not ask generic theory. Ask about limits, assumptions, data, choices, feasibility, or specific claims in the document.
+4. Each question must be in Vietnamese if the document is Vietnamese, English if English. Match document language.
+5. category MUST be one of: ${categoriesEnum.join(', ')}.
+${avoid.length ? `6. AVOID these topics already covered: ${avoid.map((s) => `"${sanitizeForPrompt(s, 80)}"`).join(', ')}.` : ''}
 
 Document:
 """
-${textContent.substring(0, 150000)}
-"""
+${textForPrompt}
+"""`;
 
-Return only a JSON array:
-[
-  {
-    "quote": "Exact quote from the student's document",
-    "question": "Question",
-    "difficulty": "${difficulty}",
-    "category": "Category"
-  }
-]`;
+    const questionSchema = buildQuestionListSchema(presentationMode);
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: { responseMimeType: 'application/json' },
-    });
+    const callModel = async (avoid: string[] = []) => {
+      const resp = await withRetry(() =>
+        ai.models.generateContent({
+          model: MODEL,
+          contents: buildPrompt(avoid),
+          config: { responseMimeType: 'application/json', responseSchema: questionSchema as any },
+        }),
+      );
+      try {
+        return zQuestionList.parse(safeJsonParse(resp.text || '[]'));
+      } catch (e) {
+        console.error('[ai.generateQuestions] schema validation failed', e, resp.text?.slice(0, 500));
+        return [];
+      }
+    };
 
-    try {
-      const qList = JSON.parse(response.text || '[]');
-      return qList.map((q: any) => ({
-        ...q,
-        difficulty: normalizeQuestionDifficulty(q?.difficulty),
-        userAnswer: '',
-        aiScore: 0,
-        criteria: [],
-        aiFeedback: '',
-        betterAnswer: '',
-      }));
-    } catch (e) {
-      console.error('Parse JSON failed for generateQuestions:', e, response.text);
-      throw new Error('AI question generation failed to produce valid JSON');
+    // Lần 1.
+    let candidates = await callModel();
+    // Verify quote, dedup, normalize.
+    let processed = processQuestions(candidates, textForVerify, categoriesEnum);
+
+    // Nếu thiếu hoặc trùng nhiều, gọi bổ sung 1 lần với danh sách avoid.
+    if (processed.length < count) {
+      const avoid = processed.map((q) => q.question);
+      const more = await callModel(avoid);
+      processed = mergeUnique(processed, processQuestions(more, textForVerify, categoriesEnum), count);
     }
+
+    // Cắt về đúng count nếu dư.
+    processed = processed.slice(0, count);
+
+    // Calibrate difficulty distribution nếu mixed lệch quá xa.
+    if (wantMixed && targetDistribution && processed.length >= count) {
+      processed = rebalanceDifficulty(processed, targetDistribution);
+    }
+
+    return processed.map((q) => ({
+      ...q,
+      userAnswer: '',
+      aiScore: 0,
+      criteria: [],
+      aiFeedback: '',
+      betterAnswer: '',
+    }));
   }
+
+  // ── C. Answer grading (fix bug: bỏ googleSearch + responseSchema) ────────
 
   static async gradeAnswer(questionObj: any, answer: string, document?: any) {
-    const textContent = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
+    const fullText = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
+    const textContent = fullText.substring(0, MAX_GRADE_DOC_CHARS);
+
+    const safeQuote = sanitizeForPrompt(questionObj?.quote || '', 800);
+    const safeQuestion = sanitizeForPrompt(questionObj?.question || '', 500);
+    const safeAnswer = sanitizeForPrompt(answer, 4000);
 
     const prompt = `You are an AI presentation examiner grading a student's answer.
+
+SCORING (STRICT):
+- Each criterion score: integer 0-100.
+- aiScore: integer 0-10 (overall, weighted average of criteria divided by 10).
+
 Student document:
 """
-${textContent.substring(0, 50000)}
+${textContent}
 """
 
-Document quote: "${questionObj.quote}"
-Question: "${questionObj.question}"
-Student answer: "${answer}"
+Document quote: "${safeQuote}"
+Question: "${safeQuestion}"
+Student answer: "${safeAnswer}"
 
-Evaluate the answer based on relevance, depth, clarity, and evidence grounded in the document. Return only valid JSON:
-{
-  "aiScore": number,
-  "criteria": [
-    { "key": "relevance", "label": "Độ liên quan", "sublabel": "Đúng trọng tâm câu hỏi", "score": number },
-    { "key": "depth", "label": "Chiều sâu", "sublabel": "Phân tích chi tiết, có dẫn chứng", "score": number },
-    { "key": "clarity", "label": "Rõ ràng", "sublabel": "Trình bày mạch lạc, dễ hiểu", "score": number },
-    { "key": "evidence", "label": "Dẫn chứng", "sublabel": "Bám tài liệu và ví dụ cụ thể", "score": number }
-  ],
-  "aiFeedback": "Detailed feedback",
-  "betterAnswer": "Suggested stronger answer"
-}`;
+Evaluate the answer based on:
+- relevance (Độ liên quan — Đúng trọng tâm câu hỏi)
+- depth (Chiều sâu — Phân tích chi tiết, có dẫn chứng)
+- clarity (Rõ ràng — Trình bày mạch lạc, dễ hiểu)
+- evidence (Dẫn chứng — Bám tài liệu và ví dụ cụ thể)
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        tools: [{ googleSearch: {} }],
-      },
-    });
+Return JSON matching the provided schema. Feedback in Vietnamese.`;
+
+    const response = await withRetry(() =>
+      ai.models.generateContent({
+        model: MODEL,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: gradeAnswerResponseSchema as any,
+        },
+      }),
+    );
 
     try {
-      return JSON.parse(response.text || '{}');
+      const parsed = zGradeAnswer.parse(safeJsonParse(response.text || '{}'));
+      // Đảm bảo label tiếng Việt nếu model trả thiếu.
+      const labelMap: Record<string, { label: string; sublabel: string }> = {
+        relevance: { label: 'Độ liên quan', sublabel: 'Đúng trọng tâm câu hỏi' },
+        depth: { label: 'Chiều sâu', sublabel: 'Phân tích chi tiết, có dẫn chứng' },
+        clarity: { label: 'Rõ ràng', sublabel: 'Trình bày mạch lạc, dễ hiểu' },
+        evidence: { label: 'Dẫn chứng', sublabel: 'Bám tài liệu và ví dụ cụ thể' },
+      };
+      return {
+        aiScore: Math.round(clamp(toNumber(parsed.aiScore), 0, 10) * 10) / 10,
+        criteria: parsed.criteria.map((c) => ({
+          key: c.key,
+          label: c.label || labelMap[c.key]?.label || c.key,
+          sublabel: c.sublabel || labelMap[c.key]?.sublabel || '',
+          score: Math.round(clamp(toNumber(c.score), 0, 100)),
+        })),
+        aiFeedback: parsed.aiFeedback,
+        betterAnswer: parsed.betterAnswer,
+      };
     } catch (e) {
-      console.error('Parse JSON failed for gradeAnswer:', e, response.text);
+      console.error('[ai.gradeAnswer] schema validation failed', e, response.text?.slice(0, 500));
       throw new Error('AI grading failed to produce valid JSON');
     }
   }
+}
+
+// ── Internal helpers Q&A ─────────────────────────────────────────────────────
+
+function extractWeakAreas(analysis: any): { name: string; score: number; note: string }[] {
+  if (!analysis) return [];
+  const sections = ['report', 'content', 'performance'];
+  const weak: { name: string; score: number; note: string }[] = [];
+
+  for (const sec of sections) {
+    const criteria = analysis[sec]?.criteria || [];
+    for (const c of criteria) {
+      // criterion.score được lưu trên thang 0-100 trong AnalysisResult; quy về 0-10.
+      const score10 = Math.round(toNumber(c.score) / 10);
+      if (score10 <= 5) {
+        weak.push({
+          name: c.name || 'Unnamed criterion',
+          score: score10,
+          note: c.note || c.sublabel || '',
+        });
+      }
+    }
+  }
+  // Sắp xếp điểm thấp nhất trước, lấy top 6 để tránh prompt quá dài.
+  return weak.sort((a, b) => a.score - b.score).slice(0, 6);
+}
+
+function normalizeDifficulty(value: unknown): QuestionDifficulty {
+  return value === 'easy' || value === 'medium' || value === 'hard' ? value : 'medium';
+}
+
+function splitDifficulty(count: number) {
+  // 30/40/30 nhưng round để tổng đúng count.
+  const easy = Math.max(1, Math.round(count * 0.3));
+  const hard = Math.max(1, Math.round(count * 0.3));
+  const medium = Math.max(0, count - easy - hard);
+  return { easy, medium, hard };
+}
+
+function processQuestions(
+  raw: { quote?: string; question: string; difficulty: QuestionDifficulty; category: string }[],
+  documentText: string,
+  allowedCategories: readonly string[],
+) {
+  const seen: typeof raw = [];
+  for (const q of raw) {
+    if (!q?.question || typeof q.question !== 'string') continue;
+    // Dedup theo similarity > 0.7 (token-level Jaccard).
+    if (seen.some((s) => questionSimilarity(s.question, q.question) > 0.7)) continue;
+    seen.push(q);
+  }
+
+  return seen.map((q) => {
+    const quoteVerified = verifyQuote(documentText, q.quote);
+    const category = allowedCategories.includes(q.category) ? q.category : allowedCategories[0];
+    return {
+      quote: q.quote || '',
+      quoteVerified,
+      question: q.question.trim(),
+      difficulty: normalizeDifficulty(q.difficulty),
+      category,
+    };
+  });
+}
+
+function mergeUnique<T extends { question: string }>(a: T[], b: T[], max: number): T[] {
+  const merged = [...a];
+  for (const item of b) {
+    if (merged.length >= max) break;
+    if (merged.some((x) => questionSimilarity(x.question, item.question) > 0.7)) continue;
+    merged.push(item);
+  }
+  return merged;
+}
+
+function rebalanceDifficulty<T extends { difficulty: QuestionDifficulty }>(
+  questions: T[],
+  target: { easy: number; medium: number; hard: number },
+): T[] {
+  const buckets = { easy: [] as T[], medium: [] as T[], hard: [] as T[] };
+  for (const q of questions) buckets[q.difficulty].push(q);
+
+  // Nếu thừa loại nào, gán xuống loại đang thiếu (heuristic nhẹ — không tái sinh).
+  const result: T[] = [];
+  (['easy', 'medium', 'hard'] as QuestionDifficulty[]).forEach((d) => {
+    while (buckets[d].length > target[d]) {
+      const moved = buckets[d].pop()!;
+      // Gán sang loại nào còn thiếu nhất.
+      const needs = (['easy', 'medium', 'hard'] as QuestionDifficulty[])
+        .map((k) => ({ k, gap: target[k] - buckets[k].length }))
+        .filter((x) => x.gap > 0)
+        .sort((a, b) => b.gap - a.gap);
+      if (needs.length > 0) {
+        moved.difficulty = needs[0].k;
+        buckets[needs[0].k].push(moved);
+      } else {
+        // Không còn loại thiếu — drop.
+      }
+    }
+  });
+
+  for (const d of ['easy', 'medium', 'hard'] as QuestionDifficulty[]) {
+    result.push(...buckets[d]);
+  }
+  return result;
 }

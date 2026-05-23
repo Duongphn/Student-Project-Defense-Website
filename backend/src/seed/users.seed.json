@@ -1,0 +1,34 @@
+[
+  {
+    "name": "Nguyen Van A",
+    "email": "user@thesiscore.com",
+    "password": "$2b$12$ifVhICz/E1GaerFRoq8KNOp6mD2qdAzLyOlAIgevYgSzvmEasQM06",
+    "university": "Đại học Bách Khoa TP.HCM",
+    "major": "Công nghệ Thông tin",
+    "projectTitle": "Xây dựng hệ thống hỗ trợ bảo vệ đồ án sử dụng AI",
+    "englishLevel": "intermediate",
+    "presentationMode": "thesis_defense",
+    "presentationTopic": "Xây dựng hệ thống hỗ trợ bảo vệ đồ án sử dụng AI",
+    "avatar": "",
+    "streak": 3,
+    "isAdmin": false,
+    "isLocked": false,
+    "refreshTokens": []
+  },
+  {
+    "name": "Admin ThesisCore",
+    "email": "admin@thesiscore.com",
+    "password": "$2b$12$HtmcXP9zcjfJTION5Dy/IOeLon3MYPBGacp3wGf62d/ANukCAPVCu",
+    "university": "",
+    "major": "",
+    "projectTitle": "",
+    "englishLevel": "advanced",
+    "presentationMode": "thesis_defense",
+    "presentationTopic": "",
+    "avatar": "",
+    "streak": 0,
+    "isAdmin": true,
+    "isLocked": false,
+    "refreshTokens": []
+  }
+]

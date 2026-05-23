@@ -8,6 +8,7 @@ export interface IDocument extends MongoDocument {
   fileSize: string;
   status: 'uploaded' | 'analyzing' | 'done' | 'error';
   analysisResult?: mongoose.Types.ObjectId;
+  analysisStartedAt?: Date;
   score?: number;
   createdAt: Date;
   updatedAt: Date;
@@ -22,6 +23,7 @@ const documentSchema = new Schema<IDocument>(
     fileSize: { type: String, required: true },
     status: { type: String, enum: ['uploaded', 'analyzing', 'done', 'error'], default: 'uploaded' },
     analysisResult: { type: Schema.Types.ObjectId, ref: 'AnalysisResult' },
+    analysisStartedAt: { type: Date },
     score: { type: Number, min: 0, max: 100 },
   },
   { timestamps: true }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import type { UserProfile } from '@/contexts/AuthContext';
 import { HomePage } from '@/app/components/HomePage';
 import { Dashboard } from '@/app/components/Dashboard';
 import { UploadPage } from '@/app/components/UploadPage';
@@ -30,7 +31,7 @@ export type PageType =
 export type { UserProfile } from '@/contexts/AuthContext';
 
 // Pages without the main app header (they have their own branding)
-const AUTH_PAGES: PageType[] = ['login', 'register'];
+const AUTH_PAGES: PageType[] = ['login', 'register', 'admin'];
 // Pages with footer
 const FOOTER_PAGES: PageType[] = ['home'];
 const PROTECTED_PAGES: PageType[] = ['dashboard', 'upload', 'analysis', 'qa', 'english', 'profile', 'admin'];
@@ -47,7 +48,8 @@ function AppContent() {
     setCurrentPage(page);
   };
 
-  const handleLoginSuccess = () => setCurrentPage('dashboard');
+  const handleLoginSuccess = (loggedInUser: UserProfile) =>
+    setCurrentPage(loggedInUser.isAdmin ? 'admin' : 'dashboard');
   const handleRegisterSuccess = () => setCurrentPage('dashboard');
 
   const handleLogout = async () => {

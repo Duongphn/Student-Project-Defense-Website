@@ -9,6 +9,7 @@ interface IQACriterion {
 
 interface IQuestion {
   quote?: string;
+  quoteVerified?: boolean;
   question: string;
   difficulty: 'easy' | 'medium' | 'hard';
   category: string;
@@ -42,6 +43,7 @@ const qaCriterionSchema = new Schema<IQACriterion>(
 const questionSchema = new Schema<IQuestion>(
   {
     quote: { type: String },
+    quoteVerified: { type: Boolean, default: false },
     question: { type: String, required: true },
     difficulty: { type: String, enum: ['easy', 'medium', 'hard'], required: true },
     category: { type: String, required: true },
