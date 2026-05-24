@@ -2,18 +2,9 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import type { UserProfile } from '@/contexts/AuthContext';
-import { HomePage } from '@/app/components/HomePage';
-import { Dashboard } from '@/app/components/Dashboard';
-import { UploadPage } from '@/app/components/UploadPage';
-import { AIAnalysisPage } from '@/app/components/AIAnalysisPage';
-import { QASimulatorPage } from '@/app/components/QASimulatorPage';
-import { EnglishLearningPage } from '@/app/components/EnglishLearningPage';
-import { ProfilePage } from '@/app/components/ProfilePage';
-import { LoginPage } from '@/app/components/LoginPage';
-import { RegisterPage } from '@/app/components/RegisterPage';
 import { Header } from '@/app/components/Header';
 import { Footer } from '@/app/components/Footer';
-import { AdminLayout } from '@/app/components/AdminLayout';
+import { ManualPageRenderer } from '@/app/pages/ManualPageRenderer';
 
 export type PageType =
   | 'home'
@@ -36,36 +27,86 @@ const AUTH_PAGES: PageType[] = ['login', 'register', 'admin'];
 const FOOTER_PAGES: PageType[] = ['home'];
 const PROTECTED_PAGES: PageType[] = ['dashboard', 'upload', 'analysis', 'qa', 'english', 'profile', 'admin'];
 
+const PAGE_PATHS: Record<PageType, string> = {
+  home: '/',
+  login: '/login',
+  register: '/register',
+  dashboard: '/dashboard',
+  upload: '/upload',
+  analysis: '/analysis',
+  qa: '/qa',
+  english: '/english',
+  profile: '/profile',
+  admin: '/admin',
+};
+
+const PATH_PAGES = Object.entries(PAGE_PATHS).reduce<Record<string, PageType>>((acc, [page, path]) => {
+  acc[path] = page as PageType;
+  return acc;
+}, {});
+
+const getPageFromPath = (pathname: string): PageType => {
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return PATH_PAGES[normalizedPath] ?? 'home';
+};
+
+const getCurrentBrowserPath = (): string => {
+  if (typeof window === 'undefined') return PAGE_PATHS.home;
+  return window.location.pathname.length > 1
+    ? window.location.pathname.replace(/\/+$/, '')
+    : window.location.pathname;
+};
+
 function AppContent() {
-  const [currentPage, setCurrentPage] = useState<PageType>('home');
+  const [browserPath, setBrowserPath] = useState(getCurrentBrowserPath);
   const { user, isLoggedIn, isLoading, logout } = useAuth();
 
-  const navigate = (page: PageType) => {
-    if (!isLoading && !isLoggedIn && PROTECTED_PAGES.includes(page)) {
-      setCurrentPage('login');
-      return;
+  const navigateToPage = (page: PageType, options?: { allowProtected?: boolean }) => {
+    let nextPage = page;
+    if (!options?.allowProtected && !isLoading && !isLoggedIn && PROTECTED_PAGES.includes(page)) {
+      nextPage = 'login';
     }
-    setCurrentPage(page);
+
+    const nextPath = PAGE_PATHS[nextPage];
+    setBrowserPath(nextPath);
+
+    if (typeof window !== 'undefined') {
+      if (getCurrentBrowserPath() !== nextPath) {
+        window.history.pushState({ page: nextPage }, '', nextPath);
+      }
+    }
   };
 
+  const navigate = (page: PageType) => navigateToPage(page);
+
   const handleLoginSuccess = (loggedInUser: UserProfile) =>
-    setCurrentPage(loggedInUser.isAdmin ? 'admin' : 'dashboard');
-  const handleRegisterSuccess = () => setCurrentPage('dashboard');
+    navigateToPage(loggedInUser.isAdmin ? 'admin' : 'dashboard', { allowProtected: true });
+  const handleRegisterSuccess = () => navigateToPage('dashboard', { allowProtected: true });
 
   const handleLogout = async () => {
     await logout();
-    setCurrentPage('home');
+    navigateToPage('home');
   };
 
-  const visiblePage: PageType = !isLoggedIn && PROTECTED_PAGES.includes(currentPage) ? 'login' : currentPage;
+  const requestedPage = getPageFromPath(browserPath);
+  const visiblePage: PageType = !isLoggedIn && PROTECTED_PAGES.includes(requestedPage) ? 'login' : requestedPage;
   const showHeader = !AUTH_PAGES.includes(visiblePage);
   const showFooter = FOOTER_PAGES.includes(visiblePage);
 
   useEffect(() => {
-    if (!isLoading && !isLoggedIn && PROTECTED_PAGES.includes(currentPage)) {
-      setCurrentPage('login');
+    if (!isLoading && !isLoggedIn && PROTECTED_PAGES.includes(requestedPage)) {
+      navigateToPage('login');
     }
-  }, [currentPage, isLoading, isLoggedIn]);
+  }, [requestedPage, isLoading, isLoggedIn]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setBrowserPath(getCurrentBrowserPath());
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   if (isLoading) {
     return (
@@ -78,43 +119,11 @@ function AppContent() {
     );
   }
 
-  const renderPage = () => {
-    if (visiblePage === 'login' && currentPage !== 'login') {
-      return <LoginPage onNavigate={navigate} onLoginSuccess={handleLoginSuccess} />;
-    }
-
-    switch (visiblePage) {
-      case 'home':
-        return <HomePage onNavigate={navigate} isLoggedIn={isLoggedIn} />;
-      case 'login':
-        return <LoginPage onNavigate={navigate} onLoginSuccess={handleLoginSuccess} />;
-      case 'register':
-        return <RegisterPage onNavigate={navigate} onRegisterSuccess={handleRegisterSuccess} />;
-      case 'dashboard':
-        return <Dashboard onNavigate={navigate} />;
-      case 'upload':
-        return <UploadPage onNavigate={navigate} />;
-      case 'analysis':
-        return <AIAnalysisPage onNavigate={navigate} />;
-      case 'qa':
-        return <QASimulatorPage onNavigate={navigate} />;
-      case 'english':
-        return <EnglishLearningPage onNavigate={navigate} />;
-      case 'profile':
-        return <ProfilePage onNavigate={navigate} />;
-      case 'admin':
-        if (!user?.isAdmin) return <HomePage onNavigate={navigate} isLoggedIn={isLoggedIn} />;
-        return <AdminLayout onNavigate={navigate} />;
-      default:
-        return <HomePage onNavigate={navigate} isLoggedIn={isLoggedIn} />;
-    }
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50/60 via-white to-purple-50/60 flex flex-col">
       {showHeader && (
         <Header
-          currentPage={currentPage}
+          activePage={visiblePage}
           isLoggedIn={isLoggedIn}
           userProfile={user}
           onNavigate={navigate}
@@ -131,7 +140,15 @@ function AppContent() {
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
           >
-            {renderPage()}
+            <ManualPageRenderer
+              page={visiblePage}
+              requestedPage={requestedPage}
+              isLoggedIn={isLoggedIn}
+              user={user}
+              onNavigate={navigate}
+              onLoginSuccess={handleLoginSuccess}
+              onRegisterSuccess={handleRegisterSuccess}
+            />
           </motion.div>
         </AnimatePresence>
       </main>

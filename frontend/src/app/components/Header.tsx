@@ -8,7 +8,7 @@ import logoImg from '../../assets/0b7e64a1cc2af3c02ad0b9b4b133f6909743411c.png';
 import { PageType, UserProfile } from '../App';
 
 interface HeaderProps {
-  currentPage: PageType;
+  activePage: PageType;
   isLoggedIn: boolean;
   userProfile: UserProfile | null;
   onNavigate: (page: PageType) => void;
@@ -23,7 +23,7 @@ const appNavItems = [
   { label: 'Tiếng Anh TT', page: 'english' as PageType, icon: <BookOpen size={15} /> },
 ];
 
-export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
+export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
@@ -65,12 +65,12 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                     key={item.page}
                     onClick={() => onNavigate(item.page)}
                     className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      currentPage === item.page
+                      activePage === item.page
                         ? 'text-blue-700'
                         : 'text-gray-600 hover:text-blue-600 hover:bg-blue-50/60'
                     }`}
                   >
-                    {currentPage === item.page && (
+                    {activePage === item.page && (
                       <motion.span
                         layoutId="nav-pill"
                         className="absolute inset-0 bg-blue-50 rounded-lg"
@@ -207,7 +207,7 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                       key={item.page}
                       onClick={() => { onNavigate(item.page); setMobileOpen(false); }}
                       className={`flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                        currentPage === item.page
+                        activePage === item.page
                           ? 'bg-blue-50 text-blue-700'
                           : 'text-gray-700 hover:bg-gray-50'
                       }`}
