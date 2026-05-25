@@ -7,6 +7,7 @@ import { AIAnalysisPage } from '@/app/components/AIAnalysisPage';
 import { QASimulatorPage } from '@/app/components/QASimulatorPage';
 import { EnglishLearningPage } from '@/app/components/EnglishLearningPage';
 import { ProfilePage } from '@/app/components/ProfilePage';
+import { PricingPage } from '@/app/components/PricingPage';
 import { LoginPage } from '@/app/components/LoginPage';
 import { RegisterPage } from '@/app/components/RegisterPage';
 import { AdminLayout } from '@/app/components/AdminLayout';
@@ -53,6 +54,8 @@ export function ManualPageRenderer({
       return <EnglishLearningPage onNavigate={onNavigate} />;
     case 'profile':
       return <ProfilePage onNavigate={onNavigate} />;
+    case 'pricing':
+      return <PricingPage onNavigate={onNavigate} isLoggedIn={isLoggedIn} user={user} />;
     case 'admin':
       if (!user?.isAdmin) return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
       return <AdminLayout onNavigate={onNavigate} />;

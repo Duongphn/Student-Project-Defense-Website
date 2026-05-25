@@ -13,7 +13,12 @@ export interface UserProfile {
   englishLevel: 'basic' | 'intermediate' | 'advanced';
   avatar?: string;
   streak: number;
+  credits: number;
+  starterExpiresAt?: string;
   isAdmin?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  lastActiveDate?: string;
 }
 
 interface AuthContextValue {
@@ -96,6 +101,11 @@ function mapUser(raw: any): UserProfile {
     englishLevel: raw.englishLevel || 'intermediate',
     avatar: raw.avatar || '',
     streak: raw.streak || 0,
+    credits: typeof raw.credits === 'number' ? raw.credits : 10,
+    starterExpiresAt: raw.starterExpiresAt,
     isAdmin: raw.isAdmin || false,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+    lastActiveDate: raw.lastActiveDate,
   };
 }

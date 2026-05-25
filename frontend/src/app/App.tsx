@@ -16,6 +16,7 @@ export type PageType =
   | 'qa'
   | 'english'
   | 'profile'
+  | 'pricing'
   | 'admin';
 
 // Re-export UserProfile from AuthContext for backward compat
@@ -37,6 +38,7 @@ const PAGE_PATHS: Record<PageType, string> = {
   qa: '/qa',
   english: '/english',
   profile: '/profile',
+  pricing: '/pricing',
   admin: '/admin',
 };
 
