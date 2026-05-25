@@ -429,14 +429,30 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               <div className="border-t pt-4">
                 <h3 className="text-sm font-semibold text-gray-700 mb-2">Lịch sử Q&A gần đây</h3>
                 <div className="space-y-2">
-                  {recentSessions.slice(0, 5).map((session) => (
-                    <div key={session._id} className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm">
-                      <span className="text-gray-600">
-                        {session.documentId?.name || 'Tài liệu cũ'} - {new Date(session.createdAt).toLocaleDateString('vi-VN')}
-                      </span>
-                      <span className="font-semibold text-blue-600">{session.averageScore || 0}/10</span>
-                    </div>
-                  ))}
+                  {recentSessions.slice(0, 5).map((session) => {
+                    const isCompleted =
+                      session.averageScore > 0 && session.totalQuestions > 0;
+                    return (
+                      <div
+                        key={session._id}
+                        className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm"
+                      >
+                        <span className="text-gray-600">
+                          {session.documentId?.name || 'Tài liệu cũ'} -{' '}
+                          {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                        </span>
+                        {isCompleted ? (
+                          <span className="font-semibold text-blue-600">
+                            {session.averageScore}/10
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-500">
+                            Chưa trả lời
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Menu, X, ChevronDown, User, LogOut,
-  LayoutDashboard, Upload, BarChart2, MessageSquare, BookOpen,
+  LayoutDashboard, Upload, BarChart2, MessageSquare, BookOpen, Zap,
 } from 'lucide-react';
 import logoImg from '../../assets/0b7e64a1cc2af3c02ad0b9b4b133f6909743411c.png';
 import { PageType, UserProfile } from '../App';
 
 interface HeaderProps {
-  currentPage: PageType;
+  activePage: PageType;
   isLoggedIn: boolean;
   userProfile: UserProfile | null;
   onNavigate: (page: PageType) => void;
@@ -23,7 +23,7 @@ const appNavItems = [
   { label: 'Tiếng Anh TT', page: 'english' as PageType, icon: <BookOpen size={15} /> },
 ];
 
-export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
+export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
@@ -65,12 +65,12 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                     key={item.page}
                     onClick={() => onNavigate(item.page)}
                     className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      currentPage === item.page
+                      activePage === item.page
                         ? 'text-blue-700'
                         : 'text-gray-600 hover:text-blue-600 hover:bg-blue-50/60'
                     }`}
                   >
-                    {currentPage === item.page && (
+                    {activePage === item.page && (
                       <motion.span
                         layoutId="nav-pill"
                         className="absolute inset-0 bg-blue-50 rounded-lg"
@@ -85,12 +85,22 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                 ))
               : (
                 <>
-                  {['Tính năng', 'Hướng dẫn', 'Bảng giá', 'Liên hệ'].map((label) => (
+                  {[
+                    { label: 'Tính năng', page: 'home' as PageType },
+                    { label: 'Hướng dẫn', page: 'home' as PageType },
+                    { label: 'Bảng giá', page: 'pricing' as PageType },
+                    { label: 'Liên hệ', page: 'home' as PageType },
+                  ].map((item) => (
                     <button
-                      key={label}
-                      className="text-sm text-gray-600 hover:text-blue-600 transition-colors px-3 py-2 rounded-lg hover:bg-blue-50/60"
+                      key={item.label}
+                      onClick={() => onNavigate(item.page)}
+                      className={`text-sm transition-colors px-3 py-2 rounded-lg hover:bg-blue-50/60 ${
+                        activePage === item.page && item.page === 'pricing'
+                          ? 'text-blue-700 font-semibold'
+                          : 'text-gray-600 hover:text-blue-600'
+                      }`}
                     >
-                      {label}
+                      {item.label}
                     </button>
                   ))}
                 </>
@@ -100,6 +110,18 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
           {/* Right side actions */}
           <div className="flex items-center gap-2">
             {isLoggedIn ? (
+              <>
+                <motion.button
+                  onClick={() => onNavigate('pricing')}
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-bold text-amber-700 shadow-sm hover:bg-amber-50 hover:shadow-md transition"
+                  title="Số dư credits"
+                >
+                  <Zap size={13} className="fill-amber-500 text-amber-500" />
+                  {(userProfile?.credits ?? 0).toLocaleString('vi-VN')}
+                  <span className="font-medium text-amber-600/80">credits</span>
+                </motion.button>
               <div className="relative">
                 <motion.button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
@@ -131,6 +153,23 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                         <p className="text-xs text-gray-500 truncate">{userProfile?.email}</p>
                       </div>
                       <button
+                        onClick={() => { onNavigate('pricing'); setUserMenuOpen(false); }}
+                        className="flex items-center justify-between gap-2 w-full px-4 py-3 mx-0 hover:bg-amber-50/60 transition-colors border-b border-gray-50"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 grid place-items-center text-white shadow-sm shadow-amber-200">
+                            <Zap size={14} className="fill-white" />
+                          </span>
+                          <span className="text-left">
+                            <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-400">Số dư</span>
+                            <span className="block text-sm font-bold text-gray-800">
+                              {(userProfile?.credits ?? 0).toLocaleString('vi-VN')} credits
+                            </span>
+                          </span>
+                        </span>
+                        <span className="text-[11px] font-bold text-amber-600">Nạp thêm →</span>
+                      </button>
+                      <button
                         onClick={() => { onNavigate('profile'); setUserMenuOpen(false); }}
                         className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
                       >
@@ -149,6 +188,7 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                   )}
                 </AnimatePresence>
               </div>
+              </>
             ) : (
               <>
                 <button
@@ -207,7 +247,7 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                       key={item.page}
                       onClick={() => { onNavigate(item.page); setMobileOpen(false); }}
                       className={`flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                        currentPage === item.page
+                        activePage === item.page
                           ? 'bg-blue-50 text-blue-700'
                           : 'text-gray-700 hover:bg-gray-50'
                       }`}
@@ -217,6 +257,13 @@ export function Header({ currentPage, isLoggedIn, userProfile, onNavigate, onLog
                     </button>
                   ))}
                   <div className="h-px bg-gray-100 my-2" />
+                  <button
+                    onClick={() => { onNavigate('pricing'); setMobileOpen(false); }}
+                    className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-200"
+                  >
+                    <Zap size={15} className="fill-amber-500 text-amber-500" />
+                    Số dư: {(userProfile?.credits ?? 0).toLocaleString('vi-VN')} credits
+                  </button>
                   <button onClick={() => { onNavigate('profile'); setMobileOpen(false); }} className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-sm text-gray-700 hover:bg-gray-50">
                     <User size={15} /> Hồ sơ cá nhân
                   </button>

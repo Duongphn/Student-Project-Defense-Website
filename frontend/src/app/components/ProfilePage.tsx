@@ -26,12 +26,84 @@ const presentationModeMap = {
   competition: { label: 'Cuộc thi', topicLabel: 'Dự án thi', helper: 'AI cá nhân hóa theo pitch/demo cuộc thi' },
 } as const;
 
-const achievements = [
-  { icon: '🔥', label: '7 ngày liên tiếp', desc: 'Chuỗi luyện tập', color: 'from-orange-50 to-red-50', border: 'border-orange-200' },
-  { icon: '🎯', label: 'Điểm 8.5/10', desc: 'Kỷ lục cá nhân', color: 'from-blue-50 to-indigo-50', border: 'border-blue-200' },
-  { icon: '📚', label: '48 từ vựng', desc: 'Đã học', color: 'from-purple-50 to-violet-50', border: 'border-purple-200' },
-  { icon: '💬', label: '12 lần Q&A', desc: 'Luyện tập', color: 'from-green-50 to-teal-50', border: 'border-green-200' },
-];
+// Format an ISO date into "dd/MM/yyyy" (vi-VN). Returns "—" if invalid/missing.
+const formatDate = (iso?: string) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+type Stats = {
+  documents?: number;
+  avgScore?: number;
+  bestScore?: number; // max của analysis + Q&A đã hoàn thành
+  analysisBestScore?: number;
+  analysisAvgScore?: number;
+  qaBestScore?: number;
+  qaAvgScore?: number;
+  qaCount?: number; // chỉ session đã hoàn thành
+  qaGeneratedCount?: number;
+  vocabCount?: number;
+  totalVocab?: number;
+  streak?: number;
+};
+
+const buildAchievements = (stats: Stats | null, streakFallback: number) => {
+  const streak = stats?.streak ?? streakFallback ?? 0;
+  // "Kỷ lục" lấy max giữa slide analysis và Q&A đã hoàn thành. Cả hai đều phải có data.
+  const analysisBest = stats?.analysisBestScore ?? 0;
+  const qaBest = stats?.qaBestScore ?? 0;
+  const best = Math.max(analysisBest, qaBest);
+  const hasScore = analysisBest > 0 || qaBest > 0;
+  const vocab = stats?.vocabCount ?? 0;
+  const qa = stats?.qaCount ?? 0; // chỉ session đã hoàn thành
+
+  // Hint giúp user hiểu kỷ lục đến từ đâu
+  const scoreSource =
+    analysisBest > 0 && qaBest > 0
+      ? 'Phân tích + Q&A'
+      : analysisBest > 0
+      ? 'Phân tích slide'
+      : qaBest > 0
+      ? 'Q&A'
+      : 'Hoàn thành 1 phiên để mở khoá';
+
+  return [
+    {
+      icon: '🔥',
+      label: streak > 0 ? `${streak} ngày liên tiếp` : 'Chưa có chuỗi',
+      desc: 'Chuỗi luyện tập',
+      color: 'from-orange-50 to-red-50',
+      border: 'border-orange-200',
+      empty: streak === 0,
+    },
+    {
+      icon: '🎯',
+      label: hasScore ? `Điểm ${best.toFixed(1)}/10` : 'Chưa có điểm',
+      desc: scoreSource,
+      color: 'from-blue-50 to-indigo-50',
+      border: 'border-blue-200',
+      empty: !hasScore,
+    },
+    {
+      icon: '📚',
+      label: vocab > 0 ? `${vocab} từ vựng` : 'Chưa học từ',
+      desc: 'Đã học',
+      color: 'from-purple-50 to-violet-50',
+      border: 'border-purple-200',
+      empty: vocab === 0,
+    },
+    {
+      icon: '💬',
+      label: qa > 0 ? `${qa} phiên Q&A` : 'Chưa hoàn thành Q&A',
+      desc: 'Đã trả lời xong',
+      color: 'from-green-50 to-teal-50',
+      border: 'border-green-200',
+      empty: qa === 0,
+    },
+  ];
+};
 
 export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const { user, refreshUser } = useAuth();
@@ -51,11 +123,19 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
 
   useEffect(() => {
-    dashboardAPI.getStats().then(setStats).catch(() => {});
+    setStatsLoading(true);
+    dashboardAPI
+      .getStats()
+      .then((data) => setStats(data))
+      .catch(() => {})
+      .finally(() => setStatsLoading(false));
   }, []);
+
+  const achievements = buildAchievements(stats, user?.streak ?? 0);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -142,7 +222,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     </div>
                     <div className="flex items-center gap-2 text-sm text-gray-600">
                       <Calendar size={14} className="text-green-500 flex-shrink-0" />
-                      <span>Tham gia: 15/01/2026</span>
+                      <span>Tham gia: {formatDate(user?.createdAt)}</span>
                     </div>
                   </div>
                 </div>
@@ -159,19 +239,36 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 gap-3">
-                {achievements.map((ach) => (
-                  <motion.div
-                    key={ach.label}
-                    className={`p-3 rounded-xl bg-gradient-to-br ${ach.color} border ${ach.border} text-center`}
-                    whileHover={{ scale: 1.03 }}
-                  >
-                    <div className="text-2xl mb-1">{ach.icon}</div>
-                    <p className="text-xs font-bold text-gray-800">{ach.label}</p>
-                    <p className="text-xs text-gray-500">{ach.desc}</p>
-                  </motion.div>
-                ))}
-              </div>
+              {statsLoading ? (
+                <div className="grid grid-cols-2 gap-3">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="p-3 rounded-xl bg-gray-50 border border-gray-100 text-center animate-pulse"
+                    >
+                      <div className="w-7 h-7 mx-auto mb-2 rounded-full bg-gray-200" />
+                      <div className="h-3 w-16 mx-auto mb-1.5 rounded bg-gray-200" />
+                      <div className="h-2.5 w-12 mx-auto rounded bg-gray-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  {achievements.map((ach) => (
+                    <motion.div
+                      key={ach.desc}
+                      className={`p-3 rounded-xl bg-gradient-to-br ${ach.color} border ${ach.border} text-center ${
+                        ach.empty ? 'opacity-60 grayscale-[40%]' : ''
+                      }`}
+                      whileHover={!ach.empty ? { scale: 1.03 } : undefined}
+                    >
+                      <div className="text-2xl mb-1">{ach.icon}</div>
+                      <p className="text-xs font-bold text-gray-800">{ach.label}</p>
+                      <p className="text-xs text-gray-500">{ach.desc}</p>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -184,22 +281,61 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                {[
-                  { label: 'Tài liệu đã tải', value: String(stats?.documents ?? 0), icon: '📄' },
-                  { label: 'Lần luyện Q&A', value: String(stats?.qaCount ?? 0), icon: '🎯' },
-                  { label: 'Từ vựng đã học', value: String(stats?.vocabCount ?? 0), icon: '📚' },
-                  { label: 'Điểm cao nhất', value: `${stats?.bestScore ?? 0}/10`, icon: '⭐' },
-                ].map((stat) => (
-                  <div key={stat.label} className="flex items-center justify-between py-1.5">
-                    <div className="flex items-center gap-2 text-sm text-gray-600">
-                      <span>{stat.icon}</span>
-                      <span>{stat.label}</span>
+              {statsLoading ? (
+                <div className="space-y-3">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="flex items-center justify-between py-1.5 animate-pulse">
+                      <div className="h-3.5 w-32 rounded bg-gray-100" />
+                      <div className="h-3.5 w-10 rounded bg-gray-100" />
                     </div>
-                    <span className="text-sm font-bold text-gray-800">{stat.value}</span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {[
+                    { label: 'Tài liệu đã tải', value: String(stats?.documents ?? 0), icon: '📄' },
+                    {
+                      label: 'Phiên Q&A đã hoàn thành',
+                      value: String(stats?.qaCount ?? 0),
+                      icon: '🎯',
+                    },
+                    {
+                      label: 'Từ vựng đã học',
+                      value: stats?.totalVocab
+                        ? `${stats?.vocabCount ?? 0}/${stats.totalVocab}`
+                        : String(stats?.vocabCount ?? 0),
+                      icon: '📚',
+                    },
+                    {
+                      label: 'Điểm phân tích cao nhất',
+                      value: stats?.analysisBestScore
+                        ? `${stats.analysisBestScore.toFixed(1)}/10`
+                        : 'Chưa có',
+                      icon: '📊',
+                    },
+                    {
+                      label: 'Điểm Q&A cao nhất',
+                      value: stats?.qaBestScore
+                        ? `${stats.qaBestScore.toFixed(1)}/10`
+                        : 'Chưa có',
+                      icon: '⭐',
+                    },
+                    {
+                      label: 'Chuỗi hiện tại',
+                      value: stats?.streak ? `${stats.streak} ngày` : '0 ngày',
+                      icon: '🔥',
+                    },
+                  ].map((stat) => (
+                    <div key={stat.label} className="flex items-center justify-between py-1.5">
+                      <div className="flex items-center gap-2 text-sm text-gray-600">
+                        <span>{stat.icon}</span>
+                        <span>{stat.label}</span>
+                      </div>
+                      <span className="text-sm font-bold text-gray-800">{stat.value}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -375,7 +511,9 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
               <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
                 <div>
                   <p className="text-sm font-medium text-gray-700">Mật khẩu</p>
-                  <p className="text-xs text-gray-400">Cập nhật lần cuối: 15/01/2026</p>
+                  <p className="text-xs text-gray-400">
+                    Hồ sơ cập nhật lần cuối: {formatDate(user?.updatedAt)}
+                  </p>
                 </div>
                 <Button variant="outline" size="sm">Đổi mật khẩu</Button>
               </div>

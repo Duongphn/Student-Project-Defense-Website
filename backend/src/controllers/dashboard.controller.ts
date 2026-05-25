@@ -20,25 +20,71 @@ const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
   return words.size;
 };
 
+// Một QA session được coi là "đã hoàn thành" khi mọi câu hỏi đều có userAnswer.
+// Mongo $expr cho phép so sánh số câu đã trả lời với totalQuestions trong cùng document.
+const completedQAFilter = (userId: any) => ({
+  userId,
+  $expr: {
+    $eq: [
+      {
+        $size: {
+          $filter: {
+            input: '$questions',
+            as: 'q',
+            cond: { $and: [{ $ne: ['$$q.userAnswer', ''] }, { $ne: ['$$q.userAnswer', null] }] },
+          },
+        },
+      },
+      '$totalQuestions',
+    ],
+  },
+});
+
 export const getStats = asyncHandler(async (req: AuthRequest, res: Response) => {
   const userId = req.user._id;
 
-  const [docCount, analyses, qaCount, vocabProgress] = await Promise.all([
-    DocumentModel.countDocuments({ userId }),
-    AnalysisResult.find({ userId }).sort({ createdAt: -1 }).limit(1).lean(),
-    QASession.countDocuments({ userId }),
-    VocabularyProgress.findOne({ userId }),
-  ]);
+  // Q&A chỉ tính session ĐÃ TRẢ LỜI XONG (mọi câu hỏi đều có userAnswer).
+  // Session vừa gen xong, chưa trả lời câu nào -> KHÔNG đếm và KHÔNG tham gia tính điểm.
+  const [docCount, analyses, qaTotalGenerated, qaCompletedCount, vocabProgress, analysisBestAgg, qaAgg] =
+    await Promise.all([
+      DocumentModel.countDocuments({ userId }),
+      AnalysisResult.find({ userId }).sort({ createdAt: -1 }).limit(1).lean(),
+      QASession.countDocuments({ userId }),
+      QASession.countDocuments(completedQAFilter(userId)),
+      VocabularyProgress.findOne({ userId }),
+      AnalysisResult.aggregate<{ _id: null; bestScore: number; avgScore: number }>([
+        { $match: { userId } },
+        { $group: { _id: null, bestScore: { $max: '$overallScore' }, avgScore: { $avg: '$overallScore' } } },
+      ]),
+      QASession.aggregate<{ _id: null; bestScore: number; avgScore: number }>([
+        { $match: completedQAFilter(userId) },
+        { $group: { _id: null, bestScore: { $max: '$averageScore' }, avgScore: { $avg: '$averageScore' } } },
+      ]),
+    ]);
 
   const latestScore = analyses.length > 0 ? analyses[0].overallScore : 0;
   const vocabCount = countUniqueLearnedWords(vocabProgress);
+
+  const analysisBest = analysisBestAgg[0]?.bestScore ?? 0;
+  const analysisAvg = analysisBestAgg[0]?.avgScore ?? 0;
+  const qaBest = qaAgg[0]?.bestScore ?? 0;
+  const qaAvg = qaAgg[0]?.avgScore ?? 0;
+
+  // Điểm cao nhất tổng = max của slide analysis + Q&A (chỉ Q&A đã hoàn thành).
+  const overallBest = Math.max(analysisBest, qaBest);
 
   res.json({
     success: true,
     data: {
       documents: docCount,
       avgScore: latestScore,
-      qaCount,
+      bestScore: overallBest,
+      analysisBestScore: analysisBest,
+      analysisAvgScore: Number(analysisAvg.toFixed(1)),
+      qaBestScore: qaBest,
+      qaAvgScore: Number(qaAvg.toFixed(1)),
+      qaCount: qaCompletedCount, // chỉ session đã hoàn thành
+      qaGeneratedCount: qaTotalGenerated, // số session đã gen (kể cả chưa trả lời) — debug/insight
       vocabCount,
       totalVocab: vocabularyData.length,
       streak: req.user.streak || 0,
@@ -65,14 +111,21 @@ export const getSkills = asyncHandler(async (req: AuthRequest, res: Response) =>
   const userId = req.user._id;
   const mode = req.user.presentationMode || 'thesis_defense';
 
-  const [latestAnalysis, qaSession, vocabProgress] = await Promise.all([
+  const [latestAnalysis, latestCompletedQA, vocabProgress] = await Promise.all([
     AnalysisResult.findOne({ userId }).sort({ createdAt: -1 }).lean(),
-    QASession.findOne({ userId }).sort({ createdAt: -1 }).lean(),
+    // Chỉ lấy session Q&A đã trả lời xong; nếu user chỉ mới gen câu hỏi mà chưa trả lời -> null
+    QASession.findOne(completedQAFilter(userId)).sort({ createdAt: -1 }).lean(),
     VocabularyProgress.findOne({ userId }),
   ]);
 
   const learnedVocabularyCount = countUniqueLearnedWords(vocabProgress);
-  const englishScore = Math.min((learnedVocabularyCount / vocabularyData.length) * 10, 10);
+  const englishScore =
+    vocabularyData.length > 0 && learnedVocabularyCount > 0
+      ? Math.min((learnedVocabularyCount / vocabularyData.length) * 10, 10)
+      : 0;
+  const hasEnglishData = learnedVocabularyCount > 0;
+  const hasAnalysisData = !!latestAnalysis;
+  const hasQAData = !!latestCompletedQA;
 
   const namesByMode = {
     thesis_defense: ['Báo cáo', 'Nội dung', 'Tiếng Anh', 'Phản biện', 'Phong thái'],
@@ -81,12 +134,13 @@ export const getSkills = asyncHandler(async (req: AuthRequest, res: Response) =>
   } as const;
   const names = namesByMode[mode as keyof typeof namesByMode] || namesByMode.thesis_defense;
 
+  // `hasData=false` -> chưa có dữ liệu để chấm điểm tiêu chí này (frontend sẽ hiện "Chưa đánh giá").
   const skills = [
-    { name: names[0], score: latestAnalysis?.report?.score || 0, max: 10 },
-    { name: names[1], score: latestAnalysis?.content?.score || 0, max: 10 },
-    { name: names[2], score: englishScore, max: 10 },
-    { name: names[3], score: qaSession?.averageScore || 0, max: 10 },
-    { name: names[4], score: latestAnalysis?.performance?.score || 0, max: 10 },
+    { name: names[0], score: latestAnalysis?.report?.score || 0, max: 10, hasData: hasAnalysisData },
+    { name: names[1], score: latestAnalysis?.content?.score || 0, max: 10, hasData: hasAnalysisData },
+    { name: names[2], score: englishScore, max: 10, hasData: hasEnglishData },
+    { name: names[3], score: latestCompletedQA?.averageScore || 0, max: 10, hasData: hasQAData },
+    { name: names[4], score: latestAnalysis?.performance?.score || 0, max: 10, hasData: hasAnalysisData },
   ];
 
   res.json({ success: true, data: skills });
