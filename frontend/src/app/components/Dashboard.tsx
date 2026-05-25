@@ -218,33 +218,62 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               <div className="space-y-4">
                 {skills.map((skill: any, i: number) => {
                   const colors = skillColors[i % skillColors.length];
+                  // hasData = false -> chưa có dữ liệu (chưa phân tích / chưa hoàn thành Q&A / chưa học từ vựng)
+                  const hasData = skill.hasData !== false;
+                  // skill.score là điểm trên thang 10 -> nhân 10 để ra phần trăm.
+                  const pct = hasData ? Math.min(Math.round(skill.score * 10), 100) : 0;
+
                   return (
                     <div key={skill.name}>
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-sm font-medium text-gray-700">{skill.name}</span>
-                        <span className={`text-xs font-bold ${colors.textColor}`}>{skill.score}%</span>
+                        {hasData ? (
+                          <span className={`text-xs font-bold ${colors.textColor}`}>{pct}%</span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-gray-400 italic">
+                            Chưa đánh giá
+                          </span>
+                        )}
                       </div>
-                      <div className="w-full bg-gray-100 rounded-full h-2">
-                        <motion.div
-                          className={`${colors.color} h-2 rounded-full`}
-                          initial={{ width: 0 }}
-                          animate={{ width: `${skill.score}%` }}
-                          transition={{ duration: 0.8, delay: 0.3 + i * 0.1, ease: 'easeOut' }}
-                        />
+                      <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                        {hasData ? (
+                          <motion.div
+                            className={`${colors.color} h-2 rounded-full`}
+                            initial={{ width: 0 }}
+                            animate={{ width: `${pct}%` }}
+                            transition={{ duration: 0.8, delay: 0.3 + i * 0.1, ease: 'easeOut' }}
+                          />
+                        ) : (
+                          <div className="h-2 w-full bg-[repeating-linear-gradient(45deg,_#f3f4f6_0,_#f3f4f6_4px,_#ffffff_4px,_#ffffff_8px)]" />
+                        )}
                       </div>
                     </div>
                   );
                 })}
               </div>
 
-              {skills.length > 0 && (
-                <div className="mt-6 p-3 bg-orange-50 rounded-xl border border-orange-100">
-                  <p className="text-xs text-orange-700 font-medium mb-1">💡 Gợi ý hôm nay</p>
-                  <p className="text-xs text-orange-600">
-                    Luyện thêm Q&A phản biện để cải thiện kỹ năng yếu nhất ({Math.min(...skills.map((s: any) => s.score))}%)
-                  </p>
-                </div>
-              )}
+              {(() => {
+                const evaluated = skills.filter((s: any) => s.hasData !== false);
+                if (evaluated.length === 0) {
+                  return (
+                    <div className="mt-6 p-3 bg-blue-50 rounded-xl border border-blue-100">
+                      <p className="text-xs text-blue-700 font-medium mb-1">💡 Bắt đầu thôi</p>
+                      <p className="text-xs text-blue-600">
+                        Tải tài liệu và hoàn thành 1 phiên Q&A để hệ thống chấm điểm các tiêu chí của bạn.
+                      </p>
+                    </div>
+                  );
+                }
+                const weakest = Math.min(...evaluated.map((s: any) => Math.round(s.score * 10)));
+                return (
+                  <div className="mt-6 p-3 bg-orange-50 rounded-xl border border-orange-100">
+                    <p className="text-xs text-orange-700 font-medium mb-1">💡 Gợi ý hôm nay</p>
+                    <p className="text-xs text-orange-600">
+                      Luyện thêm Q&A phản biện để cải thiện kỹ năng yếu nhất ({weakest}%)
+                    </p>
+                  </div>
+                );
+              })()}
             </CardContent>
           </Card>
         </FadeCard>
