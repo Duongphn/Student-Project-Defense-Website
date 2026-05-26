@@ -74,6 +74,7 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
   session.averageScore = parseFloat(
     (answeredQuestions.reduce((sum, q) => sum + q.aiScore, 0) / answeredQuestions.length).toFixed(1)
   );
+  session.answeredCount = answeredQuestions.length;
   session.excellentCount = answeredQuestions.filter((q) => q.aiScore >= 8).length;
 
   await session.save();
@@ -107,7 +108,7 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
     .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)
-    .select('documentId averageScore totalQuestions excellentCount createdAt')
+    .select('documentId averageScore totalQuestions answeredCount excellentCount createdAt')
     .populate('documentId', 'name type')
     .lean();
 

@@ -26,6 +26,7 @@ export interface IQASession extends MongoDocument {
   questions: IQuestion[];
   averageScore: number;
   totalQuestions: number;
+  answeredCount: number;
   excellentCount: number;
   createdAt: Date;
 }
@@ -63,6 +64,7 @@ const qaSessionSchema = new Schema<IQASession>(
     questions: [questionSchema],
     averageScore: { type: Number, default: 0 },
     totalQuestions: { type: Number, default: 0 },
+    answeredCount: { type: Number, default: 0 },
     excellentCount: { type: Number, default: 0 },
   },
   { timestamps: true }
