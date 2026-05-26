@@ -7,6 +7,7 @@ import {
 import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
+import { EmptyState } from '@/app/components/EmptyState';
 import { documentAPI } from '@/services/api';
 
 interface UploadPageProps {
@@ -289,15 +290,12 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         <CardContent>
           <AnimatePresence>
             {files.length === 0 ? (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-center py-16"
-              >
-                <CloudUpload className="w-16 h-16 text-gray-200 mx-auto mb-4" />
-                <p className="text-gray-400 font-medium">Chưa có tài liệu nào</p>
-                <p className="text-sm text-gray-300 mt-1">Tải lên file để bắt đầu phân tích</p>
-              </motion.div>
+              <EmptyState
+                icon={<CloudUpload className="w-7 h-7" />}
+                title="Chưa có tài liệu nào"
+                description="Tải lên slide PPT, báo cáo PDF hoặc video thuyết trình để AI phân tích và cho nhận xét chi tiết."
+                gradient="from-blue-500 to-purple-600"
+              />
             ) : (
               <div className="space-y-3">
                 {files.map((file, i) => {
