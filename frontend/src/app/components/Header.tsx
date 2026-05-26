@@ -58,7 +58,7 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
           </button>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-0.5">
+          <nav data-tour="nav-bar" className="hidden md:flex items-center gap-0.5">
             {isLoggedIn
               ? appNavItems.map((item) => (
                   <button

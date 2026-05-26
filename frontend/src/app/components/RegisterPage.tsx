@@ -134,6 +134,7 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
       });
       setIsLoading(false);
       setDone(true);
+      sessionStorage.setItem('thesiscore_just_registered', '1');
       await new Promise((r) => setTimeout(r, 1000));
       onRegisterSuccess();
     } catch (err: any) {

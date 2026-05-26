@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { OnboardingProvider } from '@/contexts/OnboardingContext';
 import type { UserProfile } from '@/contexts/AuthContext';
 import { Header } from '@/app/components/Header';
 import { Footer } from '@/app/components/Footer';
 import { ManualPageRenderer } from '@/app/pages/ManualPageRenderer';
+import { WelcomeModal } from '@/app/components/WelcomeModal';
+import { OnboardingTour } from '@/app/components/OnboardingTour';
+import { BackToTop } from '@/app/components/BackToTop';
+import { Toaster } from '@/app/components/ui/sonner';
 
 export type PageType =
   | 'home'
@@ -47,9 +52,9 @@ const PATH_PAGES = Object.entries(PAGE_PATHS).reduce<Record<string, PageType>>((
   return acc;
 }, {});
 
-const getPageFromPath = (pathname: string): PageType => {
+const getPageFromPath = (pathname: string, loggedIn?: boolean): PageType => {
   const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return PATH_PAGES[normalizedPath] ?? 'home';
+  return PATH_PAGES[normalizedPath] ?? (loggedIn ? 'dashboard' : 'home');
 };
 
 const getCurrentBrowserPath = (): string => {
@@ -90,14 +95,20 @@ function AppContent() {
     navigateToPage('home');
   };
 
-  const requestedPage = getPageFromPath(browserPath);
+  const requestedPage = getPageFromPath(browserPath, isLoggedIn);
   const visiblePage: PageType = !isLoggedIn && PROTECTED_PAGES.includes(requestedPage) ? 'login' : requestedPage;
   const showHeader = !AUTH_PAGES.includes(visiblePage);
   const showFooter = FOOTER_PAGES.includes(visiblePage);
 
   useEffect(() => {
-    if (!isLoading && !isLoggedIn && PROTECTED_PAGES.includes(requestedPage)) {
+    if (isLoading) return;
+    if (!isLoggedIn && PROTECTED_PAGES.includes(requestedPage)) {
       navigateToPage('login');
+      return;
+    }
+    const currentPath = getCurrentBrowserPath();
+    if (!PATH_PAGES[currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '')]) {
+      navigateToPage(requestedPage);
     }
   }, [requestedPage, isLoading, isLoggedIn]);
 
@@ -110,13 +121,24 @@ function AppContent() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [visiblePage]);
+
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50/60 via-white to-purple-50/60">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-gray-500">Đang tải...</p>
-        </div>
+        <motion.div
+          className="flex flex-col items-center gap-4"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="relative w-12 h-12">
+            <div className="absolute inset-0 border-3 border-blue-100 rounded-full" />
+            <div className="absolute inset-0 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          </div>
+          <p className="text-sm text-gray-400 font-medium">Đang khởi động...</p>
+        </motion.div>
       </div>
     );
   }
@@ -156,6 +178,11 @@ function AppContent() {
       </main>
 
       {showFooter && <Footer onNavigate={navigate} />}
+
+      <WelcomeModal />
+      <OnboardingTour />
+      <BackToTop />
+      <Toaster position="top-right" richColors closeButton />
     </div>
   );
 }
@@ -163,7 +190,9 @@ function AppContent() {
 function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <OnboardingProvider>
+        <AppContent />
+      </OnboardingProvider>
     </AuthProvider>
   );
 }

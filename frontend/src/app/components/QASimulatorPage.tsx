@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Mic, Send, ThumbsUp, ThumbsDown, Sparkles,
-  User, Bot, Trophy, RotateCcw, ChevronRight,
+  Mic, Send, ThumbsUp, ThumbsDown, Sparkles, Upload,
+  User, Bot, Trophy, RotateCcw, ChevronRight, PlayCircle,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
@@ -10,6 +10,7 @@ import { documentAPI, qaAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
+import { EmptyState } from '@/app/components/EmptyState';
 
 interface QASimulatorPageProps {
   onNavigate: (page: PageType) => void;
@@ -268,6 +269,53 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     }
   };
 
+  const resumeSession = async (id: string) => {
+    setLoadingQuestions(true);
+    setSetupError('');
+    try {
+      const session = await qaAPI.getSession(id);
+      setSessionId(session._id);
+
+      const qs: Question[] = session.questions.map((q: any, i: number) => ({
+        id: String(i),
+        question: q.question,
+        difficulty: q.difficulty || 'medium',
+        category: q.category || 'General',
+        quote: q.quote,
+        quoteVerified: q.quoteVerified,
+      }));
+      setQuestions(qs);
+
+      const restored: Answer[] = [];
+      let firstUnanswered = qs.length;
+      for (let i = 0; i < session.questions.length; i++) {
+        const q = session.questions[i];
+        if (q.userAnswer) {
+          restored.push({
+            questionId: String(i),
+            userAnswer: q.userAnswer,
+            aiScore: q.aiScore,
+            criteria: q.criteria || [],
+            aiFeedback: q.aiFeedback || '',
+            betterAnswer: q.betterAnswer || '',
+          });
+        } else if (firstUnanswered === qs.length) {
+          firstUnanswered = i;
+        }
+      }
+      setAnswers(restored);
+      setCurrentIndex(firstUnanswered < qs.length ? firstUnanswered : 0);
+      setUserAnswer('');
+      setShowResult(false);
+      setFinished(firstUnanswered >= qs.length);
+      setHasStarted(true);
+    } catch {
+      setSetupError('Không thể tải phiên Q&A. Vui lòng thử lại.');
+    } finally {
+      setLoadingQuestions(false);
+    }
+  };
+
   const currentQ = questions[currentIndex];
   const copy = qaModeCopy[user?.presentationMode || 'thesis_defense'];
   const progress = questions.length > 0 ? ((currentIndex + (showResult ? 1 : 0)) / questions.length) * 100 : 0;
@@ -381,9 +429,26 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
 
   if (loadingQuestions) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-20 text-center">
-        <div className="w-10 h-10 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-gray-500">Đang tạo câu hỏi phản biện từ AI...</p>
+      <div className="max-w-4xl mx-auto px-4 py-8">
+        <div className="space-y-6">
+          <div>
+            <div className="h-8 w-48 bg-gray-200 rounded-lg animate-pulse mb-2" />
+            <div className="h-4 w-72 bg-gray-100 rounded animate-pulse" />
+          </div>
+          <div className="bg-white rounded-2xl border border-gray-100 p-6 space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-blue-100 rounded-full animate-pulse" />
+              <div>
+                <div className="h-4 w-56 bg-gray-200 rounded animate-pulse mb-2" />
+                <div className="h-3 w-40 bg-gray-100 rounded animate-pulse" />
+              </div>
+            </div>
+            <div className="h-24 bg-gray-50 rounded-xl animate-pulse" />
+            <div className="flex justify-end">
+              <div className="h-10 w-28 bg-gray-200 rounded-xl animate-pulse" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -415,9 +480,15 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 ))}
               </select>
             ) : (
-              <div className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                Chưa có tài liệu nào. Hãy upload file trước khi luyện Q&A.
-              </div>
+              <EmptyState
+                compact
+                icon={<Upload className="w-6 h-6" />}
+                title="Chưa có tài liệu"
+                description="Hãy upload file thuyết trình trước để AI tạo câu hỏi phản biện dựa trên nội dung của bạn."
+                actionLabel="Tải tài liệu lên"
+                onAction={() => onNavigate('upload')}
+                gradient="from-indigo-500 to-blue-600"
+              />
             )}
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
@@ -425,37 +496,80 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 Tạo câu hỏi
               </Button>
             </div>
-            {recentSessions.length > 0 && (
-              <div className="border-t pt-4">
-                <h3 className="text-sm font-semibold text-gray-700 mb-2">Lịch sử Q&A gần đây</h3>
-                <div className="space-y-2">
-                  {recentSessions.slice(0, 5).map((session) => {
-                    const isCompleted =
-                      session.averageScore > 0 && session.totalQuestions > 0;
-                    return (
-                      <div
-                        key={session._id}
-                        className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm"
-                      >
-                        <span className="text-gray-600">
-                          {session.documentId?.name || 'Tài liệu cũ'} -{' '}
-                          {new Date(session.createdAt).toLocaleDateString('vi-VN')}
-                        </span>
-                        {isCompleted ? (
-                          <span className="font-semibold text-blue-600">
-                            {session.averageScore}/10
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-500">
-                            Chưa trả lời
-                          </span>
-                        )}
+            {recentSessions.length > 0 && (() => {
+              const isIncomplete = (s: any) => {
+                if (s.totalQuestions <= 0) return false;
+                if (typeof s.answeredCount === 'number') return s.answeredCount < s.totalQuestions;
+                return s.averageScore === 0;
+              };
+              const incomplete = recentSessions.filter(isIncomplete);
+              const completed = recentSessions.filter((s: any) => !isIncomplete(s) && s.totalQuestions > 0);
+
+              return (
+                <div className="border-t pt-4 space-y-4">
+                  {incomplete.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1.5">
+                        <PlayCircle size={15} className="text-amber-500" />
+                        Phiên chưa hoàn thành
+                      </h3>
+                      <div className="space-y-2">
+                        {incomplete.slice(0, 3).map((session: any) => {
+                          const answered = typeof session.answeredCount === 'number' ? session.answeredCount : 0;
+                          const total = session.totalQuestions;
+                          return (
+                            <div
+                              key={session._id}
+                              className="flex items-center justify-between rounded-xl border-2 border-amber-200 bg-amber-50/50 px-4 py-3 text-sm"
+                            >
+                              <div className="flex-1 min-w-0 mr-3">
+                                <p className="font-medium text-gray-800 truncate">
+                                  {session.documentId?.name || 'Tài liệu cũ'}
+                                </p>
+                                <p className="text-xs text-amber-600 mt-0.5">
+                                  {answered}/{total} câu đã trả lời · {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                                </p>
+                              </div>
+                              <motion.button
+                                onClick={() => resumeSession(session._id)}
+                                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold rounded-lg shadow-sm"
+                                whileHover={{ scale: 1.04 }}
+                                whileTap={{ scale: 0.96 }}
+                              >
+                                <PlayCircle size={13} />
+                                Tiếp tục
+                              </motion.button>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    </div>
+                  )}
+
+                  {completed.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-700 mb-2">Lịch sử Q&A</h3>
+                      <div className="space-y-2">
+                        {completed.slice(0, 5).map((session: any) => (
+                          <div
+                            key={session._id}
+                            className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm"
+                          >
+                            <span className="text-gray-600 truncate mr-2">
+                              {session.documentId?.name || 'Tài liệu cũ'} -{' '}
+                              {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                            </span>
+                            <span className="font-semibold text-blue-600 flex-shrink-0">
+                              {session.averageScore}/10
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </CardContent>
         </Card>
       </div>

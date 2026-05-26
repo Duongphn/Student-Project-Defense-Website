@@ -9,6 +9,7 @@ import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
+import { EmptyState } from '@/app/components/EmptyState';
 import { analysisAPI } from '@/services/api';
 
 interface AIAnalysisPageProps {
@@ -171,18 +172,42 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
   if (isLoading) {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
-        <div className="w-10 h-10 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-gray-500">Đang tải kết quả phân tích AI...</p>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="space-y-6">
+          <div className="h-8 w-64 bg-gray-200 rounded-lg animate-pulse" />
+          <div className="grid md:grid-cols-3 gap-4">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="bg-white rounded-2xl border border-gray-100 p-6">
+                <div className="h-4 w-24 bg-gray-200 rounded animate-pulse mb-3" />
+                <div className="h-10 w-16 bg-gray-100 rounded-lg animate-pulse mb-4" />
+                <div className="h-2.5 bg-gray-100 rounded-full animate-pulse" />
+              </div>
+            ))}
+          </div>
+          <div className="bg-white rounded-2xl border border-gray-100 p-6">
+            <div className="h-5 w-40 bg-gray-200 rounded animate-pulse mb-4" />
+            <div className="space-y-3">
+              {[1, 2, 3, 4].map(i => (
+                <div key={i} className="h-3 bg-gray-100 rounded animate-pulse" style={{ width: `${90 - i * 10}%` }} />
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (error || !analysisData) {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
-        <p className="text-gray-500 mb-4">{error || 'Chưa có kết quả phân tích nào. Hãy tải tài liệu lên trước.'}</p>
-        <Button onClick={() => onNavigate('upload')}>Đi đến Upload</Button>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <EmptyState
+          icon={<Brain className="w-7 h-7" />}
+          title={error ? 'Không thể tải kết quả' : 'Chưa có kết quả phân tích'}
+          description={error || 'Hãy tải tài liệu lên trước để AI phân tích và cho nhận xét chi tiết về bài thuyết trình của bạn.'}
+          actionLabel="Tải tài liệu lên"
+          onAction={() => onNavigate('upload')}
+          gradient="from-purple-500 to-indigo-600"
+        />
       </div>
     );
   }

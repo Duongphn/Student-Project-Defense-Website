@@ -6,9 +6,11 @@ import {
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOnboarding, isOnboardingDone } from '@/contexts/OnboardingContext';
 import { dashboardAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Progress } from '@/app/components/ui/progress';
+import { EmptyState } from '@/app/components/EmptyState';
 
 interface DashboardProps {
   onNavigate: (page: PageType) => void;
@@ -51,11 +53,24 @@ function FadeCard({ children, delay = 0 }: { children: React.ReactNode; delay?: 
 
 export function Dashboard({ onNavigate }: DashboardProps) {
   const { user } = useAuth();
+  const { startWelcome, startTour } = useOnboarding();
   const [stats, setStats] = useState<any>(null);
   const [scoreHistory, setScoreHistory] = useState<any[]>([]);
   const [skills, setSkills] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user || isOnboardingDone(user.id)) return;
+    const justRegistered = sessionStorage.getItem('thesiscore_just_registered');
+    if (justRegistered) {
+      sessionStorage.removeItem('thesiscore_just_registered');
+      const t = setTimeout(() => startWelcome(user.id), 600);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => startTour(user.id), 800);
+    return () => clearTimeout(t);
+  }, [user, startWelcome, startTour]);
 
   useEffect(() => {
     const load = async () => {
@@ -93,7 +108,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Welcome banner */}
       <FadeCard>
-        <div className="relative overflow-hidden bg-gradient-to-r from-blue-600 to-purple-700 rounded-2xl p-6 md:p-8 mb-8 shadow-lg shadow-blue-200">
+        <div data-tour="welcome-banner" className="relative overflow-hidden bg-gradient-to-r from-blue-600 to-purple-700 rounded-2xl p-6 md:p-8 mb-8 shadow-lg shadow-blue-200">
           <div className="absolute right-0 top-0 w-64 h-64 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/4" />
           <div className="absolute right-16 bottom-0 w-40 h-40 bg-white/5 rounded-full translate-y-1/3" />
 
@@ -126,21 +141,31 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       {/* Quick Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {[
-          { icon: <FileText className="w-5 h-5 text-blue-600" />, label: 'Tài liệu đã tải', value: loading ? '...' : String(stats?.documents ?? 0), bg: 'bg-blue-50' },
-          { icon: <BarChart3 className="w-5 h-5 text-purple-600" />, label: 'Điểm trung bình', value: loading ? '...' : String(stats?.avgScore ?? 0), bg: 'bg-purple-50' },
-          { icon: <MessageCircle className="w-5 h-5 text-indigo-600" />, label: 'Lần luyện Q&A', value: loading ? '...' : String(stats?.qaCount ?? 0), bg: 'bg-indigo-50' },
-          { icon: <BookOpen className="w-5 h-5 text-violet-600" />, label: 'Từ vựng đã học', value: loading ? '...' : `${stats?.vocabCount ?? 0}/${stats?.totalVocab ?? 0}`, bg: 'bg-violet-50' },
+          { icon: <FileText className="w-5 h-5 text-blue-600" />, label: 'Tài liệu đã tải', value: String(stats?.documents ?? 0), bg: 'bg-blue-50' },
+          { icon: <BarChart3 className="w-5 h-5 text-purple-600" />, label: 'Điểm trung bình', value: String(stats?.avgScore ?? 0), bg: 'bg-purple-50' },
+          { icon: <MessageCircle className="w-5 h-5 text-indigo-600" />, label: 'Lần luyện Q&A', value: String(stats?.qaCount ?? 0), bg: 'bg-indigo-50' },
+          { icon: <BookOpen className="w-5 h-5 text-violet-600" />, label: 'Từ vựng đã học', value: `${stats?.vocabCount ?? 0}/${stats?.totalVocab ?? 0}`, bg: 'bg-violet-50' },
         ].map((stat, i) => (
           <FadeCard key={stat.label} delay={i * 0.08}>
             <Card className="overflow-hidden hover:shadow-md transition-shadow">
               <CardContent className="pt-5">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
-                    <p className="text-3xl font-bold text-gray-800 mb-1">{stat.value}</p>
+                {loading ? (
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="h-3 w-20 bg-gray-200 rounded animate-pulse mb-3" />
+                      <div className="h-8 w-14 bg-gray-100 rounded-lg animate-pulse" />
+                    </div>
+                    <div className="w-10 h-10 bg-gray-100 rounded-xl animate-pulse" />
                   </div>
-                  <div className={`p-2.5 ${stat.bg} rounded-xl`}>{stat.icon}</div>
-                </div>
+                ) : (
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
+                      <p className="text-3xl font-bold text-gray-800 mb-1">{stat.value}</p>
+                    </div>
+                    <div className={`p-2.5 ${stat.bg} rounded-xl`}>{stat.icon}</div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </FadeCard>
@@ -148,7 +173,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       </div>
 
       {/* Main Grid */}
-      <div className="grid lg:grid-cols-3 gap-6 mb-8">
+      <div data-tour="progress-section" className="grid lg:grid-cols-3 gap-6 mb-8">
         {/* Score Progress Chart */}
         <FadeCard delay={0.1}>
           <Card className="lg:col-span-2 h-full">
@@ -196,9 +221,15 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                   </div>
                 </>
               ) : (
-                <div className="text-center py-8 text-gray-400 text-sm">
-                  Chưa có dữ liệu luyện tập. Hãy bắt đầu luyện Q&A!
-                </div>
+                <EmptyState
+                  compact
+                  icon={<TrendingUp className="w-6 h-6" />}
+                  title="Chưa có dữ liệu"
+                  description="Hoàn thành phiên luyện Q&A đầu tiên để thấy biểu đồ tiến bộ tại đây."
+                  actionLabel="Luyện Q&A ngay"
+                  onAction={() => onNavigate('qa')}
+                  gradient="from-blue-500 to-indigo-600"
+                />
               )}
             </CardContent>
           </Card>
@@ -281,7 +312,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
       {/* Quick Actions */}
       <FadeCard delay={0.2}>
-        <div className="mb-8">
+        <div data-tour="quick-actions" className="mb-8">
           <h2 className="text-lg font-bold text-gray-800 mb-4">Truy cập nhanh</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {actions.map((action) => (
@@ -333,7 +364,13 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 ))}
               </div>
             ) : (
-              <div className="text-center py-6 text-gray-400 text-sm">Chưa có hoạt động nào</div>
+              <EmptyState
+                compact
+                icon={<Clock className="w-6 h-6" />}
+                title="Chưa có hoạt động"
+                description="Các hoạt động luyện tập của bạn sẽ được ghi lại tại đây."
+                gradient="from-gray-400 to-gray-500"
+              />
             )}
           </CardContent>
         </Card>
