@@ -118,6 +118,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
       presentationTopic: '',
       englishLevel: 'intermediate',
       streak: 0,
+      credits: 0,
     }
   );
   const [isEditing, setIsEditing] = useState(false);

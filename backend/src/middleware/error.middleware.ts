@@ -14,10 +14,19 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
 
   // Mongoose validation error
   if (err.name === 'ValidationError') {
+    // Extract per-field messages without leaking model names or schema paths.
+    const mongooseErr = err as any;
+    const fieldErrors: Record<string, string> = {};
+    if (mongooseErr.errors && typeof mongooseErr.errors === 'object') {
+      for (const [field, detail] of Object.entries(mongooseErr.errors)) {
+        const d = detail as any;
+        fieldErrors[field] = d?.message ?? 'Giá trị không hợp lệ';
+      }
+    }
     return res.status(400).json({
       success: false,
       message: 'Dữ liệu không hợp lệ',
-      errors: err.message,
+      errors: fieldErrors,
     });
   }
 
