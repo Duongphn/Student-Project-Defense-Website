@@ -51,8 +51,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(mapUser(profile));
       } catch {
         clearAccessToken();
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     };
     restore();
   }, []);
