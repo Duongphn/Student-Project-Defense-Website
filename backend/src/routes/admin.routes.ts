@@ -1,10 +1,17 @@
 import { Router } from 'express';
 import { requireAdmin } from '../middleware/requireAdmin.middleware';
+import { rateLimit } from '../middleware/rateLimit.middleware';
 import * as adminController from '../controllers/admin.controller';
 
 const router = Router();
 
+// requireAdmin first: unauthenticated requests fail fast and don't consume
+// rate-limit slots — keeps the counter meaningful for actual admins.
 router.use(requireAdmin);
+
+// 60 requests/minute is generous for a human admin; tight enough to block scrapers.
+const adminLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
+router.use(adminLimiter);
 
 router.get('/stats', adminController.getStats);
 router.get('/users', adminController.getUsers);
