@@ -17,7 +17,12 @@ function setRefreshCookie(res: Response, token: string) {
 }
 
 function clearRefreshCookie(res: Response) {
-  res.clearCookie(REFRESH_COOKIE, { httpOnly: true, sameSite: 'strict' });
+  const isProd = env.NODE_ENV === 'production';
+  res.clearCookie(REFRESH_COOKIE, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'strict' : 'lax',
+  });
 }
 
 function getDevice(req: Request): string {
