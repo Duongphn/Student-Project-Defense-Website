@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authAPI, userAPI, getAccessToken, clearTokens } from '@/services/api';
+import { authAPI, userAPI, clearAccessToken } from '@/services/api';
 
 export interface UserProfile {
   id: string;
@@ -41,12 +41,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Restore session on mount
   useEffect(() => {
     const restore = async () => {
-      if (!getAccessToken()) { setIsLoading(false); return; }
+      // Silent refresh: the httpOnly cookie carries the refreshToken.
+      // If the cookie is absent/expired, attemptSilentRefresh() returns null
+      // and the user stays logged out.
+      const token = await authAPI.attemptSilentRefresh();
+      if (!token) { setIsLoading(false); return; }
       try {
         const profile = await userAPI.getProfile();
         setUser(mapUser(profile));
       } catch {
-        clearTokens();
+        clearAccessToken();
       }
       setIsLoading(false);
     };
