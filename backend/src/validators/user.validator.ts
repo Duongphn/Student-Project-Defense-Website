@@ -12,5 +12,10 @@ export const updateProfileSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Mật khẩu hiện tại không được để trống'),
-  newPassword: z.string().min(6, 'Mật khẩu mới tối thiểu 6 ký tự'),
+  newPassword: z
+    .string()
+    .min(8, 'Mật khẩu mới tối thiểu 8 ký tự')
+    .regex(/[A-Z]/, 'Mật khẩu phải có ít nhất 1 chữ hoa')
+    .regex(/[a-z]/, 'Mật khẩu phải có ít nhất 1 chữ thường')
+    .regex(/[0-9]/, 'Mật khẩu phải có ít nhất 1 chữ số'),
 });

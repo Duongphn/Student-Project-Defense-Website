@@ -1,45 +1,37 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
-// ── Token helpers ──────────────────────────────────────────────────────────────
-export function getAccessToken() { return localStorage.getItem('accessToken'); }
-export function getRefreshToken() { return localStorage.getItem('refreshToken'); }
-export function setTokens(access: string, refresh: string) {
-  localStorage.setItem('accessToken', access);
-  localStorage.setItem('refreshToken', refresh);
-}
-export function clearTokens() {
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
-}
+// ── In-memory token store ──────────────────────────────────────────────────────
+// accessToken lives ONLY in module memory — never localStorage.
+// It's intentionally lost on page reload; AuthContext calls attemptSilentRefresh()
+// on mount to restore the session via the httpOnly refreshToken cookie.
+let _accessToken: string | null = null;
+
+export function getAccessToken(): string | null { return _accessToken; }
+export function setAccessToken(token: string): void { _accessToken = token; }
+export function clearAccessToken(): void { _accessToken = null; }
 
 // ── Refresh mutex ──────────────────────────────────────────────────────────────
-// Tránh N call song song cùng gọi /auth/refresh khi access token hết hạn.
-// Chỉ 1 promise refresh active tại một thời điểm; mọi call khác await chung.
+// Prevents multiple parallel calls from each triggering /auth/refresh.
 let refreshPromise: Promise<string> | null = null;
 
 async function refreshAccessToken(): Promise<string> {
   if (refreshPromise) return refreshPromise;
 
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) throw new Error('No refresh token');
-
   refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
     method: 'POST',
+    credentials: 'include',           // sends the httpOnly cookie
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
   })
     .then(async (res) => {
       if (!res.ok) {
-        clearTokens();
+        clearAccessToken();
         throw new Error('Session expired');
       }
       const json = await res.json();
-      setTokens(json.data.accessToken, json.data.refreshToken);
+      setAccessToken(json.data.accessToken);
       return json.data.accessToken as string;
     })
-    .finally(() => {
-      refreshPromise = null;
-    });
+    .finally(() => { refreshPromise = null; });
 
   return refreshPromise;
 }
@@ -47,19 +39,24 @@ async function refreshAccessToken(): Promise<string> {
 // ── Fetch wrapper with auto-auth ───────────────────────────────────────────────
 async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
   const token = getAccessToken();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(options.headers as Record<string, string> || {}) };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> || {}),
+  };
   if (token) headers['Authorization'] = `Bearer ${token}`;
-
-  // Don't set Content-Type for FormData
   if (options.body instanceof FormData) delete headers['Content-Type'];
 
-  let res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  let res = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
 
-  // Auto refresh on 401
-  if (res.status === 401 && getRefreshToken()) {
-    const newAccessToken = await refreshAccessToken();
-    headers['Authorization'] = `Bearer ${newAccessToken}`;
-    res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  // Auto-refresh on 401 — the httpOnly cookie carries the refresh token
+  if (res.status === 401) {
+    try {
+      const newToken = await refreshAccessToken();
+      headers['Authorization'] = `Bearer ${newToken}`;
+      res = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
+    } catch {
+      // refresh failed — fall through to throw below
+    }
   }
 
   const data = await res.json();
@@ -71,23 +68,34 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
 export const authAPI = {
   async login(email: string, password: string) {
     const data = await fetchAPI('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-    setTokens(data.accessToken, data.refreshToken);
+    setAccessToken(data.accessToken);
     return data.user;
   },
-  async register(body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; presentationMode?: string; presentationTopic?: string; englishLevel?: string }) {
+
+  async register(body: {
+    name: string; email: string; password: string;
+    university?: string; major?: string; projectTitle?: string;
+    presentationMode?: string; presentationTopic?: string; englishLevel?: string;
+  }) {
     const data = await fetchAPI('/auth/register', { method: 'POST', body: JSON.stringify(body) });
-    setTokens(data.accessToken, data.refreshToken);
+    setAccessToken(data.accessToken);
     return data.user;
   },
+
   async logout() {
-    const refreshToken = getRefreshToken();
     try {
-      await fetchAPI('/auth/logout', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken }),
-      });
-    } catch { /* ignore */ }
-    clearTokens();
+      await fetchAPI('/auth/logout', { method: 'POST' });
+    } catch { /* ignore — clear local state regardless */ }
+    clearAccessToken();
+  },
+
+  /** Call on app startup to silently restore a session from the httpOnly cookie. */
+  async attemptSilentRefresh(): Promise<string | null> {
+    try {
+      return await refreshAccessToken();
+    } catch {
+      return null;
+    }
   },
 };
 
@@ -153,10 +161,7 @@ export const englishAPI = {
     return fetchAPI(`/english/progress${qs ? '?' + qs : ''}`);
   },
   learnWord: (word: string, specialization?: string, learned = true) =>
-    fetchAPI('/english/progress', {
-      method: 'POST',
-      body: JSON.stringify({ word, specialization, learned }),
-    }),
+    fetchAPI('/english/progress', { method: 'POST', body: JSON.stringify({ word, specialization, learned }) }),
   createVocabulary: (body: Record<string, any>) =>
     fetchAPI('/english/vocabulary', { method: 'POST', body: JSON.stringify(body) }),
   updateVocabulary: (id: string, body: Record<string, any>) =>
@@ -176,13 +181,9 @@ export const dashboardAPI = {
 export const adminAPI = {
   getStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/stats?period=${period}`),
-
   getUsers: (params: {
-    page?: number;
-    limit?: number;
-    search?: string;
-    status?: 'all' | 'active' | 'locked';
-    sort?: 'newest' | 'oldest';
+    page?: number; limit?: number; search?: string;
+    status?: 'all' | 'active' | 'locked'; sort?: 'newest' | 'oldest';
   } = {}) => {
     const q = new URLSearchParams();
     if (params.page) q.set('page', String(params.page));
@@ -192,19 +193,10 @@ export const adminAPI = {
     if (params.sort) q.set('sort', params.sort);
     return fetchAPI(`/admin/users?${q}`);
   },
-
-  getUserById: (id: string) =>
-    fetchAPI(`/admin/users/${id}`),
-
+  getUserById: (id: string) => fetchAPI(`/admin/users/${id}`),
   lockUser: (id: string, locked: boolean) =>
-    fetchAPI(`/admin/users/${id}/lock`, {
-      method: 'PATCH',
-      body: JSON.stringify({ locked }),
-    }),
-
+    fetchAPI(`/admin/users/${id}/lock`, { method: 'PATCH', body: JSON.stringify({ locked }) }),
   getDocumentStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/documents?period=${period}`),
-
-  getSystemHealth: () =>
-    fetchAPI('/admin/system'),
+  getSystemHealth: () => fetchAPI('/admin/system'),
 };

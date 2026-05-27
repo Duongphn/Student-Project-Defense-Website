@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { env } from './config/env';
@@ -33,7 +34,12 @@ app.use(httpLogger);
 app.disable('x-powered-by');
 app.use(
   helmet({
-    contentSecurityPolicy: false, // API JSON-only, no HTML to protect
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],       // API returns JSON, nothing to load
+        frameAncestors: ["'none'"],   // prevents clickjacking on any error pages
+      },
+    },
     crossOriginResourcePolicy: { policy: 'cross-origin' }, // FE/BE on different domains
     hsts: { maxAge: 31536000, includeSubDomains: true, preload: false },
   })
@@ -41,6 +47,7 @@ app.use(
 
 // Middleware
 app.use(cors(corsOptions));
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
