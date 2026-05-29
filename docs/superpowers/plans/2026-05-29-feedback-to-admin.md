@@ -533,7 +533,7 @@ export function FeedbackButton() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-6 left-6 z-40 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-3 text-sm font-medium text-white shadow-lg transition-colors hover:bg-blue-700"
+        className="fixed bottom-20 right-6 z-40 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-3 text-sm font-medium text-white shadow-lg transition-colors hover:bg-blue-700"
         aria-label="Gửi góp ý"
       >
         <MessageSquarePlus className="h-4 w-4" />
@@ -906,7 +906,7 @@ Expected: cả hai khởi động không lỗi; `GET /api/health` trả 200.
 
 - [ ] **Step 2: Xác minh luồng user**
 
-- Đăng nhập tài khoản thường → thấy nút "Góp ý" góc dưới-trái.
+- Đăng nhập tài khoản thường → thấy nút "Góp ý" góc dưới-phải (phía trên nút cuộn lên đầu trang, không đè lên nhau).
 - Mở dialog, chọn "Báo lỗi", nhập nội dung, Gửi → toast thành công.
 - Gửi với nội dung rỗng → bị chặn (toast lỗi, không gọi API thành công).
 
