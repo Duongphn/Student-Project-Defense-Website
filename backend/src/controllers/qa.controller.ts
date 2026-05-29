@@ -8,6 +8,7 @@ import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { DocumentModel } from '../models/Document';
 import { parsePagination } from '../utils/pagination';
+import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 
 async function findUserDocument(userId: string, documentId?: string) {
   if (documentId) {
@@ -20,7 +21,7 @@ async function findUserDocument(userId: string, documentId?: string) {
 }
 
 export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { count = 5, difficulty = 'mixed', documentId } = req.body;
+  const { count = 5, difficulty = 'mixed', documentId, majorId, subjectId } = req.body;
 
   const doc = await findUserDocument(req.user._id, documentId);
   if (!doc) throw ApiError.badRequest('Vui long tai len tai lieu truoc khi luyen Q&A');
@@ -30,12 +31,16 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
     .sort({ createdAt: -1 })
     .lean();
 
+  const subjectContext = getSubjectContext(majorId, subjectId);
+  const subjectLabel = getSubjectLabel(majorId, subjectId);
+
   const questions = await AIService.generateQuestions(
     doc,
     count,
     difficulty,
     req.user.presentationMode || 'thesis_defense',
     latestAnalysis,
+    subjectContext,
   );
 
   const session = await QASession.create({
@@ -45,6 +50,7 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
     totalQuestions: questions.length,
     averageScore: 0,
     excellentCount: 0,
+    ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
   });
 
   res.status(201).json({ success: true, data: session });
