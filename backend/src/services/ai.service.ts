@@ -196,7 +196,11 @@ export class AIService {
 
   // ── A. Document analysis ─────────────────────────────────────────────────
 
-  static async generateAnalysis(document: any, presentationMode: PresentationMode = 'thesis_defense') {
+  static async generateAnalysis(
+    document: any,
+    presentationMode: PresentationMode = 'thesis_defense',
+    subjectContext?: SubjectContext,
+  ) {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
     const mediaAnalysis = await MediaAnalysisService.analyzeVideoUpload(document);
     const fullText = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
@@ -212,6 +216,7 @@ export class AIService {
     const analysisFocus = getAnalysisFocus(extracted.sourceType, presentationMode);
     const rubric = getRubricByMode(presentationMode);
     const mediaEvidence = buildMediaEvidence(mediaAnalysis);
+    const subjectBlock = buildSubjectPromptBlock(subjectContext);
 
     const safeName = sanitizeForPrompt(document.name, 200);
     const safeExtractionWarnings = sanitizeListForPrompt(extracted.warnings, 200).join(' | ') || 'None';
@@ -241,7 +246,7 @@ ${analysisFocus}
 
 MODE-SPECIFIC RUBRIC:
 ${rubric}
-
+${subjectBlock}
 Document content:${truncationNote}
 """
 ${textContent}
