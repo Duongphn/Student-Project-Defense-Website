@@ -118,7 +118,7 @@ Controller admin: thêm `getFeedback` + `updateFeedbackStatus` vào `admin.contr
 
 Frontend hiển thị `data.message` từ response lỗi qua toast.
 
-## Kiểm thử (thủ công)
+## Kiểm thử (tự động kiểm thử)
 
 1. Gửi feedback với từng loại (suggestion / bug / other) → nhận 201, toast thành công.
 2. Gửi nội dung rỗng → bị chặn (400).
