@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
 import { EmptyState } from '@/app/components/EmptyState';
+import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 
 interface QASimulatorPageProps {
   onNavigate: (page: PageType) => void;
@@ -209,6 +210,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [finished, setFinished]         = useState(false);
   const [loadingQuestions, setLoadingQuestions] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
+  const [subject, setSubject] = useState<SubjectSelection>({});
   const [setupError, setSetupError] = useState('');
   const [speechError, setSpeechError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -253,7 +255,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setLoadingQuestions(true);
     setSetupError('');
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       setAnswers([]);
@@ -358,7 +360,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setUserAnswer('');
     setLoadingQuestions(true);
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
     } catch { /* ignore */ }
@@ -490,6 +492,10 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 gradient="from-indigo-500 to-blue-600"
               />
             )}
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-gray-700">Ngành / Môn học (tùy chọn)</p>
+              <SubjectSelector value={subject} onChange={setSubject} disabled={loadingQuestions} />
+            </div>
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
               <Button onClick={generateSession} disabled={!selectedDocumentId} className="bg-gradient-to-r from-blue-600 to-purple-600">
