@@ -10,6 +10,7 @@ import { ProfilePage } from '@/app/components/ProfilePage';
 import { PricingPage } from '@/app/components/PricingPage';
 import { LoginPage } from '@/app/components/LoginPage';
 import { RegisterPage } from '@/app/components/RegisterPage';
+import { ForgotPasswordPage } from '@/app/components/ForgotPasswordPage';
 import { AdminLayout } from '@/app/components/AdminLayout';
 
 interface ManualPageRendererProps {
@@ -42,6 +43,8 @@ export function ManualPageRenderer({
       return <LoginPage onNavigate={onNavigate} onLoginSuccess={onLoginSuccess} />;
     case 'register':
       return <RegisterPage onNavigate={onNavigate} onRegisterSuccess={onRegisterSuccess} />;
+    case 'forgot-password':
+      return <ForgotPasswordPage onNavigate={onNavigate} />;
     case 'dashboard':
       return <Dashboard onNavigate={onNavigate} />;
     case 'upload':

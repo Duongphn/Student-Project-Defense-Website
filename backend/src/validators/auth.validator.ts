@@ -21,3 +21,22 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
   password: z.string().min(1, 'Mật khẩu không được để trống'),
 });
+
+export const googleLoginSchema = z.object({
+  idToken: z.string().min(1, 'Thiếu Google token'),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
+});
+
+export const resetPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
+  code: z.string().regex(/^\d{6}$/, 'Mã xác nhận gồm 6 chữ số'),
+  newPassword: z
+    .string()
+    .min(8, 'Mật khẩu tối thiểu 8 ký tự')
+    .regex(/[A-Z]/, 'Mật khẩu phải có ít nhất 1 chữ hoa')
+    .regex(/[a-z]/, 'Mật khẩu phải có ít nhất 1 chữ thường')
+    .regex(/[0-9]/, 'Mật khẩu phải có ít nhất 1 chữ số'),
+});

@@ -82,6 +82,18 @@ export const authAPI = {
     return data.user;
   },
 
+  async loginWithGoogle(idToken: string) {
+    const data = await fetchAPI('/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) });
+    setAccessToken(data.accessToken);
+    return data.user;
+  },
+
+  forgotPassword: (email: string) =>
+    fetchAPI('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+
+  resetPassword: (email: string, code: string, newPassword: string) =>
+    fetchAPI('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code, newPassword }) }),
+
   async logout() {
     try {
       await fetchAPI('/auth/logout', { method: 'POST' });
