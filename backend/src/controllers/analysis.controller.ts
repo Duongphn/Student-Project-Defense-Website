@@ -6,23 +6,33 @@ import { AIService } from '../services/ai.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 
 // Job được coi là "chết" nếu analysisStartedAt cũ hơn STUCK_TIMEOUT_MS.
 // Một lần re-claim sẽ ghi đè analyzing job cũ.
 const STUCK_TIMEOUT_MS = 10 * 60 * 1000;
 
-async function processAnalysisJob(docId: string, userId: string, presentationMode: string) {
+async function processAnalysisJob(
+  docId: string,
+  userId: string,
+  presentationMode: string,
+  subject?: { majorId?: string; subjectId?: string; subjectLabel?: string },
+) {
   const doc = await DocumentModel.findById(docId);
   if (!doc) return;
 
   try {
     const lastAnalysis = await AnalysisResult.findOne({ userId }).sort({ createdAt: -1 });
-    const aiData = await AIService.generateAnalysis(doc, presentationMode as any);
+    const subjectContext = getSubjectContext(subject?.majorId, subject?.subjectId);
+    const aiData = await AIService.generateAnalysis(doc, presentationMode as any, subjectContext);
 
     const analysis = await AnalysisResult.create({
       documentId: doc._id,
       userId,
       ...aiData, // aiData đã chứa presentationMode
+      ...(subjectContext
+        ? { majorId: subject?.majorId, subjectId: subject?.subjectId, subjectLabel: subject?.subjectLabel }
+        : {}),
       previousScore: lastAnalysis?.overallScore,
     });
 
@@ -82,11 +92,17 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   }
 
   const presentationMode = req.user.presentationMode || 'thesis_defense';
+  const { majorId, subjectId } = req.body || {};
+  const subjectLabel = getSubjectLabel(majorId, subjectId);
 
   // Fire-and-forget. HTTP request trả về ngay; FE polling status qua GET /:id.
   // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing'.
   // Khi scale lớn cần queue persistent (BullMQ + Redis).
-  void processAnalysisJob(String(doc._id), String(req.user._id), presentationMode);
+  void processAnalysisJob(String(doc._id), String(req.user._id), presentationMode, {
+    majorId,
+    subjectId,
+    subjectLabel,
+  });
 
   res.status(202).json({
     success: true,
