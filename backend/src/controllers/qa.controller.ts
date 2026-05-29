@@ -114,7 +114,7 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
     .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)
-    .select('documentId averageScore totalQuestions answeredCount excellentCount createdAt')
+    .select('documentId averageScore totalQuestions answeredCount excellentCount createdAt subjectLabel')
     .populate('documentId', 'name type')
     .lean();
 
