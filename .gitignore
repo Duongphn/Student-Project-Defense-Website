@@ -18,8 +18,8 @@ backend/uploads/
 .env.production
 .env.staging
 # ...but DO commit the templates
-!.env.example
-!.env.*.example
+.env.example
+.env.*.example
 
 # Logs
 *.log

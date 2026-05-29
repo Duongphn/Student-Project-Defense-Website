@@ -1,10 +1,17 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { randomInt } from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
 import { env } from '../config/env';
 import { User, IUser } from '../models/User';
 import { ApiError } from '../utils/ApiError';
+import { emailService } from './email.service';
 
 const MAX_DEVICES = 5;
+const RESET_CODE_TTL_MS = 10 * 60 * 1000;
+const MAX_RESET_ATTEMPTS = 5;
+
+const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
 
 export class AuthService {
   static async register(
@@ -48,10 +55,127 @@ export class AuthService {
     const normalizedEmail = email.toLowerCase().trim();
     const user = await User.findOne({ email: normalizedEmail });
     if (!user) throw ApiError.unauthorized('Email hoac mat khau khong dung');
+    if (!user.password) {
+      throw ApiError.unauthorized('Tài khoản này đăng nhập bằng Google. Vui lòng dùng nút "Đăng nhập với Google".');
+    }
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) throw ApiError.unauthorized('Email hoac mat khau khong dung');
 
+    this.updateStreak(user);
+
+    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    await this.pushRefreshToken(user, tokens.refreshToken, device);
+
+    return { user: this.sanitizeUser(user), ...tokens };
+  }
+
+  static async loginWithGoogle(idToken: string, device = 'unknown') {
+    if (!env.GOOGLE_CLIENT_ID) {
+      throw ApiError.internal('Đăng nhập Google chưa được cấu hình.');
+    }
+
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken,
+        audience: env.GOOGLE_CLIENT_ID,
+      });
+      payload = ticket.getPayload();
+    } catch {
+      throw ApiError.unauthorized('Token Google không hợp lệ');
+    }
+
+    if (!payload || !payload.sub || !payload.email) {
+      throw ApiError.unauthorized('Token Google không hợp lệ');
+    }
+
+    const googleId = payload.sub;
+    const email = payload.email.toLowerCase().trim();
+
+    let user = await User.findOne({ googleId });
+    if (!user) {
+      // Liên kết với tài khoản local cùng email nếu đã tồn tại
+      user = await User.findOne({ email });
+      if (user) {
+        user.googleId = googleId;
+        if (!user.avatar && payload.picture) user.avatar = payload.picture;
+      } else {
+        user = await User.create({
+          name: payload.name || email.split('@')[0],
+          email,
+          googleId,
+          provider: 'google',
+          avatar: payload.picture || '',
+        });
+      }
+    }
+
+    this.updateStreak(user);
+
+    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    await this.pushRefreshToken(user, tokens.refreshToken, device);
+
+    return { user: this.sanitizeUser(user), ...tokens };
+  }
+
+  static async requestPasswordReset(email: string) {
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
+    // Luôn trả về thành công để chống email enumeration
+    if (!user) return;
+
+    const code = String(randomInt(100000, 1000000));
+    user.resetCodeHash = await bcrypt.hash(code, 12);
+    user.resetCodeExpiry = new Date(Date.now() + RESET_CODE_TTL_MS);
+    user.resetCodeAttempts = 0;
+    await user.save();
+
+    await emailService.sendPasswordResetCode(normalizedEmail, code);
+  }
+
+  static async resetPassword(email: string, code: string, newPassword: string) {
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
+
+    if (!user || !user.resetCodeHash || !user.resetCodeExpiry) {
+      throw ApiError.badRequest('Mã không hợp lệ hoặc đã hết hạn');
+    }
+
+    if (user.resetCodeExpiry.getTime() < Date.now()) {
+      user.resetCodeHash = undefined;
+      user.resetCodeExpiry = undefined;
+      user.resetCodeAttempts = 0;
+      await user.save();
+      throw ApiError.badRequest('Mã đã hết hạn. Vui lòng yêu cầu mã mới.');
+    }
+
+    if ((user.resetCodeAttempts ?? 0) >= MAX_RESET_ATTEMPTS) {
+      user.resetCodeHash = undefined;
+      user.resetCodeExpiry = undefined;
+      user.resetCodeAttempts = 0;
+      await user.save();
+      throw ApiError.badRequest('Bạn đã nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới.');
+    }
+
+    const isMatch = await bcrypt.compare(code, user.resetCodeHash);
+    if (!isMatch) {
+      user.resetCodeAttempts = (user.resetCodeAttempts ?? 0) + 1;
+      await user.save();
+      throw ApiError.badRequest('Mã xác nhận không đúng');
+    }
+
+    user.password = await bcrypt.hash(newPassword, 12);
+    if (user.provider === 'google') user.provider = 'local';
+    user.resetCodeHash = undefined;
+    user.resetCodeExpiry = undefined;
+    user.resetCodeAttempts = 0;
+    // Thu hồi toàn bộ refresh token — buộc đăng nhập lại mọi thiết bị
+    user.refreshTokens = [];
+    await user.save();
+  }
+
+  private static updateStreak(user: IUser) {
     const now = new Date();
     const lastActive = user.lastActiveDate ? new Date(user.lastActiveDate) : null;
     if (lastActive) {
@@ -62,11 +186,6 @@ export class AuthService {
       user.streak = 1;
     }
     user.lastActiveDate = now;
-
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
-    await this.pushRefreshToken(user, tokens.refreshToken, device);
-
-    return { user: this.sanitizeUser(user), ...tokens };
   }
 
   static async refreshToken(token: string, device = 'unknown') {

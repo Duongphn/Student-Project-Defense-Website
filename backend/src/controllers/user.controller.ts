@@ -34,6 +34,9 @@ export const changePassword = asyncHandler(async (req: AuthRequest, res: Respons
 
   const user = await User.findById(req.user._id);
   if (!user) throw ApiError.notFound('Người dùng không tồn tại');
+  if (!user.password) {
+    throw ApiError.badRequest('Tài khoản Google chưa có mật khẩu. Dùng "Quên mật khẩu" để tạo mật khẩu.');
+  }
 
   const isMatch = await bcrypt.compare(currentPassword, user.password);
   if (!isMatch) throw ApiError.badRequest('Mật khẩu hiện tại không đúng');

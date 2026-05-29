@@ -9,7 +9,12 @@ export interface IRefreshTokenEntry {
 export interface IUser extends MongoDocument {
   name: string;
   email: string;
-  password: string;
+  password?: string;
+  googleId?: string;
+  provider: 'local' | 'google';
+  resetCodeHash?: string;
+  resetCodeExpiry?: Date;
+  resetCodeAttempts?: number;
   university: string;
   major: string;
   projectTitle: string;
@@ -30,7 +35,18 @@ const userSchema = new Schema<IUser>(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    password: { type: String, required: true, minlength: 8 },
+    password: {
+      type: String,
+      minlength: 8,
+      required: function (this: IUser) {
+        return this.provider !== 'google';
+      },
+    },
+    googleId: { type: String, unique: true, sparse: true },
+    provider: { type: String, enum: ['local', 'google'], default: 'local' },
+    resetCodeHash: { type: String },
+    resetCodeExpiry: { type: Date },
+    resetCodeAttempts: { type: Number, default: 0 },
     university: { type: String, default: '' },
     major: { type: String, default: '' },
     projectTitle: { type: String, default: '' },
