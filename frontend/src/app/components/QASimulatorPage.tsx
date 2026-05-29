@@ -535,6 +535,11 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                                 <p className="text-xs text-amber-600 mt-0.5">
                                   {answered}/{total} câu đã trả lời · {new Date(session.createdAt).toLocaleDateString('vi-VN')}
                                 </p>
+                                {session.subjectLabel && (
+                                  <span className="mt-1 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                                    {session.subjectLabel}
+                                  </span>
+                                )}
                               </div>
                               <motion.button
                                 onClick={() => resumeSession(session._id)}
@@ -561,10 +566,17 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                             key={session._id}
                             className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm"
                           >
-                            <span className="text-gray-600 truncate mr-2">
-                              {session.documentId?.name || 'Tài liệu cũ'} -{' '}
-                              {new Date(session.createdAt).toLocaleDateString('vi-VN')}
-                            </span>
+                            <div className="flex-1 min-w-0 mr-2">
+                              <span className="text-gray-600 truncate block">
+                                {session.documentId?.name || 'Tài liệu cũ'} -{' '}
+                                {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                              </span>
+                              {session.subjectLabel && (
+                                <span className="mt-0.5 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                                  {session.subjectLabel}
+                                </span>
+                              )}
+                            </div>
                             <span className="font-semibold text-blue-600 flex-shrink-0">
                               {session.averageScore}/10
                             </span>
