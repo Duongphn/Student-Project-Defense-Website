@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "nodemon",
     "test:media": "ts-node tests/mediaAnalysis.normalizer.test.ts",
+    "test:feedback": "ts-node tests/feedback.validator.test.ts",
     "build": "tsc",
     "start": "node dist/app.js"
   },

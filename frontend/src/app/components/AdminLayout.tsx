@@ -5,8 +5,9 @@ import { AdminOverviewPage } from './AdminOverviewPage';
 import { AdminUsersPage } from './AdminUsersPage';
 import { AdminDocumentsPage } from './AdminDocumentsPage';
 import { AdminSystemPage } from './AdminSystemPage';
+import { AdminFeedbackPage } from './AdminFeedbackPage';
 
-type AdminTab = 'overview' | 'users' | 'documents' | 'system';
+type AdminTab = 'overview' | 'users' | 'documents' | 'system' | 'feedback';
 export type TimePeriod = 'today' | 'week' | 'month' | 'all';
 
 const TABS: { id: AdminTab; label: string }[] = [
@@ -14,6 +15,7 @@ const TABS: { id: AdminTab; label: string }[] = [
   { id: 'users', label: 'Người dùng' },
   { id: 'documents', label: 'Tài liệu' },
   { id: 'system', label: 'Hệ thống' },
+  { id: 'feedback', label: 'Phản hồi' },
 ];
 
 const PERIOD_LABELS: { id: TimePeriod; label: string }[] = [
@@ -107,6 +109,7 @@ export function AdminLayout({ onNavigate }: Props) {
         {activeTab === 'users' && <AdminUsersPage />}
         {activeTab === 'documents' && <AdminDocumentsPage period={period} />}
         {activeTab === 'system' && <AdminSystemPage />}
+        {activeTab === 'feedback' && <AdminFeedbackPage />}
       </main>
     </div>
   );

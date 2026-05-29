@@ -1,6 +1,8 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { AdminService } from '../services/admin.service';
+import { FeedbackService } from '../services/feedback.service';
+import { updateFeedbackStatusSchema } from '../validators/feedback.validator';
 import { ApiError } from '../utils/ApiError';
 
 type Period = 'today' | 'week' | 'month' | 'all';
@@ -62,6 +64,32 @@ export const getDocumentStats = async (req: AuthRequest, res: Response, next: Ne
 export const getSystemHealth = async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const data = await AdminService.getSystemHealth();
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+};
+
+export const getFeedback = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(50, parseInt(req.query.limit as string) || 10);
+    const rawStatus = req.query.status as string;
+    const rawType = req.query.type as string;
+    const status = ['new', 'resolved'].includes(rawStatus) ? (rawStatus as 'new' | 'resolved') : 'all';
+    const type = ['suggestion', 'bug', 'other'].includes(rawType)
+      ? (rawType as 'suggestion' | 'bug' | 'other')
+      : 'all';
+    const sort = req.query.sort === 'oldest' ? 'oldest' : 'newest';
+    const data = await FeedbackService.list({ page, limit, status, type, sort });
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+};
+
+export const updateFeedbackStatus = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const parsed = updateFeedbackStatusSchema.safeParse(req.body);
+    if (!parsed.success) return next(ApiError.badRequest('Trạng thái không hợp lệ'));
+    const data = await FeedbackService.setStatus(String(req.params.id), parsed.data.status);
+    if (!data) return next(ApiError.notFound('Phản hồi không tồn tại'));
     res.json({ success: true, data });
   } catch (err) { next(err); }
 };
