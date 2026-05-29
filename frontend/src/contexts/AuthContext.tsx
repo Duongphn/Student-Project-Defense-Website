@@ -26,6 +26,7 @@ interface AuthContextValue {
   isLoggedIn: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<UserProfile>;
+  loginWithGoogle: (idToken: string) => Promise<UserProfile>;
   register: (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; presentationMode?: string; presentationTopic?: string; englishLevel?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -65,6 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return profile;
   };
 
+  const loginWithGoogle = async (idToken: string): Promise<UserProfile> => {
+    const u = await authAPI.loginWithGoogle(idToken);
+    const profile = mapUser(u);
+    setUser(profile);
+    return profile;
+  };
+
   const register = async (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; presentationMode?: string; presentationTopic?: string; englishLevel?: string }) => {
     const u = await authAPI.register(body);
     setUser(mapUser(u));
@@ -88,7 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoggedIn: !!user, isLoading, login, register, logout, refreshUser, setUser }}>
+    <AuthContext.Provider value={{ user, isLoggedIn: !!user, isLoading, login, loginWithGoogle, register, logout, refreshUser, setUser }}>
       {children}
     </AuthContext.Provider>
   );

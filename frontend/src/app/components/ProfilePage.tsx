@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { User, Mail, BookOpen, FileText, Save, Edit2, Camera, Award, Calendar, TrendingUp } from 'lucide-react';
+import { User, Mail, BookOpen, FileText, Save, Edit2, Camera, Award, Calendar, TrendingUp, Lock } from 'lucide-react';
+import { toast } from 'sonner';
 import { PageType } from '@/app/App';
 import { useAuth, UserProfile } from '@/contexts/AuthContext';
 import { userAPI, dashboardAPI } from '@/services/api';
@@ -126,6 +127,35 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const [saved, setSaved] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const handleChangePassword = async () => {
+    if (newPassword !== confirmNewPassword) {
+      toast.error('Mật khẩu xác nhận không khớp');
+      return;
+    }
+    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      toast.error('Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await userAPI.changePassword(currentPassword, newPassword);
+      toast.success('Đổi mật khẩu thành công');
+      setShowPasswordForm(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } catch (err: any) {
+      toast.error(err.message || 'Đổi mật khẩu thất bại');
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   useEffect(() => {
     setStatsLoading(true);
@@ -516,8 +546,49 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     Hồ sơ cập nhật lần cuối: {formatDate(user?.updatedAt)}
                   </p>
                 </div>
-                <Button variant="outline" size="sm">Đổi mật khẩu</Button>
+                <Button variant="outline" size="sm" onClick={() => setShowPasswordForm((v) => !v)}>
+                  {showPasswordForm ? 'Hủy' : 'Đổi mật khẩu'}
+                </Button>
               </div>
+
+              {showPasswordForm && (
+                <div className="mt-4 space-y-4 p-4 border border-gray-200 rounded-xl">
+                  <div className="space-y-2">
+                    <Label htmlFor="currentPassword">Mật khẩu hiện tại</Label>
+                    <Input
+                      id="currentPassword"
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="newPassword">Mật khẩu mới</Label>
+                    <Input
+                      id="newPassword"
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirmNewPassword">Xác nhận mật khẩu mới</Label>
+                    <Input
+                      id="confirmNewPassword"
+                      type="password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  <Button onClick={handleChangePassword} disabled={changingPassword} className="w-full gap-2">
+                    <Lock className="w-4 h-4" />
+                    {changingPassword ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>

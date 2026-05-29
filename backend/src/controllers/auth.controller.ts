@@ -51,6 +51,30 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   });
 });
 
+export const googleLogin = asyncHandler(async (req: Request, res: Response) => {
+  const { idToken } = req.body;
+  const result = await AuthService.loginWithGoogle(idToken, getDevice(req));
+  setRefreshCookie(res, result.refreshToken);
+  res.json({
+    success: true,
+    data: { user: result.user, accessToken: result.accessToken },
+  });
+});
+
+export const forgotPassword = asyncHandler(async (req: Request, res: Response) => {
+  await AuthService.requestPasswordReset(req.body.email);
+  res.json({
+    success: true,
+    message: 'Nếu email tồn tại, mã xác nhận đã được gửi đến hộp thư của bạn.',
+  });
+});
+
+export const resetPassword = asyncHandler(async (req: Request, res: Response) => {
+  const { email, code, newPassword } = req.body;
+  await AuthService.resetPassword(email, code, newPassword);
+  res.json({ success: true, message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.' });
+});
+
 export const refreshToken = asyncHandler(async (req: Request, res: Response) => {
   // Read refreshToken from httpOnly cookie instead of request body
   const token = req.cookies?.[REFRESH_COOKIE];

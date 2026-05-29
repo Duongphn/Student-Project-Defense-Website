@@ -15,6 +15,7 @@ export type PageType =
   | 'home'
   | 'login'
   | 'register'
+  | 'forgot-password'
   | 'dashboard'
   | 'upload'
   | 'analysis'
@@ -28,7 +29,7 @@ export type PageType =
 export type { UserProfile } from '@/contexts/AuthContext';
 
 // Pages without the main app header (they have their own branding)
-const AUTH_PAGES: PageType[] = ['login', 'register', 'admin'];
+const AUTH_PAGES: PageType[] = ['login', 'register', 'forgot-password', 'admin'];
 // Pages with footer
 const FOOTER_PAGES: PageType[] = ['home'];
 const PROTECTED_PAGES: PageType[] = ['dashboard', 'upload', 'analysis', 'qa', 'english', 'profile', 'admin'];
@@ -37,6 +38,7 @@ const PAGE_PATHS: Record<PageType, string> = {
   home: '/',
   login: '/login',
   register: '/register',
+  'forgot-password': '/forgot-password',
   dashboard: '/dashboard',
   upload: '/upload',
   analysis: '/analysis',
