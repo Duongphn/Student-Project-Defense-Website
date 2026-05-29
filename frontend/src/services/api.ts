@@ -119,6 +119,12 @@ export const userAPI = {
     fetchAPI('/users/me/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) }),
 };
 
+// ── Feedback API ─────────────────────────────────────────────────────────────
+export const feedbackAPI = {
+  submit: (type: 'suggestion' | 'bug' | 'other', content: string) =>
+    fetchAPI('/feedback', { method: 'POST', body: JSON.stringify({ type, content }) }),
+};
+
 // ── Document API ───────────────────────────────────────────────────────────────
 export const documentAPI = {
   list: () => fetchAPI('/documents'),
@@ -211,4 +217,19 @@ export const adminAPI = {
   getDocumentStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/documents?period=${period}`),
   getSystemHealth: () => fetchAPI('/admin/system'),
+  getFeedback: (params: {
+    page?: number; limit?: number;
+    status?: 'all' | 'new' | 'resolved'; type?: 'all' | 'suggestion' | 'bug' | 'other';
+    sort?: 'newest' | 'oldest';
+  } = {}) => {
+    const q = new URLSearchParams();
+    if (params.page) q.set('page', String(params.page));
+    if (params.limit) q.set('limit', String(params.limit));
+    if (params.status && params.status !== 'all') q.set('status', params.status);
+    if (params.type && params.type !== 'all') q.set('type', params.type);
+    if (params.sort) q.set('sort', params.sort);
+    return fetchAPI(`/admin/feedback?${q}`);
+  },
+  updateFeedbackStatus: (id: string, status: 'new' | 'resolved') =>
+    fetchAPI(`/admin/feedback/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
 };

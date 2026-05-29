@@ -9,6 +9,7 @@ import { ManualPageRenderer } from '@/app/pages/ManualPageRenderer';
 import { WelcomeModal } from '@/app/components/WelcomeModal';
 import { OnboardingTour } from '@/app/components/OnboardingTour';
 import { BackToTop } from '@/app/components/BackToTop';
+import { FeedbackButton } from '@/app/components/FeedbackButton';
 import { Toaster } from '@/app/components/ui/sonner';
 
 export type PageType =
@@ -184,6 +185,7 @@ function AppContent() {
       <WelcomeModal />
       <OnboardingTour />
       <BackToTop />
+      {isLoggedIn && visiblePage !== 'admin' && <FeedbackButton />}
       <Toaster position="top-right" richColors closeButton />
     </div>
   );
