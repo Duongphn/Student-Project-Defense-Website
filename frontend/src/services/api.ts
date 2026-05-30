@@ -125,6 +125,14 @@ export const feedbackAPI = {
     fetchAPI('/feedback', { method: 'POST', body: JSON.stringify({ type, content }) }),
 };
 
+// ── Subjects API ─────────────────────────────────────────────────────────────
+export type SubjectOption = { id: string; label: string };
+export type MajorOption = { id: string; label: string; subjects: SubjectOption[] };
+
+export const subjectsAPI = {
+  getAll: (): Promise<MajorOption[]> => fetchAPI('/subjects'),
+};
+
 // ── Document API ───────────────────────────────────────────────────────────────
 export const documentAPI = {
   list: () => fetchAPI('/documents'),
@@ -135,7 +143,8 @@ export const documentAPI = {
   },
   get: (id: string) => fetchAPI(`/documents/${id}`),
   delete: (id: string) => fetchAPI(`/documents/${id}`, { method: 'DELETE' }),
-  analyze: (id: string) => fetchAPI(`/documents/${id}/analyze`, { method: 'POST' }),
+  analyze: (id: string, subject?: { majorId?: string; subjectId?: string }) =>
+    fetchAPI(`/documents/${id}/analyze`, { method: 'POST', body: JSON.stringify(subject || {}) }),
   getAnalysis: (id: string) => fetchAPI(`/documents/${id}/analysis`),
 };
 
@@ -147,8 +156,11 @@ export const analysisAPI = {
 
 // ── Q&A API ────────────────────────────────────────────────────────────────────
 export const qaAPI = {
-  generate: (count: number, difficulty: string, documentId?: string) =>
-    fetchAPI('/qa/generate', { method: 'POST', body: JSON.stringify({ count, difficulty, documentId }) }),
+  generate: (count: number, difficulty: string, documentId?: string, subject?: { majorId?: string; subjectId?: string }) =>
+    fetchAPI('/qa/generate', {
+      method: 'POST',
+      body: JSON.stringify({ count, difficulty, documentId, ...(subject || {}) }),
+    }),
   submitAnswer: (sessionId: string, questionIndex: number, answer: string) =>
     fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }),
   getSessions: () => fetchAPI('/qa/sessions'),

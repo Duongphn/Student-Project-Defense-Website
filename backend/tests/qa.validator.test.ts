@@ -1,0 +1,20 @@
+import assert from 'assert';
+import { generateQuestionsSchema } from '../src/validators/qa.validator';
+
+// Thiếu majorId/subjectId vẫn hợp lệ (backward compatible).
+const a = generateQuestionsSchema.safeParse({ count: 5, difficulty: 'mixed' });
+assert.equal(a.success, true);
+assert.equal(a.success && a.data.majorId, undefined);
+
+// Có majorId/subjectId thì parse đúng.
+const b = generateQuestionsSchema.safeParse({
+  count: 3, difficulty: 'easy', documentId: 'abc', majorId: 'cntt', subjectId: 'ktpm',
+});
+assert.equal(b.success, true);
+assert.equal(b.success && b.data.majorId, 'cntt');
+assert.equal(b.success && b.data.subjectId, 'ktpm');
+
+// majorId sai kiểu → fail.
+assert.equal(generateQuestionsSchema.safeParse({ majorId: 123 }).success, false);
+
+console.log('qa.validator tests passed');

@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
 import { EmptyState } from '@/app/components/EmptyState';
+import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 
 interface QASimulatorPageProps {
   onNavigate: (page: PageType) => void;
@@ -209,6 +210,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [finished, setFinished]         = useState(false);
   const [loadingQuestions, setLoadingQuestions] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
+  const [subject, setSubject] = useState<SubjectSelection>({});
   const [setupError, setSetupError] = useState('');
   const [speechError, setSpeechError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -253,7 +255,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setLoadingQuestions(true);
     setSetupError('');
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       setAnswers([]);
@@ -358,7 +360,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setUserAnswer('');
     setLoadingQuestions(true);
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
     } catch { /* ignore */ }
@@ -490,6 +492,10 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 gradient="from-indigo-500 to-blue-600"
               />
             )}
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-gray-700">Ngành / Môn học (tùy chọn)</p>
+              <SubjectSelector value={subject} onChange={setSubject} disabled={loadingQuestions} />
+            </div>
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
               <Button onClick={generateSession} disabled={!selectedDocumentId} className="bg-gradient-to-r from-blue-600 to-purple-600">
@@ -529,6 +535,11 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                                 <p className="text-xs text-amber-600 mt-0.5">
                                   {answered}/{total} câu đã trả lời · {new Date(session.createdAt).toLocaleDateString('vi-VN')}
                                 </p>
+                                {session.subjectLabel && (
+                                  <span className="mt-1 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                                    {session.subjectLabel}
+                                  </span>
+                                )}
                               </div>
                               <motion.button
                                 onClick={() => resumeSession(session._id)}
@@ -555,10 +566,17 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                             key={session._id}
                             className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm"
                           >
-                            <span className="text-gray-600 truncate mr-2">
-                              {session.documentId?.name || 'Tài liệu cũ'} -{' '}
-                              {new Date(session.createdAt).toLocaleDateString('vi-VN')}
-                            </span>
+                            <div className="flex-1 min-w-0 mr-2">
+                              <span className="text-gray-600 truncate block">
+                                {session.documentId?.name || 'Tài liệu cũ'} -{' '}
+                                {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                              </span>
+                              {session.subjectLabel && (
+                                <span className="mt-0.5 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                                  {session.subjectLabel}
+                                </span>
+                              )}
+                            </div>
                             <span className="font-semibold text-blue-600 flex-shrink-0">
                               {session.averageScore}/10
                             </span>

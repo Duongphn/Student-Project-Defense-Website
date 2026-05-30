@@ -14,6 +14,7 @@ import {
   zQuestionList,
 } from './ai.schemas';
 import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitize';
+import { SubjectContext, buildSubjectPromptBlock } from '../config/subjects.config';
 import { withRetry } from '../utils/retry';
 import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
 
@@ -195,7 +196,11 @@ export class AIService {
 
   // ── A. Document analysis ─────────────────────────────────────────────────
 
-  static async generateAnalysis(document: any, presentationMode: PresentationMode = 'thesis_defense') {
+  static async generateAnalysis(
+    document: any,
+    presentationMode: PresentationMode = 'thesis_defense',
+    subjectContext?: SubjectContext,
+  ) {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
     const mediaAnalysis = await MediaAnalysisService.analyzeVideoUpload(document);
     const fullText = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
@@ -211,6 +216,7 @@ export class AIService {
     const analysisFocus = getAnalysisFocus(extracted.sourceType, presentationMode);
     const rubric = getRubricByMode(presentationMode);
     const mediaEvidence = buildMediaEvidence(mediaAnalysis);
+    const subjectBlock = buildSubjectPromptBlock(subjectContext);
 
     const safeName = sanitizeForPrompt(document.name, 200);
     const safeExtractionWarnings = sanitizeListForPrompt(extracted.warnings, 200).join(' | ') || 'None';
@@ -240,7 +246,7 @@ ${analysisFocus}
 
 MODE-SPECIFIC RUBRIC:
 ${rubric}
-
+${subjectBlock}
 Document content:${truncationNote}
 """
 ${textContent}
@@ -326,6 +332,7 @@ Return JSON matching the provided schema exactly. All criterion scores 0-10, sec
     difficulty: string,
     presentationMode: PresentationMode = 'thesis_defense',
     latestAnalysis?: any,
+    subjectContext?: SubjectContext,
   ) {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
     const fullText = extracted.plainText || 'No content.';
@@ -353,9 +360,11 @@ Return JSON matching the provided schema exactly. All criterion scores 0-10, sec
       ? `\nWEAK AREAS detected by prior AI analysis (focus AT LEAST 60% of questions here):\n${weakAreas.map((w) => `- ${w.name} (score ${w.score}/10): ${w.note}`).join('\n')}\n`
       : '';
 
+    const subjectBlock = buildSubjectPromptBlock(subjectContext);
+
     const buildPrompt = (avoid: string[] = []) => `SYSTEM: ${rolePrompt[presentationMode] || rolePrompt.thesis_defense}
 ${difficultyInstruction}
-${weakAreasBlock}
+${weakAreasBlock}${subjectBlock}
 RULES:
 1. EVERY question must include a "quote" field with EXACT VERBATIM text from the document (≥ 8 words). Copy character-for-character.
 2. Do NOT paraphrase or summarize in the quote field.
