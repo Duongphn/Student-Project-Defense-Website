@@ -15,5 +15,6 @@ router.post('/generate', aiLimiter, validate(generateQuestionsSchema), qaControl
 router.post('/sessions/:id/submit', aiLimiter, validate(submitAnswerSchema), qaController.submitAnswer);
 router.get('/sessions', qaController.getSessions);
 router.get('/sessions/:id', qaController.getSession);
+router.get('/document/:id/score', qaController.getDocumentQAScore);
 
 export default router;

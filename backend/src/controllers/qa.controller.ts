@@ -9,6 +9,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { DocumentModel } from '../models/Document';
 import { parsePagination } from '../utils/pagination';
 import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
+import { completedQAFilter } from '../utils/qaFilters';
 
 async function findUserDocument(userId: string, documentId?: string) {
   if (documentId) {
@@ -46,6 +47,7 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
   const session = await QASession.create({
     userId: req.user._id,
     documentId: doc._id,
+    ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
     questions,
     totalQuestions: questions.length,
     averageScore: 0,
@@ -128,4 +130,36 @@ export const getSession = asyncHandler(async (req: AuthRequest, res: Response) =
   if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
 
   res.json({ success: true, data: session });
+});
+
+// Per-document "Phản biện" (rebuttal) score = avg of completed Q&A sessions practiced
+// on that document. Returns rebuttalScore=0 / hasPractice=false when none exist yet.
+export const getDocumentQAScore = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const userId = req.user._id;
+  const documentId = req.params.id;
+
+  const completed = await QASession.find(completedQAFilter(userId, documentId))
+    .sort({ createdAt: -1 })
+    .select('averageScore createdAt')
+    .lean();
+
+  if (completed.length === 0) {
+    res.json({
+      success: true,
+      data: { documentId, rebuttalScore: 0, hasPractice: false, completedSessions: 0, lastPracticedAt: null },
+    });
+    return;
+  }
+
+  const avg = completed.reduce((s, c) => s + (c.averageScore || 0), 0) / completed.length;
+  res.json({
+    success: true,
+    data: {
+      documentId,
+      rebuttalScore: Math.round(avg * 10) / 10,
+      hasPractice: true,
+      completedSessions: completed.length,
+      lastPracticedAt: completed[0].createdAt,
+    },
+  });
 });

@@ -1,12 +1,28 @@
 import { Response } from 'express';
 import { AnalysisResult } from '../models/AnalysisResult';
 import { DocumentModel } from '../models/Document';
+import { QASession } from '../models/QASession';
 import { Activity } from '../models/Activity';
 import { AIService } from '../services/ai.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
+import { completedQAFilter } from '../utils/qaFilters';
+import { presentScoreFromAnalysis, verdictBand } from '../utils/scoreUtils';
+
+// Average rebuttal (0-10) per documentId across completed Q&A sessions for a user.
+async function rebuttalByDocument(userId: any): Promise<Map<string, { avg: number; count: number }>> {
+  const rows = await QASession.aggregate<{ _id: any; avg: number; count: number }>([
+    { $match: completedQAFilter(userId) },
+    { $group: { _id: '$documentId', avg: { $avg: '$averageScore' }, count: { $sum: 1 } } },
+  ]);
+  const map = new Map<string, { avg: number; count: number }>();
+  rows.forEach((r) => {
+    if (r._id) map.set(String(r._id), { avg: Math.round(r.avg * 10) / 10, count: r.count });
+  });
+  return map;
+}
 
 // Job được coi là "chết" nếu analysisStartedAt cũ hơn STUCK_TIMEOUT_MS.
 // Một lần re-claim sẽ ghi đè analyzing job cũ.
@@ -120,7 +136,81 @@ export const getLatestAnalysis = asyncHandler(async (req: AuthRequest, res: Resp
   const analysis = await AnalysisResult.findOne(filter).sort({ createdAt: -1 }).lean();
   if (!analysis) throw ApiError.notFound('Chua co ket qua phan tich nao');
 
-  res.json({ success: true, data: analysis });
+  // Attach the 2-skill framing: present (from this doc's analysis) + rebuttal (real Q&A on this doc).
+  const presentScore = presentScoreFromAnalysis(analysis);
+  let rebuttalScore = 0;
+  let hasQAPractice = false;
+  if (analysis.documentId) {
+    const completed = await QASession.find(completedQAFilter(req.user._id, analysis.documentId))
+      .select('averageScore')
+      .lean();
+    if (completed.length > 0) {
+      hasQAPractice = true;
+      rebuttalScore = Math.round((completed.reduce((s, c) => s + (c.averageScore || 0), 0) / completed.length) * 10) / 10;
+    }
+  }
+
+  res.json({ success: true, data: { ...analysis, presentScore, rebuttalScore, hasQAPractice } });
+});
+
+// Overall evaluation aggregating ALL documents: average present across analyzed docs,
+// average rebuttal across docs with completed Q&A, plus a per-document breakdown.
+export const getOverallAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const userId = req.user._id;
+
+  // Latest analysis per documentId (dedupe newest-first).
+  const analyses = await AnalysisResult.find({ userId }).sort({ createdAt: -1 }).lean();
+  const latestByDoc = new Map<string, (typeof analyses)[number]>();
+  for (const a of analyses) {
+    const key = a.documentId ? String(a.documentId) : `__noDoc_${String(a._id)}`;
+    if (!latestByDoc.has(key)) latestByDoc.set(key, a);
+  }
+
+  const rebuttalMap = await rebuttalByDocument(userId);
+
+  const docIds = [...latestByDoc.values()].map((a) => a.documentId).filter(Boolean);
+  const docs = await DocumentModel.find({ _id: { $in: docIds }, userId }).select('name').lean();
+  const nameById = new Map(docs.map((d) => [String(d._id), d.name]));
+
+  const documents = [...latestByDoc.values()].map((a) => {
+    const docKey = a.documentId ? String(a.documentId) : '';
+    const present = presentScoreFromAnalysis(a);
+    const reb = rebuttalMap.get(docKey);
+    const hasQAPractice = !!reb;
+    const rebuttal = reb ? reb.avg : 0;
+    const overall = hasQAPractice
+      ? Math.round(((present + rebuttal) / 2) * 10) / 10
+      : present;
+    return {
+      documentId: docKey,
+      name: nameById.get(docKey) || a.subjectLabel || 'Tài liệu',
+      present,
+      rebuttal,
+      hasQAPractice,
+      overall,
+      analyzedAt: a.createdAt,
+    };
+  });
+
+  const presentVals = documents.map((d) => d.present).filter((v) => v > 0);
+  const rebuttalVals = documents.filter((d) => d.hasQAPractice).map((d) => d.rebuttal);
+  const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : 0);
+  const presentAvg = avg(presentVals);
+  const rebuttalAvg = avg(rebuttalVals);
+  const overall = rebuttalVals.length
+    ? Math.round(((presentAvg + rebuttalAvg) / 2) * 10) / 10
+    : presentAvg;
+
+  res.json({
+    success: true,
+    data: {
+      present: { avg: presentAvg, docCount: presentVals.length },
+      rebuttal: { avg: rebuttalAvg, practicedDocCount: rebuttalVals.length },
+      overall,
+      verdict: verdictBand(overall),
+      documents,
+    },
+  });
 });
 
 export const getAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {

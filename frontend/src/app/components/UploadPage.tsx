@@ -200,7 +200,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Tải tài liệu thuyết trình</h1>
-        <p className="text-gray-500">Upload slide, báo cáo, dàn ý hoặc video để AI phân tích</p>
+        <p className="text-gray-500">Tải <strong>nhiều tài liệu</strong>, mỗi tài liệu được AI chấm riêng, sau đó có <strong>đánh giá chung</strong> cho toàn bộ.</p>
       </div>
 
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">

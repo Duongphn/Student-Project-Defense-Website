@@ -1,65 +1,29 @@
-import { useRef, useState, useEffect } from 'react';
-import { motion, useInView } from 'motion/react';
-import {
-  BarChart3, FileText, MessageCircle, BookOpen, TrendingUp,
-  Clock, ArrowRight, Flame, Target, Upload,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Flame, FileText, Plus } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOnboarding, isOnboardingDone } from '@/contexts/OnboardingContext';
-import { dashboardAPI } from '@/services/api';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
-import { Progress } from '@/app/components/ui/progress';
+import { dashboardAPI, sessionAPI } from '@/services/api';
 import { EmptyState } from '@/app/components/EmptyState';
+import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES } from '@/app/components/thesiscore/tokens';
+import { TCCard, Chip, TCProgressBar, TCIcon } from '@/app/components/thesiscore/primitives';
+import { SkillCard, SkillMini, type SkillLevel } from '@/app/components/thesiscore/skillCards';
 
 interface DashboardProps {
   onNavigate: (page: PageType) => void;
 }
 
-const quickActions = [
-  { icon: <Upload className="w-7 h-7" />, title: 'Tải tài liệu mới', description: 'Thêm PPT, PDF, hoặc video', page: 'upload' as PageType, gradient: 'from-blue-500 to-blue-600', shadow: 'shadow-blue-200' },
-  { icon: <BarChart3 className="w-7 h-7" />, title: 'Xem phân tích AI', description: 'Nhận xét chi tiết từ AI', page: 'analysis' as PageType, gradient: 'from-purple-500 to-purple-600', shadow: 'shadow-purple-200' },
-  { icon: <MessageCircle className="w-7 h-7" />, title: 'Luyện Q&A', description: 'Giả lập hội đồng chấm', page: 'qa' as PageType, gradient: 'from-indigo-500 to-blue-600', shadow: 'shadow-indigo-200' },
-  { icon: <BookOpen className="w-7 h-7" />, title: 'Học tiếng Anh', description: 'Từ vựng chuyên ngành', page: 'english' as PageType, gradient: 'from-violet-500 to-purple-600', shadow: 'shadow-violet-200' },
-];
-
-const modeCopy = {
-  thesis_defense: { topicLabel: 'Đề tài', qaTitle: 'Luyện Q&A', qaDescription: 'Giả lập hội đồng chấm', cta: 'Luyện Q&A ngay' },
-  class_presentation: { topicLabel: 'Chủ đề thuyết trình', qaTitle: 'Luyện phản biện', qaDescription: 'Giảng viên & lớp học hỏi', cta: 'Luyện phản biện ngay' },
-  competition: { topicLabel: 'Dự án thi', qaTitle: 'Luyện hỏi đáp cuộc thi', qaDescription: 'Ban giám khảo đặt câu hỏi', cta: 'Luyện hỏi đáp ngay' },
-} as const;
-
-const activityColor: Record<string, string> = {
-  qa: 'bg-blue-500',
-  upload: 'bg-purple-500',
-  english: 'bg-green-500',
-  login: 'bg-gray-400',
-};
-
-function FadeCard({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
-  const ref = useRef(null);
-  const inView = useInView(ref, { once: true, margin: '-40px' });
-  return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, y: 20 }}
-      animate={inView ? { opacity: 1, y: 0 } : {}}
-      transition={{ duration: 0.45, delay, ease: [0.22, 1, 0.36, 1] }}
-    >
-      {children}
-    </motion.div>
-  );
-}
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((s, x) => s + x, 0) / xs.length) : 0);
 
 export function Dashboard({ onNavigate }: DashboardProps) {
   const { user } = useAuth();
   const { startWelcome, startTour } = useOnboarding();
+  const [sessions, setSessions] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
-  const [scoreHistory, setScoreHistory] = useState<any[]>([]);
-  const [skills, setSkills] = useState<any[]>([]);
-  const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Onboarding trigger (unchanged behavior)
   useEffect(() => {
     if (!user || isOnboardingDone(user.id)) return;
     const justRegistered = sessionStorage.getItem('thesiscore_just_registered');
@@ -75,306 +39,139 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   useEffect(() => {
     const load = async () => {
       try {
-        const [s, h, sk, a] = await Promise.all([
-          dashboardAPI.getStats(),
-          dashboardAPI.getScoreHistory(),
-          dashboardAPI.getSkills(),
-          dashboardAPI.getActivities(),
+        const [s, st] = await Promise.all([
+          sessionAPI.list().catch(() => []),
+          dashboardAPI.getStats().catch(() => null),
         ]);
-        setStats(s);
-        setScoreHistory(h);
-        setSkills(sk);
-        setActivities(a);
+        setSessions(s || []);
+        setStats(st);
       } catch { /* ignore */ }
       setLoading(false);
     };
     load();
   }, []);
 
-  const skillColors = [
-    { color: 'bg-green-500', textColor: 'text-green-600' },
-    { color: 'bg-blue-500', textColor: 'text-blue-600' },
-    { color: 'bg-purple-500', textColor: 'text-purple-600' },
-    { color: 'bg-orange-500', textColor: 'text-orange-600' },
-    { color: 'bg-indigo-500', textColor: 'text-indigo-600' },
-  ];
-  const copy = modeCopy[user?.presentationMode || 'thesis_defense'];
-  const topic = user?.presentationTopic || user?.projectTitle || 'Chưa cập nhật';
-  const actions = quickActions.map((action) =>
-    action.page === 'qa' ? { ...action, title: copy.qaTitle, description: copy.qaDescription } : action
-  );
+  const presentNow = avg(sessions.filter((s) => s.present > 0).map((s) => s.present));
+  const rebuttalNow = avg(sessions.filter((s) => s.hasQAPractice).map((s) => s.rebuttal));
+  const overallNow = avg(sessions.filter((s) => s.overall > 0).map((s) => s.overall));
+
+  const levels: Record<string, SkillLevel> = {
+    present: { now: presentNow, prev: presentNow, hist: [presentNow] },
+    rebuttal: { now: rebuttalNow, prev: rebuttalNow, hist: [rebuttalNow] },
+  };
+
+  const firstName = user?.name?.split(' ').slice(-1)[0] || 'bạn';
+
+  const openSession = (id: string) => { localStorage.setItem('currentSessionId', id); onNavigate('session'); };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div style={{ maxWidth: 1280, margin: '0 auto', padding: '36px 24px 80px' }}>
       {/* Welcome banner */}
-      <FadeCard>
-        <div data-tour="welcome-banner" className="relative overflow-hidden bg-gradient-to-r from-blue-600 to-purple-700 rounded-2xl p-6 md:p-8 mb-8 shadow-lg shadow-blue-200">
-          <div className="absolute right-0 top-0 w-64 h-64 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/4" />
-          <div className="absolute right-16 bottom-0 w-40 h-40 bg-white/5 rounded-full translate-y-1/3" />
-
-          <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-white mb-1">
-                Xin chào, {user?.name?.split(' ').slice(-1)[0]}! 👋
-              </h1>
-              <p className="text-blue-100 text-sm mb-3">
-                {copy.topicLabel}: <span className="font-semibold text-white">{topic}</span>
-              </p>
-              <div className="flex items-center gap-2 text-blue-100 text-xs">
-                <Flame className="w-4 h-4 text-orange-300" />
-                <span>Chuỗi luyện tập: <strong className="text-white">{user?.streak || 0} ngày liên tiếp</strong></span>
-              </div>
+      <div data-tour="welcome-banner" style={{ background: 'var(--tc-gradient-hero)', borderRadius: 20, padding: 30, marginBottom: 24, color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)' }}>
+        <div style={{ position: 'absolute', right: -110, top: -110, width: 260, height: 260, background: 'rgba(255,255,255,.05)', borderRadius: '50%' }} />
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+          <div>
+            <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 6px', letterSpacing: '-0.02em' }}>Xin chào, {firstName}! 👋</h1>
+            <p style={{ color: 'rgba(219,234,254,.95)', fontSize: 14, margin: 0 }}>Cùng rèn 2 kỹ năng cốt lõi: thuyết trình & phản biện. Bạn có {sessions.length} buổi luyện tập.</p>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: 12.5, color: 'rgba(219,234,254,.95)' }}>
+              <Flame className="w-4 h-4" style={{ color: '#FDBA74' }} />
+              Chuỗi luyện tập: <strong style={{ color: '#fff' }}>{user?.streak || stats?.streak || 0} ngày</strong>
             </div>
-            <motion.button
-              onClick={() => onNavigate('qa')}
-              className="flex-shrink-0 flex items-center gap-2 px-5 py-2.5 bg-white/15 text-white text-sm font-semibold rounded-xl border border-white/25 hover:bg-white/25 transition-all backdrop-blur"
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.97 }}
-            >
-              {copy.cta}
-              <ArrowRight size={16} />
-            </motion.button>
+          </div>
+          <button onClick={() => onNavigate('create')} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '13px 22px', background: '#fff', color: '#1D4ED8', fontWeight: 700, fontSize: 14, borderRadius: 12, border: 0, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--tc-shadow-lg)' }}>
+            <Plus size={16} />Buổi luyện mới
+          </button>
+        </div>
+      </div>
+
+      {/* Section label */}
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', margin: '0 0 14px' }}>
+        <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>2 kỹ năng của bạn</h2>
+        <span style={{ fontSize: 12.5, color: 'var(--tc-text-4)', fontWeight: 600 }}>Tổng hợp trên mọi buổi luyện</span>
+      </div>
+
+      {/* Two skill cards */}
+      <div data-tour="progress-section" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16, marginBottom: 16 }}>
+        {SKILL_ORDER.map((id) => <SkillCard key={id} skill={SKILLS[id]} level={levels[id]} historyLabels={['Nay']} />)}
+      </div>
+
+      {/* Overall progress strip */}
+      <TCCard style={{ padding: 22 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 220 }}>
+            <div style={{ width: 46, height: 46, borderRadius: 13, background: 'var(--tc-gradient-brand)', color: '#fff', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <TCIcon name="trend" size={22} />
+            </div>
+            <div>
+              <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: '0 0 2px', fontWeight: 600 }}>Tiến trình luyện tập chung</p>
+              <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Điểm tổng hợp {overallNow}/10 · {verdictBand(overallNow)}</p>
+            </div>
+          </div>
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--tc-text-3)', marginBottom: 7 }}>
+              <span>Thuyết trình {presentNow} · Phản biện {rebuttalNow}</span>
+              <strong style={{ color: 'var(--tc-text-2)' }}>Mục tiêu 9.0</strong>
+            </div>
+            <TCProgressBar value={Math.min(100, (overallNow / 9) * 100)} height={9} />
           </div>
         </div>
-      </FadeCard>
+      </TCCard>
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {[
-          { icon: <FileText className="w-5 h-5 text-blue-600" />, label: 'Tài liệu đã tải', value: String(stats?.documents ?? 0), bg: 'bg-blue-50' },
-          { icon: <BarChart3 className="w-5 h-5 text-purple-600" />, label: 'Điểm trung bình', value: String(stats?.avgScore ?? 0), bg: 'bg-purple-50' },
-          { icon: <MessageCircle className="w-5 h-5 text-indigo-600" />, label: 'Lần luyện Q&A', value: String(stats?.qaCount ?? 0), bg: 'bg-indigo-50' },
-          { icon: <BookOpen className="w-5 h-5 text-violet-600" />, label: 'Từ vựng đã học', value: `${stats?.vocabCount ?? 0}/${stats?.totalVocab ?? 0}`, bg: 'bg-violet-50' },
-        ].map((stat, i) => (
-          <FadeCard key={stat.label} delay={i * 0.08}>
-            <Card className="overflow-hidden hover:shadow-md transition-shadow">
-              <CardContent className="pt-5">
-                {loading ? (
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="h-3 w-20 bg-gray-200 rounded animate-pulse mb-3" />
-                      <div className="h-8 w-14 bg-gray-100 rounded-lg animate-pulse" />
+      {/* Practice session list */}
+      <div style={{ height: 32 }} />
+      <div data-tour="quick-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, gap: 16 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Buổi luyện tập của bạn</h2>
+        <button onClick={() => onNavigate('create')} style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', background: 'transparent', border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          Tạo buổi mới<TCIcon name="arrow" size={14} />
+        </button>
+      </div>
+
+      {loading ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
+          {[0, 1].map((i) => <div key={i} style={{ height: 150, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />)}
+        </div>
+      ) : sessions.length === 0 ? (
+        <EmptyState
+          icon={<FileText className="w-7 h-7" />}
+          title="Chưa có buổi luyện tập nào"
+          description="Tạo buổi luyện tập, tải tài liệu lên để AI chấm 2 kỹ năng của bạn."
+          actionLabel="Tạo buổi luyện tập"
+          onAction={() => onNavigate('create')}
+          gradient="from-blue-500 to-purple-600"
+        />
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
+          {sessions.map((s) => {
+            const type = SESSION_TYPES[(s.type as keyof typeof SESSION_TYPES)] || SESSION_TYPES.thesis_defense;
+            return (
+              <TCCard key={s._id} hover onClick={() => openSession(s._id)} style={{ padding: 20, cursor: 'pointer' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, marginBottom: 14 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h3 style={{ fontSize: 15.5, fontWeight: 700, margin: '0 0 6px', lineHeight: 1.35, color: 'var(--tc-text-1)' }}>{s.title}</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Chip bg={SKILLS.present.soft} fg={SKILLS.present.chipFg} icon={type.icon}>{type.name}</Chip>
+                      <span style={{ fontSize: 12, color: 'var(--tc-text-4)' }}>{s.fileCount} tài liệu</span>
                     </div>
-                    <div className="w-10 h-10 bg-gray-100 rounded-xl animate-pulse" />
                   </div>
-                ) : (
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
-                      <p className="text-3xl font-bold text-gray-800 mb-1">{stat.value}</p>
-                    </div>
-                    <div className={`p-2.5 ${stat.bg} rounded-xl`}>{stat.icon}</div>
+                  <div style={{ textAlign: 'center', flexShrink: 0 }}>
+                    <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--tc-text-1)', letterSpacing: '-0.03em', lineHeight: 1 }}>{s.overall}</div>
+                    <div style={{ fontSize: 10.5, color: 'var(--tc-text-4)', fontWeight: 600, marginTop: 3 }}>Đánh giá chung</div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <SkillMini skill={SKILLS.present} value={s.present} empty={s.present <= 0} />
+                  <SkillMini skill={SKILLS.rebuttal} value={s.rebuttal} empty={!s.hasQAPractice} />
+                </div>
+                {!s.hasQAPractice && (
+                  <div style={{ marginTop: 10 }}>
+                    <Chip bg="#FFF7ED" fg="#C2410C" icon="message">Phản biện = 0 · luyện Q&A để chấm</Chip>
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          </FadeCard>
-        ))}
-      </div>
-
-      {/* Main Grid */}
-      <div data-tour="progress-section" className="grid lg:grid-cols-3 gap-6 mb-8">
-        {/* Score Progress Chart */}
-        <FadeCard delay={0.1}>
-          <Card className="lg:col-span-2 h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-blue-600" />
-                Tiến độ luyện tập
-              </CardTitle>
-              <CardDescription>Điểm AI qua các lần bảo vệ gần nhất</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {scoreHistory.length > 0 ? (
-                <>
-                  <div className="flex items-end gap-2 mb-5 h-28">
-                    {scoreHistory.map((entry: any, i: number) => (
-                      <div key={entry.date || i} className="flex-1 flex flex-col items-center gap-1">
-                        <motion.div
-                          className="w-full bg-gradient-to-t from-blue-600 to-purple-500 rounded-t-md relative group"
-                          initial={{ height: 0 }}
-                          animate={{ height: `${(entry.score / 10) * 100}%` }}
-                          transition={{ duration: 0.6, delay: i * 0.1, ease: 'easeOut' }}
-                        >
-                          <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                            {entry.score}/10
-                          </div>
-                        </motion.div>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex gap-2">
-                    {scoreHistory.map((entry: any, i: number) => (
-                      <div key={i} className="flex-1 text-center text-xs text-gray-400">{entry.date}</div>
-                    ))}
-                  </div>
-                  <div className="mt-5 space-y-3 border-t pt-5">
-                    {scoreHistory.slice(-3).map((entry: any, index: number) => (
-                      <div key={index} className="flex items-center gap-3">
-                        <span className="text-xs text-gray-500 w-12">{entry.date}</span>
-                        <div className="flex-1">
-                          <Progress value={entry.score * 10} className="h-2" />
-                        </div>
-                        <span className="text-sm font-semibold text-gray-700 w-14 text-right">{entry.score}/10</span>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <EmptyState
-                  compact
-                  icon={<TrendingUp className="w-6 h-6" />}
-                  title="Chưa có dữ liệu"
-                  description="Hoàn thành phiên luyện Q&A đầu tiên để thấy biểu đồ tiến bộ tại đây."
-                  actionLabel="Luyện Q&A ngay"
-                  onAction={() => onNavigate('qa')}
-                  gradient="from-blue-500 to-indigo-600"
-                />
-              )}
-            </CardContent>
-          </Card>
-        </FadeCard>
-
-        {/* Skills */}
-        <FadeCard delay={0.15}>
-          <Card className="h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2">
-                <Target className="w-5 h-5 text-purple-600" />
-                Kỹ năng
-              </CardTitle>
-              <CardDescription>Tập trung cải thiện mảng này</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {skills.map((skill: any, i: number) => {
-                  const colors = skillColors[i % skillColors.length];
-                  // hasData = false -> chưa có dữ liệu (chưa phân tích / chưa hoàn thành Q&A / chưa học từ vựng)
-                  const hasData = skill.hasData !== false;
-                  // skill.score là điểm trên thang 10 -> nhân 10 để ra phần trăm.
-                  const pct = hasData ? Math.min(Math.round(skill.score * 10), 100) : 0;
-
-                  return (
-                    <div key={skill.name}>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-sm font-medium text-gray-700">{skill.name}</span>
-                        {hasData ? (
-                          <span className={`text-xs font-bold ${colors.textColor}`}>{pct}%</span>
-                        ) : (
-                          <span className="text-[11px] font-medium text-gray-400 italic">
-                            Chưa đánh giá
-                          </span>
-                        )}
-                      </div>
-                      <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                        {hasData ? (
-                          <motion.div
-                            className={`${colors.color} h-2 rounded-full`}
-                            initial={{ width: 0 }}
-                            animate={{ width: `${pct}%` }}
-                            transition={{ duration: 0.8, delay: 0.3 + i * 0.1, ease: 'easeOut' }}
-                          />
-                        ) : (
-                          <div className="h-2 w-full bg-[repeating-linear-gradient(45deg,_#f3f4f6_0,_#f3f4f6_4px,_#ffffff_4px,_#ffffff_8px)]" />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {(() => {
-                const evaluated = skills.filter((s: any) => s.hasData !== false);
-                if (evaluated.length === 0) {
-                  return (
-                    <div className="mt-6 p-3 bg-blue-50 rounded-xl border border-blue-100">
-                      <p className="text-xs text-blue-700 font-medium mb-1">💡 Bắt đầu thôi</p>
-                      <p className="text-xs text-blue-600">
-                        Tải tài liệu và hoàn thành 1 phiên Q&A để hệ thống chấm điểm các tiêu chí của bạn.
-                      </p>
-                    </div>
-                  );
-                }
-                const weakest = Math.min(...evaluated.map((s: any) => Math.round(s.score * 10)));
-                return (
-                  <div className="mt-6 p-3 bg-orange-50 rounded-xl border border-orange-100">
-                    <p className="text-xs text-orange-700 font-medium mb-1">💡 Gợi ý hôm nay</p>
-                    <p className="text-xs text-orange-600">
-                      Luyện thêm Q&A phản biện để cải thiện kỹ năng yếu nhất ({weakest}%)
-                    </p>
-                  </div>
-                );
-              })()}
-            </CardContent>
-          </Card>
-        </FadeCard>
-      </div>
-
-      {/* Quick Actions */}
-      <FadeCard delay={0.2}>
-        <div data-tour="quick-actions" className="mb-8">
-          <h2 className="text-lg font-bold text-gray-800 mb-4">Truy cập nhanh</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {actions.map((action) => (
-              <motion.button
-                key={action.page}
-                onClick={() => onNavigate(action.page)}
-                className={`text-left bg-white rounded-2xl p-5 shadow-sm hover:shadow-lg hover:shadow-${action.shadow} transition-all border border-gray-100 group`}
-                whileHover={{ y: -3, scale: 1.01 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                <div className={`inline-flex w-12 h-12 p-0 bg-gradient-to-br ${action.gradient} text-white rounded-xl mb-4 items-center justify-center shadow-sm group-hover:scale-110 transition-transform`}>
-                  {action.icon}
-                </div>
-                <h3 className="text-sm font-bold text-gray-800 mb-1">{action.title}</h3>
-                <p className="text-xs text-gray-500">{action.description}</p>
-              </motion.button>
-            ))}
-          </div>
+              </TCCard>
+            );
+          })}
         </div>
-      </FadeCard>
-
-      {/* Recent Activity */}
-      <FadeCard delay={0.25}>
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-gray-500" />
-              Hoạt động gần đây
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {activities.length > 0 ? (
-              <div className="space-y-0">
-                {activities.map((activity: any, i: number) => (
-                  <motion.div
-                    key={i}
-                    className="flex items-start gap-4 py-3.5 border-b border-gray-50 last:border-0 hover:bg-gray-50/50 -mx-2 px-2 rounded-lg transition-colors cursor-default"
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.3 + i * 0.06 }}
-                  >
-                    <div className={`flex-shrink-0 w-2.5 h-2.5 ${activityColor[activity.type] || 'bg-gray-400'} rounded-full mt-1.5`} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-800">{activity.action}</p>
-                      <p className="text-xs text-gray-500 mt-0.5">{activity.detail}</p>
-                    </div>
-                    <span className="text-xs text-gray-400 flex-shrink-0 mt-0.5">{activity.time}</span>
-                  </motion.div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                compact
-                icon={<Clock className="w-6 h-6" />}
-                title="Chưa có hoạt động"
-                description="Các hoạt động luyện tập của bạn sẽ được ghi lại tại đây."
-                gradient="from-gray-400 to-gray-500"
-              />
-            )}
-          </CardContent>
-        </Card>
-      </FadeCard>
+      )}
     </div>
   );
 }

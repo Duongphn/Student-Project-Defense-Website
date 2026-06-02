@@ -7,6 +7,7 @@ const router = Router();
 router.use(authMiddleware);
 
 router.get('/latest', analysisController.getLatestAnalysis);
+router.get('/overall', analysisController.getOverallAnalysis);
 router.get('/:id', analysisController.getAnalysis);
 
 export default router;

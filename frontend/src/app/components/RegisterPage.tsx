@@ -57,13 +57,6 @@ const presentationModes = [
     desc: 'Thuyết trình môn học, báo cáo nhóm, case study',
     placeholder: 'Ví dụ: Phân tích chiến lược Marketing của Vinamilk...',
   },
-  {
-    value: 'competition',
-    icon: '🏆',
-    label: 'Cuộc thi',
-    desc: 'Hackathon, case study, khởi nghiệp sinh viên',
-    placeholder: 'Ví dụ: Ứng dụng IoT trong nông nghiệp thông minh...',
-  },
 ] as const;
 
 export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProps) {

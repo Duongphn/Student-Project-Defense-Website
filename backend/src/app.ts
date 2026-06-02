@@ -17,6 +17,7 @@ initSentry();
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
 import documentRoutes from './routes/document.routes';
+import sessionRoutes from './routes/session.routes';
 import analysisRoutes from './routes/analysis.routes';
 import qaRoutes from './routes/qa.routes';
 import englishRoutes from './routes/english.routes';
@@ -72,6 +73,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/documents', documentRoutes);
+app.use('/api/sessions', sessionRoutes);
 app.use('/api/analysis', analysisRoutes);
 app.use('/api/qa', qaRoutes);
 app.use('/api/english', englishRoutes);
