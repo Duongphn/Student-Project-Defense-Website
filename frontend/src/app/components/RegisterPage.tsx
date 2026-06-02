@@ -147,9 +147,11 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
     `w-full py-3 border ${errors[key] ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-gray-50'} rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 text-sm transition-all`;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center py-10 px-4">
-      <div className="absolute top-0 right-0 w-96 h-96 bg-purple-200/30 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-96 h-96 bg-blue-200/30 rounded-full blur-3xl pointer-events-none" />
+    <div className="tc-mesh-bg min-h-screen flex items-center justify-center py-10 px-4 overflow-hidden">
+      <div className="absolute top-0 right-0 w-96 h-96 bg-purple-300/25 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 left-0 w-96 h-96 bg-blue-300/25 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/3 left-1/4 w-80 h-80 bg-rose-300/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 w-72 h-72 bg-teal-300/15 rounded-full blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-lg relative">
         <div className="text-center mb-8">

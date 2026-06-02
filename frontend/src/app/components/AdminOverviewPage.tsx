@@ -8,11 +8,11 @@ interface Props { period: TimePeriod }
 function StatCard({ label, value, sub, color }: { label: string; value: string | number; sub: string; color: string }) {
   return (
     <div
-      className="rounded-lg p-4"
-      style={{ background: '#1e293b', borderLeft: `3px solid ${color}` }}
+      className="tc-glow-card rounded-2xl p-4"
+      style={{ ['--glow' as any]: color }}
     >
-      <div className="text-xs mb-1" style={{ color: '#94a3b8' }}>{label}</div>
-      <div className="text-2xl font-bold">{value}</div>
+      <div className="text-xs mb-1 uppercase tracking-wide" style={{ color: '#94a3b8' }}>{label}</div>
+      <div className="text-3xl font-bold tabular-nums" style={{ color: '#f8fafc' }}>{value}</div>
       <div className="text-xs mt-1" style={{ color: '#64748b' }}>{sub}</div>
     </div>
   );
@@ -63,7 +63,7 @@ export function AdminOverviewPage({ period }: Props) {
       {/* Charts row */}
       <div className="grid grid-cols-3 gap-3">
         {/* Placeholder growth chart */}
-        <div className="col-span-2 rounded-lg p-4" style={{ background: '#1e293b' }}>
+        <div className="col-span-2 tc-glass rounded-2xl p-4">
           <div className="font-semibold mb-3 text-sm">Tổng quan phân tích</div>
           <ResponsiveContainer width="100%" height={100}>
             <BarChart data={[
@@ -80,7 +80,7 @@ export function AdminOverviewPage({ period }: Props) {
         </div>
 
         {/* File types */}
-        <div className="rounded-lg p-4" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-4">
           <div className="font-semibold mb-3 text-sm">Loại file</div>
           <div className="flex flex-col gap-2.5">
             {fileTypes.map((ft) => (
@@ -101,7 +101,7 @@ export function AdminOverviewPage({ period }: Props) {
       {/* Bottom row */}
       <div className="grid grid-cols-2 gap-3">
         {/* Recent users */}
-        <div className="rounded-lg p-4" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-4">
           <div className="font-semibold mb-3 text-sm">Người dùng mới nhất</div>
           <table className="w-full text-xs">
             <thead>
@@ -126,18 +126,18 @@ export function AdminOverviewPage({ period }: Props) {
         </div>
 
         {/* Recent errors */}
-        <div className="rounded-lg p-4" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-4">
           <div className="font-semibold mb-3 text-sm">Lỗi gần đây</div>
           <div className="flex flex-col gap-2">
             {recentErrors.length === 0 && (
-              <div className="text-xs rounded p-2" style={{ background: '#0f172a', borderLeft: '3px solid #22c55e', color: '#86efac' }}>
+              <div className="text-xs rounded p-2" style={{ background: 'rgba(10,14,26,0.55)', borderLeft: '3px solid #22c55e', color: '#86efac' }}>
                 ✓ Không có lỗi gần đây
               </div>
             )}
             {recentErrors.slice(0, 4).map((e: any, i: number) => {
               const isError = e.statusCode >= 500;
               return (
-                <div key={i} className="rounded p-2" style={{ background: '#0f172a', borderLeft: `3px solid ${isError ? '#ef4444' : '#f59e0b'}` }}>
+                <div key={i} className="rounded p-2" style={{ background: 'rgba(10,14,26,0.55)', borderLeft: `3px solid ${isError ? '#ef4444' : '#f59e0b'}` }}>
                   <div className="text-xs font-semibold" style={{ color: isError ? '#fca5a5' : '#fde68a' }}>
                     {e.statusCode} — {e.message}
                   </div>

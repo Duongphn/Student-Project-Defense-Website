@@ -134,7 +134,7 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50/60 via-white to-purple-50/60">
+      <div className="tc-mesh-bg min-h-screen flex items-center justify-center">
         <motion.div
           className="flex flex-col items-center gap-4"
           initial={{ opacity: 0, y: 10 }}
@@ -151,7 +151,7 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50/60 via-white to-purple-50/60 flex flex-col">
+    <div className="tc-mesh-bg tc-grain min-h-screen flex flex-col">
       {showHeader && (
         <Header
           activePage={visiblePage}

@@ -118,15 +118,16 @@ export function PrimaryButton({
     <button
       onClick={onClick}
       disabled={disabled}
-      onMouseDown={(e) => { if (!disabled) e.currentTarget.style.transform = 'scale(0.97)'; }}
-      onMouseUp={(e) => { e.currentTarget.style.transform = ''; }}
-      onMouseLeave={(e) => { e.currentTarget.style.transform = ''; }}
+      onMouseEnter={(e) => { if (!disabled) { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.filter = 'saturate(1.12) brightness(1.04)'; } }}
+      onMouseDown={(e) => { if (!disabled) e.currentTarget.style.transform = 'translateY(0) scale(0.97)'; }}
+      onMouseUp={(e) => { if (!disabled) e.currentTarget.style.transform = 'translateY(-2px)'; }}
+      onMouseLeave={(e) => { e.currentTarget.style.transform = ''; e.currentTarget.style.filter = ''; }}
       style={{
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, ...sz,
         background: disabled ? '#E5E7EB' : gradient, color: disabled ? 'var(--tc-text-4)' : '#fff',
-        fontWeight: 700, borderRadius: 12, border: 0, cursor: disabled ? 'default' : 'pointer',
+        fontWeight: 700, borderRadius: 14, border: 0, cursor: disabled ? 'default' : 'pointer',
         fontFamily: 'inherit', boxShadow: disabled ? 'none' : glow,
-        transition: 'transform .15s var(--tc-ease-out)', ...style,
+        transition: 'transform .2s var(--tc-spring), filter .2s var(--tc-ease-out), box-shadow .2s var(--tc-ease-out)', ...style,
       }}
     >
       {children}

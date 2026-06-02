@@ -18,17 +18,19 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
     onNavigate(isLoggedIn ? 'create' : 'register');
   };
 
-  const blob = (s: { top?: string; left?: string; right?: string; size: number; color: string }) => ({
-    position: 'absolute' as const, top: s.top, left: s.left, right: s.right, width: s.size, height: s.size,
-    background: s.color, borderRadius: '50%', filter: 'blur(64px)', pointerEvents: 'none' as const,
+  const blob = (s: { top?: string; left?: string; right?: string; bottom?: string; size: number; color: string }) => ({
+    position: 'absolute' as const, top: s.top, left: s.left, right: s.right, bottom: s.bottom, width: s.size, height: s.size,
+    background: s.color, borderRadius: '50%', filter: 'blur(72px)', pointerEvents: 'none' as const,
   });
 
   return (
     <div>
       {/* HERO */}
-      <section style={{ position: 'relative', overflow: 'hidden', padding: '88px 24px 56px', textAlign: 'center' }}>
-        <div style={blob({ top: '8%', left: '14%', size: 360, color: 'rgba(96,165,250,.10)' })} />
-        <div style={blob({ top: '4%', right: '10%', size: 320, color: 'rgba(168,85,247,.10)' })} />
+      <section style={{ position: 'relative', overflow: 'hidden', padding: '96px 24px 60px', textAlign: 'center' }}>
+        <div className="tc-float" style={blob({ top: '4%', left: '10%', size: 380, color: 'rgba(37,99,235,.14)' })} />
+        <div className="tc-float" style={{ ...blob({ top: '2%', right: '8%', size: 340, color: 'rgba(124,58,237,.13)' }), animationDelay: '-3s' }} />
+        <div className="tc-float" style={{ ...blob({ bottom: '0%', right: '24%', size: 300, color: 'rgba(251,111,90,.12)' }), animationDelay: '-5s' }} />
+        <div className="tc-float" style={{ ...blob({ bottom: '6%', left: '18%', size: 280, color: 'rgba(20,184,166,.12)' }), animationDelay: '-1.5s' }} />
         <motion.div
           style={{ maxWidth: 800, margin: '0 auto', position: 'relative' }}
           initial={{ opacity: 0, y: 18 }}
@@ -36,8 +38,8 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
           transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         >
           <Chip icon="spark" style={{ marginBottom: 20 }}>AI luyện thuyết trình · Cho sinh viên Việt Nam</Chip>
-          <h1 style={{ fontSize: 54, fontWeight: 800, lineHeight: 1.12, letterSpacing: '-0.02em', margin: '0 0 18px', color: 'var(--tc-text-1)' }}>
-            Rèn 2 kỹ năng quyết định: <span className="tc-text-gradient">thuyết trình</span> & <span className="tc-text-gradient">phản biện</span>
+          <h1 style={{ fontSize: 60, fontWeight: 800, lineHeight: 1.08, letterSpacing: '-0.03em', margin: '0 0 18px', color: 'var(--tc-text-1)', textWrap: 'balance' as const }}>
+            Rèn 2 kỹ năng quyết định: <span className="tc-text-gradient">thuyết trình</span> & <span className="tc-text-gradient-sunset">phản biện</span>
           </h1>
           <p style={{ fontSize: 18, color: 'var(--tc-text-3)', lineHeight: 1.6, margin: '0 0 32px', maxWidth: 600, marginLeft: 'auto', marginRight: 'auto' }}>
             Tải tài liệu, AI chấm riêng từng kỹ năng sau mỗi buổi luyện, theo dõi tiến bộ và mô phỏng hỏi đáp phản biện cho mọi loại buổi nói trước đám đông.
@@ -94,19 +96,26 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
           <p style={{ textAlign: 'center', color: 'var(--tc-text-3)', margin: '0 0 44px', fontSize: 16 }}>Quy trình giống nhau cho mọi bối cảnh, luôn chấm trên 2 kỹ năng: thuyết trình & phản biện.</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 28, position: 'relative' }}>
             {([
-              ['target', '01', 'Chọn bối cảnh', 'Bảo vệ đồ án hay thuyết trình trên lớp, app tự điều chỉnh câu hỏi phản biện.'],
-              ['upload', '02', 'Tải tài liệu', 'Upload slide, báo cáo hoặc video buổi tập của bạn.'],
-              ['presentation', '03', 'AI chấm 2 kỹ năng', 'Nhận điểm riêng cho thuyết trình & phản biện, kèm nhận xét.'],
-              ['trend', '04', 'Theo dõi tiến bộ', 'Mọi buổi góp vào tiến trình chung, xem 2 kỹ năng khá lên theo thời gian.'],
-            ] as const).map(([icon, num, title, desc]) => (
-              <div key={num} style={{ textAlign: 'center', position: 'relative' }}>
-                <div style={{ width: 60, height: 60, margin: '0 auto 16px', background: 'var(--tc-gradient-brand)', color: '#fff', borderRadius: 18, display: 'grid', placeItems: 'center', boxShadow: 'var(--tc-shadow-blue)' }}>
-                  <TCIcon name={icon} size={24} />
+              ['target', '01', 'Chọn bối cảnh', 'Bảo vệ đồ án hay thuyết trình trên lớp, app tự điều chỉnh câu hỏi phản biện.', 'var(--tc-gradient-brand)', 'var(--tc-shadow-blue)', '#3B82F6'],
+              ['upload', '02', 'Tải tài liệu', 'Upload slide, báo cáo hoặc video buổi tập của bạn.', 'linear-gradient(135deg,#7C3AED,#DB2777)', '0 14px 32px -10px rgba(124,58,237,.45)', '#A855F7'],
+              ['presentation', '03', 'AI chấm 2 kỹ năng', 'Nhận điểm riêng cho thuyết trình & phản biện, kèm nhận xét.', 'var(--tc-gradient-coral)', 'var(--tc-shadow-coral)', '#FB6F5A'],
+              ['trend', '04', 'Theo dõi tiến bộ', 'Mọi buổi góp vào tiến trình chung, xem 2 kỹ năng khá lên theo thời gian.', 'var(--tc-gradient-teal)', 'var(--tc-shadow-teal)', '#14B8A6'],
+            ] as const).map(([icon, num, title, desc, grad, shadow, numColor], i) => (
+              <motion.div
+                key={num}
+                style={{ textAlign: 'center', position: 'relative' }}
+                initial={{ opacity: 0, y: 22 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-60px' }}
+                transition={{ duration: 0.5, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <div style={{ width: 64, height: 64, margin: '0 auto 16px', background: grad, color: '#fff', borderRadius: 20, display: 'grid', placeItems: 'center', boxShadow: shadow }}>
+                  <TCIcon name={icon} size={26} />
                 </div>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#60A5FA', letterSpacing: '0.12em', marginBottom: 6 }}>{num}</div>
+                <div className="tabular-nums" style={{ fontSize: 11, fontWeight: 800, color: numColor, letterSpacing: '0.14em', marginBottom: 6 }}>{num}</div>
                 <h3 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 6px' }}>{title}</h3>
                 <p style={{ fontSize: 13, color: 'var(--tc-text-3)', lineHeight: 1.5, margin: 0 }}>{desc}</p>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>

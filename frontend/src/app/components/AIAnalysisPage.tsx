@@ -927,38 +927,6 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
       </Tabs>
 
-      {/* Weighted summary */}
-      <motion.div
-        className="mt-8 bg-gradient-to-r from-gray-50 to-blue-50/50 border border-gray-200 rounded-2xl p-5"
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <BarChart2 className="w-5 h-5 text-blue-600" />
-          <h3 className="font-bold text-gray-800">Tổng hợp điểm theo trọng số AI</h3>
-        </div>
-        <div className="grid sm:grid-cols-4 gap-3 mb-4">
-          {weightedCategories.map((cat) => (
-            <div key={cat.name} className={`rounded-xl border p-3 ${
-              cat.name === 'Báo cáo' ? 'border-blue-200 bg-blue-50' : 
-              cat.name === 'Nội dung' ? 'border-purple-200 bg-purple-50' : 
-              cat.name === 'Phong thái' ? 'border-indigo-200 bg-indigo-50' : 'border-green-200 bg-green-50'
-            }`}>
-              <p className="text-xs text-gray-600 mb-1">{cat.name}</p>
-              <div className="flex items-end justify-between">
-                <span className="text-xl font-bold text-gray-800">{cat.score || 0}<span className="text-xs text-gray-400">/100</span></span>
-                <span className="text-xs font-semibold text-gray-500 bg-white/70 px-2 py-0.5 rounded-full">{cat.weight}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200 mb-3">
-          <span className="font-semibold text-gray-700">Điểm tổng (có trọng số)</span>
-          <span className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">{overallScore}/10</span>
-        </div>
-      </motion.div>
-
       {/* Actions */}
       <div className="flex justify-between mt-6">
         <Button variant="outline" onClick={() => onNavigate('upload')}>← Tải tài liệu</Button>

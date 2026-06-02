@@ -134,7 +134,7 @@ export function getModeTheme(mode: PresentationMode | undefined, distinct = fals
   const brand: ModeTheme = {
     accent: '#2563EB', accent2: '#7C3AED',
     gradient: 'linear-gradient(135deg,#2563EB 0%,#7C3AED 100%)',
-    heroGradient: 'linear-gradient(135deg,#1D4ED8 0%,#2563EB 50%,#6D28D9 100%)',
+    heroGradient: 'linear-gradient(120deg,#1D4ED8 0%,#6D28D9 48%,#DB2777 100%)',
     soft: '#EFF6FF', chipBg: '#EFF6FF', chipFg: '#1D4ED8',
     ring1: '#2563EB', ring2: '#7C3AED', glow: 'rgba(37,99,235,.30)',
   };
