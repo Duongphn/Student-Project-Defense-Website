@@ -42,13 +42,12 @@ export function AdminLayout({ onNavigate }: Props) {
   };
 
   return (
-    <div className="min-h-screen" style={{ background: '#0f172a', color: '#e2e8f0' }}>
+    <div className="tc-admin-bg tc-grain min-h-screen" style={{ color: '#e2e8f0' }}>
       {/* Top Nav */}
       <nav
-        style={{ background: '#1e293b', borderBottom: '1px solid #334155' }}
-        className="px-6 py-2.5 flex items-center gap-1"
+        className="tc-glass-nav sticky top-0 z-40 px-6 py-2.5 flex items-center gap-1"
       >
-        <span style={{ color: '#6366f1' }} className="font-bold text-sm mr-6">
+        <span className="font-bold text-sm mr-6 tracking-tight" style={{ background: 'linear-gradient(135deg,#a5b4fc,#f0abfc)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
           ⚙ ThesisCore Admin
         </span>
 
@@ -57,11 +56,12 @@ export function AdminLayout({ onNavigate }: Props) {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className="px-3 py-1.5 rounded text-sm transition-colors"
+              className="px-3 py-1.5 rounded-lg text-sm transition-all"
               style={{
-                background: activeTab === tab.id ? '#334155' : 'transparent',
-                color: activeTab === tab.id ? '#e2e8f0' : '#64748b',
+                background: activeTab === tab.id ? 'rgba(99,102,241,0.22)' : 'transparent',
+                color: activeTab === tab.id ? '#e0e7ff' : '#64748b',
                 fontWeight: activeTab === tab.id ? 600 : 400,
+                boxShadow: activeTab === tab.id ? '0 0 0 1px rgba(129,140,248,0.4), 0 8px 20px -10px rgba(99,102,241,0.7)' : 'none',
               }}
             >
               {tab.label}
@@ -72,17 +72,18 @@ export function AdminLayout({ onNavigate }: Props) {
         <div className="ml-auto flex items-center gap-3">
           {showPeriodFilter && (
             <div
-              className="flex gap-0.5 p-0.5 rounded-md"
-              style={{ background: '#0f172a' }}
+              className="flex gap-0.5 p-0.5 rounded-lg"
+              style={{ background: 'rgba(10,14,26,0.6)', border: '1px solid rgba(148,163,184,0.12)' }}
             >
               {PERIOD_LABELS.map((p) => (
                 <button
                   key={p.id}
                   onClick={() => setPeriod(p.id)}
-                  className="px-2.5 py-1 rounded text-xs transition-colors"
+                  className="px-2.5 py-1 rounded-md text-xs transition-all"
                   style={{
-                    background: period === p.id ? '#6366f1' : 'transparent',
+                    background: period === p.id ? 'linear-gradient(135deg,#6366f1,#a855f7)' : 'transparent',
                     color: period === p.id ? 'white' : '#64748b',
+                    boxShadow: period === p.id ? '0 6px 16px -8px rgba(99,102,241,0.9)' : 'none',
                   }}
                 >
                   {p.label}
@@ -95,8 +96,8 @@ export function AdminLayout({ onNavigate }: Props) {
           </span>
           <button
             onClick={handleLogout}
-            className="text-xs px-2 py-1 rounded"
-            style={{ color: '#ef4444', background: '#1e1b4b' }}
+            className="text-xs px-3 py-1.5 rounded-lg transition-colors"
+            style={{ color: '#fca5a5', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)' }}
           >
             Đăng xuất
           </button>

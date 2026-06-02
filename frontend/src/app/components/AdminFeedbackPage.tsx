@@ -92,9 +92,9 @@ export function AdminFeedbackPage() {
         </div>
       </div>
 
-      <div className="rounded-lg overflow-hidden" style={{ border: '1px solid #334155' }}>
+      <div className="tc-glass rounded-2xl overflow-hidden">
         <table className="w-full text-sm">
-          <thead style={{ background: '#1e293b' }}>
+          <thead className="tc-glass-2">
             <tr style={{ color: '#94a3b8' }}>
               <th className="text-left px-4 py-2 font-medium">Người gửi</th>
               <th className="text-left px-4 py-2 font-medium">Loại</th>
@@ -158,13 +158,13 @@ export function AdminFeedbackPage() {
           <button
             disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-2 py-1 rounded disabled:opacity-40" style={{ background: '#1e293b', color: '#e2e8f0' }}
+            className="px-2 py-1 rounded-lg disabled:opacity-40" style={{ background: 'rgba(23,32,54,0.6)', border: '1px solid rgba(148,163,184,0.16)', color: '#e2e8f0' }}
           >Trước</button>
           <span style={{ color: '#64748b' }}>Trang {page}/{totalPages}</span>
           <button
             disabled={page >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="px-2 py-1 rounded disabled:opacity-40" style={{ background: '#1e293b', color: '#e2e8f0' }}
+            className="px-2 py-1 rounded-lg disabled:opacity-40" style={{ background: 'rgba(23,32,54,0.6)', border: '1px solid rgba(148,163,184,0.16)', color: '#e2e8f0' }}
           >Sau</button>
         </div>
       )}

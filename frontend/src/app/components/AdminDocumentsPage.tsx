@@ -7,9 +7,9 @@ interface Props { period: TimePeriod }
 
 function StatCard({ label, value, sub, color }: { label: string; value: string | number; sub: string; color: string }) {
   return (
-    <div className="rounded-lg p-4" style={{ background: '#1e293b', borderLeft: `3px solid ${color}` }}>
-      <div className="text-xs mb-1" style={{ color: '#94a3b8' }}>{label}</div>
-      <div className="text-2xl font-bold">{value}</div>
+    <div className="tc-glow-card rounded-2xl p-4" style={{ ['--glow' as any]: color }}>
+      <div className="text-xs mb-1 uppercase tracking-wide" style={{ color: '#94a3b8' }}>{label}</div>
+      <div className="text-3xl font-bold tabular-nums" style={{ color: '#f8fafc' }}>{value}</div>
       <div className="text-xs mt-1" style={{ color: '#64748b' }}>{sub}</div>
     </div>
   );
@@ -57,7 +57,7 @@ export function AdminDocumentsPage({ period }: Props) {
       {/* Charts row */}
       <div className="grid grid-cols-3 gap-3">
         {/* Upload trend */}
-        <div className="rounded-lg p-4" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-4">
           <div className="font-semibold mb-3 text-sm">Upload theo ngày (7 ngày)</div>
           <ResponsiveContainer width="100%" height={90}>
             <BarChart data={data.uploadTrend}>
@@ -70,7 +70,7 @@ export function AdminDocumentsPage({ period }: Props) {
         </div>
 
         {/* File types */}
-        <div className="rounded-lg p-4" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-4">
           <div className="font-semibold mb-3 text-sm">Phân bổ loại file</div>
           <div className="flex flex-col gap-3">
             {fileTypes.map((ft) => (
@@ -88,7 +88,7 @@ export function AdminDocumentsPage({ period }: Props) {
         </div>
 
         {/* AI result breakdown */}
-        <div className="rounded-lg p-4" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-4">
           <div className="font-semibold mb-3 text-sm">Kết quả AI Analysis</div>
           <div className="flex flex-col gap-3">
             {[
@@ -114,10 +114,10 @@ export function AdminDocumentsPage({ period }: Props) {
       </div>
 
       {/* Recent uploads table */}
-      <div className="rounded-lg overflow-hidden" style={{ background: '#1e293b' }}>
+      <div className="tc-glass rounded-2xl overflow-hidden">
         <div
-          className="grid text-xs font-semibold uppercase px-4 py-2.5"
-          style={{ gridTemplateColumns: '3fr 2fr 1fr 1fr 1.5fr', background: '#0f172a', color: '#475569', letterSpacing: '0.05em' }}
+          className="tc-glass-2 grid text-xs font-semibold uppercase px-4 py-2.5"
+          style={{ gridTemplateColumns: '3fr 2fr 1fr 1fr 1.5fr', color: '#475569', letterSpacing: '0.05em' }}
         >
           <span>Tài liệu</span><span>Người dùng</span><span>Loại</span><span>Kích thước</span><span>Phân tích AI</span>
         </div>

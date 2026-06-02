@@ -27,8 +27,8 @@ export function AdminUserDetailPanel({ userId, onClose }: Props) {
       />
       {/* Panel */}
       <div
-        className="fixed right-0 top-0 h-full z-50 w-80 p-5 flex flex-col gap-4 overflow-y-auto"
-        style={{ background: '#1e293b', borderLeft: '1px solid #334155' }}
+        className="tc-glass fixed right-0 top-0 h-full z-50 w-80 p-5 flex flex-col gap-4 overflow-y-auto"
+        style={{ borderRadius: 0 }}
       >
         <div className="flex justify-between items-center">
           <span className="font-semibold">Chi tiết người dùng</span>
@@ -61,7 +61,7 @@ export function AdminUserDetailPanel({ userId, onClose }: Props) {
                 { label: 'AI Analysis', value: detail.analysisCount },
                 { label: 'Q&A', value: detail.qaSessionCount },
               ].map((s) => (
-                <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: '#0f172a' }}>
+                <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'rgba(10,14,26,0.5)', border: '1px solid rgba(148,163,184,0.1)' }}>
                   <div className="font-bold" style={{ color: '#6366f1' }}>{s.value}</div>
                   <div className="text-xs" style={{ color: '#475569' }}>{s.label}</div>
                 </div>

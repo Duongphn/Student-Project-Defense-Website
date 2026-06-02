@@ -54,16 +54,16 @@ export function AdminUsersPage() {
           onChange={handleSearchChange}
           placeholder="Tìm theo tên, email, trường..."
           className="flex-1 rounded-lg px-3 py-2 text-sm"
-          style={{ background: '#1e293b', border: '1px solid #334155', color: '#e2e8f0' }}
+          style={{ background: 'rgba(23,32,54,0.6)', border: '1px solid rgba(148,163,184,0.16)', color: '#e2e8f0' }}
         />
-        <div className="flex gap-0.5 p-0.5 rounded-lg" style={{ background: '#1e293b', border: '1px solid #334155' }}>
+        <div className="flex gap-0.5 p-0.5 rounded-lg" style={{ background: 'rgba(23,32,54,0.6)', border: '1px solid rgba(148,163,184,0.16)' }}>
           {(['all', 'active', 'locked'] as StatusFilter[]).map((s) => (
             <button
               key={s}
               onClick={() => { setStatus(s); setPage(1); }}
               className="px-3 py-1.5 rounded text-xs transition-colors"
               style={{
-                background: status === s ? '#6366f1' : 'transparent',
+                background: status === s ? 'linear-gradient(135deg,#6366f1,#a855f7)' : 'transparent',
                 color: status === s ? 'white' : '#64748b',
               }}
             >
@@ -74,11 +74,11 @@ export function AdminUsersPage() {
       </div>
 
       {/* Table */}
-      <div className="rounded-lg overflow-hidden" style={{ background: '#1e293b' }}>
+      <div className="tc-glass rounded-2xl overflow-hidden">
         {/* Header */}
         <div
-          className="grid text-xs font-semibold uppercase px-4 py-2.5"
-          style={{ gridTemplateColumns: '2fr 2fr 1.5fr 1fr 1fr 90px', background: '#0f172a', color: '#475569', letterSpacing: '0.05em' }}
+          className="tc-glass-2 grid text-xs font-semibold uppercase px-4 py-2.5"
+          style={{ gridTemplateColumns: '2fr 2fr 1.5fr 1fr 1fr 90px', color: '#475569', letterSpacing: '0.05em' }}
         >
           <span>Người dùng</span><span>Email</span><span>Trường</span>
           <span>Tài liệu</span><span>Trạng thái</span><span className="text-right">Thao tác</span>
@@ -163,7 +163,7 @@ export function AdminUsersPage() {
                   onClick={() => setPage(p)}
                   className="px-2 py-1 rounded"
                   style={{
-                    background: p === page ? '#6366f1' : 'transparent',
+                    background: p === page ? 'linear-gradient(135deg,#6366f1,#a855f7)' : 'transparent',
                     color: p === page ? 'white' : '#64748b',
                   }}
                 >
@@ -184,7 +184,7 @@ export function AdminUsersPage() {
       {/* Confirm dialog */}
       {confirmLock && (
         <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.5)' }}>
-          <div className="rounded-xl p-6 w-80" style={{ background: '#1e293b', border: '1px solid #334155' }}>
+          <div className="tc-glass rounded-2xl p-6 w-80">
             <div className="font-semibold mb-2">
               {confirmLock.lock ? 'Khoá tài khoản?' : 'Mở khoá tài khoản?'}
             </div>

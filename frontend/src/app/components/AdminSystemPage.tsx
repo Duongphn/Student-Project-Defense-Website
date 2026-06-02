@@ -8,7 +8,7 @@ function HealthCard({ label, status, detail }: { label: string; status: 'ok' | '
   const statusLabel = status === 'ok' ? 'Hoạt động tốt' : status === 'warn' ? 'Cảnh báo' : 'Lỗi';
 
   return (
-    <div className="rounded-lg p-4" style={{ background: '#1e293b', borderLeft: `3px solid ${borderColor}` }}>
+    <div className="tc-glow-card rounded-2xl p-4" style={{ ['--glow' as any]: borderColor }}>
       <div className="flex items-center gap-2 mb-1">
         <div className="w-2 h-2 rounded-full" style={{ background: dotColor, boxShadow: `0 0 6px ${dotColor}` }} />
         <span className="text-xs" style={{ color: '#94a3b8' }}>{label}</span>
@@ -79,7 +79,7 @@ export function AdminSystemPage() {
       {/* Resources + Error log */}
       <div className="grid grid-cols-2 gap-3">
         {/* Resource usage */}
-        <div className="rounded-lg p-5" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-5">
           <div className="font-semibold mb-4 text-sm">Tài nguyên máy chủ</div>
           <div className="flex flex-col gap-4">
             <ResourceBar label="CPU Load (1m avg)" value={data.resources.cpuPercent} max={100} unit="%" color="#6366f1" />
@@ -89,13 +89,13 @@ export function AdminSystemPage() {
         </div>
 
         {/* Error log */}
-        <div className="rounded-lg p-5" style={{ background: '#1e293b' }}>
+        <div className="tc-glass rounded-2xl p-5">
           <div className="font-semibold mb-4 text-sm">Log lỗi gần đây (5xx)</div>
           <div className="flex flex-col gap-2">
             {data.recentErrors.length === 0 && (
               <div
                 className="rounded-lg p-3 text-xs"
-                style={{ background: '#0f172a', borderLeft: '3px solid #22c55e', color: '#86efac' }}
+                style={{ background: 'rgba(10,14,26,0.55)', borderLeft: '3px solid #22c55e', color: '#86efac' }}
               >
                 ✓ Không có lỗi 5xx trong phiên này
               </div>
@@ -104,7 +104,7 @@ export function AdminSystemPage() {
               <div
                 key={i}
                 className="rounded-lg p-3"
-                style={{ background: '#0f172a', borderLeft: `3px solid ${e.statusCode >= 500 ? '#ef4444' : '#f59e0b'}` }}
+                style={{ background: 'rgba(10,14,26,0.55)', borderLeft: `3px solid ${e.statusCode >= 500 ? '#ef4444' : '#f59e0b'}` }}
               >
                 <div className="flex justify-between items-center">
                   <span
