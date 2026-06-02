@@ -23,6 +23,10 @@ interface IQuestion {
 export interface IQASession extends MongoDocument {
   userId: mongoose.Types.ObjectId;
   documentId?: mongoose.Types.ObjectId;
+  sessionId?: mongoose.Types.ObjectId;
+  majorId?: string;
+  subjectId?: string;
+  subjectLabel?: string;
   questions: IQuestion[];
   averageScore: number;
   totalQuestions: number;
@@ -61,6 +65,10 @@ const qaSessionSchema = new Schema<IQASession>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     documentId: { type: Schema.Types.ObjectId, ref: 'Document' },
+    sessionId: { type: Schema.Types.ObjectId, ref: 'PracticeSession', index: true },
+    majorId: { type: String },
+    subjectId: { type: String },
+    subjectLabel: { type: String },
     questions: [questionSchema],
     averageScore: { type: Number, default: 0 },
     totalQuestions: { type: Number, default: 0 },

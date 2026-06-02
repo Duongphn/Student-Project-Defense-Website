@@ -1,0 +1,323 @@
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle, AlertCircle, FileText, Eye, Loader2, Upload, History, RotateCw, Plus } from 'lucide-react';
+import { PageType } from '@/app/App';
+import { sessionAPI, documentAPI } from '@/services/api';
+import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
+import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
+import { EmptyState } from '@/app/components/EmptyState';
+
+interface SessionDetailPageProps {
+  onNavigate: (page: PageType) => void;
+}
+
+interface SessionFile {
+  documentId: string;
+  name: string;
+  type: string;
+  status: 'uploaded' | 'analyzing' | 'done' | 'error';
+  score: number | null;
+  present: number;
+  analyzedAt: string | null;
+  uploadedAt: string;
+  versions: Array<{ documentId: string; name: string; present: number; score: number | null; analyzedAt: string | null }>;
+}
+
+const pollStatus = async (id: string, intervalMs = 2000, maxAttempts = 150): Promise<'done' | 'error'> => {
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const doc: any = await documentAPI.get(id);
+      if (doc?.status === 'done') return 'done';
+      if (doc?.status === 'error') return 'error';
+    } catch { /* retry */ }
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  throw new Error('Phân tích quá thời gian chờ. Thử lại sau.');
+};
+
+// Session-centric evaluation: the buổi luyện tập aggregates multiple files into an
+// overall verdict. Each file can be re-uploaded (edited) to re-score, keeping history.
+export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
+  const [session, setSession] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null); // documentId currently uploading/analyzing
+  const [error, setError] = useState('');
+  const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const addInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const replaceTargetRef = useRef<string | null>(null);
+
+  const sessionId = typeof localStorage !== 'undefined' ? localStorage.getItem('currentSessionId') : null;
+
+  const load = async () => {
+    if (!sessionId) { setLoading(false); return; }
+    try {
+      const data = await sessionAPI.get(sessionId);
+      setSession(data);
+      setError('');
+    } catch (e: any) {
+      setError(e?.message || 'Không tải được buổi luyện tập');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+
+  const analyzeDoc = async (docId: string) => {
+    setBusy(docId);
+    try {
+      await documentAPI.analyze(docId, {});
+      const final = await pollStatus(docId);
+      if (final === 'error') throw new Error('Phân tích thất bại');
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Phân tích thất bại');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Upload a brand-new file into the session (a new slot), then analyze it.
+  const onAddFile = async (file: File) => {
+    if (!sessionId) return;
+    setBusy('__add__');
+    try {
+      const up = await documentAPI.upload(file, { sessionId });
+      setBusy(up._id);
+      await documentAPI.analyze(up._id, {});
+      const final = await pollStatus(up._id);
+      if (final === 'error') throw new Error('Phân tích thất bại');
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Tải lên / phân tích thất bại');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Re-upload an EDITED version of an existing file → new version, re-scored, old kept as history.
+  const onReplaceFile = async (file: File, targetDocId: string) => {
+    if (!sessionId) return;
+    setBusy(targetDocId);
+    try {
+      const up = await documentAPI.upload(file, { sessionId, replacesDocumentId: targetDocId });
+      setBusy(up._id);
+      await documentAPI.analyze(up._id, {});
+      const final = await pollStatus(up._id);
+      if (final === 'error') throw new Error('Phân tích thất bại');
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Tải lại / phân tích thất bại');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '36px 24px' }}>
+        <div style={{ height: 160, borderRadius: 20, background: '#F3F4F6' }} className="animate-pulse" />
+      </div>
+    );
+  }
+
+  if (!sessionId || error || !session) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12">
+        <EmptyState
+          icon={<FileText className="w-7 h-7" />}
+          title={error ? 'Không tải được buổi luyện tập' : 'Chưa chọn buổi luyện tập'}
+          description={error || 'Hãy tạo một buổi luyện tập mới hoặc chọn từ dashboard.'}
+          actionLabel="Tạo buổi luyện tập"
+          onAction={() => onNavigate('create')}
+          gradient="from-blue-500 to-purple-600"
+        />
+      </div>
+    );
+  }
+
+  const mode = (session.type || 'thesis_defense') as PresentationMode;
+  const theme = getModeTheme(mode);
+  const type = SESSION_TYPES[mode] || SESSION_TYPES.thesis_defense;
+  const files: SessionFile[] = session.files || [];
+  const firstAnalyzed = files.find((f) => f.present > 0);
+
+  const goPractice = () => {
+    if (firstAnalyzed) localStorage.setItem('qaPreselectDocumentId', firstAnalyzed.documentId);
+    onNavigate('qa');
+  };
+
+  return (
+    <div style={{ maxWidth: 1040, margin: '0 auto', padding: '32px 24px 80px' }}>
+      <input ref={addInputRef} type="file" hidden accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov,.txt,.doc,.docx"
+        onChange={(e) => { if (e.target.files?.[0]) onAddFile(e.target.files[0]); if (addInputRef.current) addInputRef.current.value = ''; }} />
+      <input ref={replaceInputRef} type="file" hidden accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov,.txt,.doc,.docx"
+        onChange={(e) => { const t = replaceTargetRef.current; if (e.target.files?.[0] && t) onReplaceFile(e.target.files[0], t); if (replaceInputRef.current) replaceInputRef.current.value = ''; }} />
+
+      <button onClick={() => onNavigate('dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
+        <TCIcon name="chevleft" size={15} />Về bảng điều khiển
+      </button>
+
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, marginBottom: 24, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center', flex: 1, minWidth: 0 }}>
+          <div style={{ width: 48, height: 48, borderRadius: 14, background: theme.gradient, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0 }}>
+            <TCIcon name={type.icon} size={22} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
+              <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>{session.title}</h1>
+              <Chip bg={theme.chipBg} fg={theme.chipFg} icon={type.icon}>{type.name}</Chip>
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--tc-text-4)', margin: 0 }}>{session.fileCount} tài liệu · {session.analyzedCount} đã chấm</p>
+          </div>
+        </div>
+        <PrimaryButton onClick={goPractice} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message">
+          Luyện phản biện
+        </PrimaryButton>
+      </div>
+
+      {/* Overall banner */}
+      <div style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 26 }}>
+        <div style={{ position: 'absolute', right: -90, bottom: -110, width: 260, height: 260, background: 'rgba(255,255,255,.06)', borderRadius: '50%' }} />
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 26, flexWrap: 'wrap' }}>
+          <div style={{ textAlign: 'center', flexShrink: 0 }}>
+            <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>{session.overall}</div>
+            <div style={{ fontSize: 13, color: 'rgba(219,234,254,.9)', marginTop: 4, fontWeight: 600 }}>Đánh giá chung /10</div>
+          </div>
+          <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,.18)' }} />
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <h3 style={{ fontSize: 17, fontWeight: 800, margin: '0 0 10px' }}>Mức {session.verdict}</h3>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
+                <TCIcon name="presentation" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Thuyết trình</span><strong style={{ fontSize: 14, fontWeight: 800 }}>{session.present}</strong>
+              </div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
+                <TCIcon name="message" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Phản biện</span>
+                <strong style={{ fontSize: 14, fontWeight: 800 }}>{session.hasQAPractice ? session.rebuttal : '0 · chưa luyện'}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '10px 12px' }}>{error}</p>
+      )}
+
+      {/* Files */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Tài liệu trong buổi</h2>
+        <button onClick={() => addInputRef.current?.click()} disabled={busy === '__add__'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 13, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 10, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy === '__add__' ? 0.6 : 1 }}>
+          {busy === '__add__' ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Thêm tài liệu
+        </button>
+      </div>
+
+      {files.length === 0 ? (
+        <EmptyState
+          compact
+          icon={<Upload className="w-6 h-6" />}
+          title="Chưa có tài liệu"
+          description="Thêm slide, báo cáo hoặc video để AI chấm điểm buổi luyện tập này."
+          actionLabel="Thêm tài liệu"
+          onAction={() => addInputRef.current?.click()}
+          gradient="from-blue-500 to-purple-600"
+        />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {files.map((f) => {
+            const isBusy = busy === f.documentId;
+            const open = historyOpen[f.documentId];
+            const priorVersions = f.versions.slice(1); // exclude current
+            return (
+              <div key={f.documentId} style={{ background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 16, boxShadow: 'var(--tc-shadow-card)', padding: 18 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                  <div style={{ flexShrink: 0 }}>
+                    {f.present > 0
+                      ? <ScoreRing value={f.present} max={10} size={56} ring1={SKILLS.present.ring1} ring2={SKILLS.present.ring2} id={`sf-${f.documentId}`} />
+                      : <div style={{ width: 56, height: 56, borderRadius: 14, background: theme.soft, color: theme.accent, display: 'grid', placeItems: 'center' }}><FileText size={22} /></div>}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--tc-text-1)', margin: '0 0 3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</p>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                      {f.status === 'done' ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#16A34A', fontWeight: 600 }}><CheckCircle size={13} />Thuyết trình {f.present}/10{typeof f.score === 'number' ? ` · ${f.score}/100` : ''}</span>
+                      ) : f.status === 'analyzing' || isBusy ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: theme.accent, fontWeight: 600 }}><Loader2 size={13} className="animate-spin" />Đang phân tích…</span>
+                      ) : f.status === 'error' ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#DC2626', fontWeight: 600 }}><AlertCircle size={13} />Lỗi phân tích</span>
+                      ) : (
+                        <span style={{ color: 'var(--tc-text-4)', fontWeight: 600 }}>{f.type?.toUpperCase?.()} · chưa phân tích</span>
+                      )}
+                      {priorVersions.length > 0 && (
+                        <button onClick={() => setHistoryOpen((p) => ({ ...p, [f.documentId]: !open }))} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--tc-text-4)', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit' }}>
+                          <History size={12} />{priorVersions.length} bản trước
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+                    {(f.status === 'uploaded' || f.status === 'error') && !isBusy && (
+                      <button onClick={() => analyzeDoc(f.documentId)} disabled={Boolean(busy)} style={btnPrimary(theme.gradient, Boolean(busy))}>Phân tích</button>
+                    )}
+                    {f.status === 'done' && (
+                      <button onClick={() => { localStorage.setItem('analysisDocumentId', f.documentId); onNavigate('analysis'); }} style={btnSoft(theme)}>
+                        <Eye size={13} />Chi tiết
+                      </button>
+                    )}
+                    <button onClick={() => { replaceTargetRef.current = f.documentId; replaceInputRef.current?.click(); }} disabled={Boolean(busy)} style={btnGhost(Boolean(busy))} title="Tải lại bản đã sửa để chấm lại">
+                      <RotateCw size={13} />Tải lại bản sửa
+                    </button>
+                  </div>
+                </div>
+
+                {open && priorVersions.length > 0 && (
+                  <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--tc-border-soft)' }}>
+                    <p style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--tc-text-4)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 10px' }}>Lịch sử điểm các bản trước</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {priorVersions.map((v, vi) => (
+                        <div key={v.documentId} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--tc-text-3)' }}>
+                          <span style={{ width: 20, height: 20, borderRadius: 6, background: '#F3F4F6', color: 'var(--tc-text-4)', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>v{priorVersions.length - vi}</span>
+                          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span>
+                          <strong style={{ color: 'var(--tc-text-2)' }}>{v.present > 0 ? `${v.present}/10` : 'Chưa chấm'}</strong>
+                          {v.analyzedAt && <span style={{ color: 'var(--tc-text-4)' }}>{new Date(v.analyzedAt).toLocaleDateString('vi-VN')}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Skill legend */}
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 22 }}>
+        {SKILL_ORDER.map((id) => {
+          const sk = SKILLS[id];
+          return (
+            <div key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 13px', borderRadius: 999, background: sk.soft, color: sk.chipFg, fontSize: 12.5, fontWeight: 600 }}>
+              <TCIcon name={sk.icon} size={13} />Kỹ năng {sk.name}: {id === 'present' ? session.present : (session.hasQAPractice ? session.rebuttal : 0)}/10
+            </div>
+          );
+        })}
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 13px', borderRadius: 999, background: '#F3F4F6', color: 'var(--tc-text-3)', fontSize: 12.5, fontWeight: 600 }}>
+          {verdictBand(session.overall)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const btnPrimary = (gradient: string, disabled: boolean): React.CSSProperties => ({
+  padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: '#fff', background: gradient, border: 0, borderRadius: 9, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: 'inherit',
+});
+const btnSoft = (theme: { accent: string; soft: string }): React.CSSProperties => ({
+  display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit',
+});
+const btnGhost = (disabled: boolean): React.CSSProperties => ({
+  display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: 'var(--tc-text-2)', background: '#fff', border: '1px solid var(--tc-border-strong)', borderRadius: 9, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: 'inherit',
+});
+
+export default SessionDetailPage;

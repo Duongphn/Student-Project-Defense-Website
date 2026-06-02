@@ -11,9 +11,115 @@ import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { EmptyState } from '@/app/components/EmptyState';
 import { analysisAPI } from '@/services/api';
+import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme } from '@/app/components/thesiscore/tokens';
+import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 
 interface AIAnalysisPageProps {
   onNavigate: (page: PageType) => void;
+}
+
+// Two-skill summary (Thuyết trình + Phản biện) shown atop a document's evaluation.
+function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: number; rebuttal: number; hasQA: boolean; onPractice: () => void }) {
+  const items = [
+    { sk: SKILLS.present, value: present, empty: present <= 0, hint: 'Tổng hợp từ phân tích tài liệu' },
+    { sk: SKILLS.rebuttal, value: hasQA ? rebuttal : 0, empty: !hasQA, hint: hasQA ? 'Từ phiên luyện Q&A của bạn' : 'Chưa luyện Q&A · điểm = 0' },
+  ];
+  return (
+    <div className="grid sm:grid-cols-2 gap-4 mb-6">
+      {SKILL_ORDER.map((id) => {
+        const it = items[id === 'present' ? 0 : 1];
+        const sk = it.sk;
+        return (
+          <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 18, borderRadius: 16, background: '#fff', border: '2px solid var(--tc-border-soft)', boxShadow: 'var(--tc-shadow-card)' }}>
+            <ScoreRing value={it.empty ? 0 : it.value} max={10} size={76} ring1={sk.ring1} ring2={sk.ring2} id={`an-${id}`} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
+                <div style={{ width: 26, height: 26, borderRadius: 8, background: sk.soft, color: sk.accent, display: 'grid', placeItems: 'center' }}>
+                  <TCIcon name={sk.icon} size={15} />
+                </div>
+                <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>Kỹ năng {sk.name}</h3>
+              </div>
+              <p style={{ fontSize: 12.5, color: 'var(--tc-text-3)', lineHeight: 1.45, margin: 0 }}>{it.hint}</p>
+              {id === 'rebuttal' && !hasQA && (
+                <button onClick={onPractice} style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: sk.accent, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  Luyện phản biện ngay<TCIcon name="arrow" size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// "Đánh giá chung cho toàn bộ" — aggregate across all documents (from /analysis/overall).
+function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; loading: boolean; onBack: () => void; onNavigate: (p: PageType) => void }) {
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0 }}>
+        <TCIcon name="chevleft" size={15} />Về đánh giá tài liệu
+      </button>
+      <h1 className="text-3xl font-bold text-gray-800 mb-1">Đánh giá chung cho toàn bộ</h1>
+      <p className="text-gray-500 mb-6">Tổng hợp 2 kỹ năng trên tất cả tài liệu đã phân tích</p>
+
+      {loading ? (
+        <div className="h-40 rounded-2xl bg-gray-100 animate-pulse" />
+      ) : !overall || overall.documents.length === 0 ? (
+        <EmptyState
+          icon={<Brain className="w-7 h-7" />}
+          title="Chưa có dữ liệu tổng hợp"
+          description="Hãy phân tích ít nhất một tài liệu để xem đánh giá chung."
+          actionLabel="Tải tài liệu lên"
+          onAction={() => onNavigate('upload')}
+          gradient="from-purple-500 to-indigo-600"
+        />
+      ) : (
+        <>
+          <div style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 24 }}>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 26, flexWrap: 'wrap' }}>
+              <div style={{ textAlign: 'center', flexShrink: 0 }}>
+                <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>{overall.overall}</div>
+                <div style={{ fontSize: 13, color: 'rgba(219,234,254,.9)', marginTop: 4, fontWeight: 600 }}>Đánh giá chung /10</div>
+              </div>
+              <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,.18)' }} />
+              <div style={{ flex: 1, minWidth: 260 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                  <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>Mức {overall.verdict}</h3>
+                </div>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
+                    <TCIcon name="presentation" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Thuyết trình</span><strong style={{ fontSize: 14, fontWeight: 800 }}>{overall.present.avg}</strong>
+                  </div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
+                    <TCIcon name="message" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Phản biện</span><strong style={{ fontSize: 14, fontWeight: 800 }}>{overall.rebuttal.avg}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h2 className="text-lg font-bold text-gray-800 mb-3">Đánh giá riêng từng tài liệu</h2>
+          <div className="space-y-3">
+            {overall.documents.map((d: any) => (
+              <div key={d.documentId} className="flex flex-wrap items-center gap-4 p-4 bg-white rounded-xl border border-gray-100">
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-semibold text-gray-800 truncate">{d.name}</h4>
+                  <p className="text-xs text-gray-400">Đánh giá chung {d.overall}/10 · {verdictBand(d.overall)}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Chip bg={SKILLS.present.soft} fg={SKILLS.present.chipFg} icon="presentation">Thuyết trình {d.present}</Chip>
+                  {d.hasQAPractice
+                    ? <Chip bg={SKILLS.rebuttal.soft} fg={SKILLS.rebuttal.chipFg} icon="message">Phản biện {d.rebuttal}</Chip>
+                    : <Chip bg="#F3F4F6" fg="#9CA3AF" icon="message">Phản biện 0 · chưa luyện</Chip>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 const analysisModeCopy = {
@@ -100,7 +206,7 @@ function ScaleLegend({ items }: { items: { range: string; label: string; color: 
     <div className="flex flex-wrap gap-2">
       {items.map((i) => (
         <span key={i.range} className={`text-xs px-2.5 py-1 rounded-full font-medium ${i.color}`}>
-          {i.range} — {i.label}
+          {i.range} · {i.label}
         </span>
       ))}
     </div>
@@ -144,6 +250,17 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [view, setView] = useState<'doc' | 'overall'>('doc');
+  const [overall, setOverall] = useState<any>(null);
+  const [overallLoading, setOverallLoading] = useState(false);
+
+  const openOverall = async () => {
+    setView('overall');
+    if (overall) return;
+    setOverallLoading(true);
+    try { setOverall(await analysisAPI.getOverall()); } catch { /* shown as empty */ }
+    setOverallLoading(false);
+  };
 
   const fetchAnalysis = async (isManualRefresh = false) => {
     if (isManualRefresh) setIsRefreshing(true);
@@ -197,6 +314,10 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     );
   }
 
+  if (view === 'overall') {
+    return <OverallView overall={overall} loading={overallLoading} onBack={() => setView('doc')} onNavigate={onNavigate} />;
+  }
+
   if (error || !analysisData) {
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -213,8 +334,14 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   }
 
   const { overallScore, report, content, performance, qaScore, previousScore, extraction } = analysisData;
+  const presentScore = analysisData.presentScore ?? 0;
+  const rebuttalScore = analysisData.rebuttalScore ?? 0;
+  const hasQAPractice = analysisData.hasQAPractice ?? false;
   const mode = analysisData.presentationMode || 'thesis_defense';
   const modeCopy = analysisModeCopy[mode as keyof typeof analysisModeCopy] || analysisModeCopy.thesis_defense;
+  const sessionType = SESSION_TYPES[mode as keyof typeof SESSION_TYPES] || SESSION_TYPES.thesis_defense;
+  const docTheme = getModeTheme(mode);
+  const docName = analysisData.documentName || analysisData.document?.name || '';
   const improvement = previousScore ? (overallScore - previousScore).toFixed(1) : '0';
   const mediaAnalysis = performance?.mediaAnalysis;
   const mediaWarnings: string[] = mediaAnalysis?.warnings || [];
@@ -228,23 +355,52 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
-      <div className="flex items-start justify-between mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-1">AI Phân tích & Chấm điểm</h1>
-          <p className="text-gray-500">Đánh giá toàn diện theo 4 nhóm tiêu chí chuyên sâu</p>
+      {/* Header — ThesisCore prototype style */}
+      <button onClick={() => onNavigate('dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
+        <TCIcon name="chevleft" size={15} />Quay về bảng điều khiển
+      </button>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, marginBottom: 22, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center', flex: 1, minWidth: 0 }}>
+          <div style={{ width: 48, height: 48, borderRadius: 14, background: docTheme.gradient, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0 }}>
+            <TCIcon name="brain" size={22} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
+              <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>Nhận xét tài liệu</h1>
+              <Chip bg={docTheme.chipBg} fg={docTheme.chipFg} icon={sessionType.icon}>{sessionType.name}</Chip>
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--tc-text-4)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {docName ? `${docName} · ` : ''}Đánh giá trên 2 kỹ năng: thuyết trình & phản biện
+            </p>
+          </div>
         </div>
-        <motion.button
-          onClick={handleRefresh}
-          className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors"
-          whileTap={{ scale: 0.96 }}
-        >
-          <motion.div animate={isRefreshing ? { rotate: 360 } : {}} transition={{ duration: 0.8, repeat: isRefreshing ? Infinity : 0, ease: 'linear' }}>
-            <RefreshCw size={15} />
-          </motion.div>
-          {isRefreshing ? 'Đang phân tích...' : 'Phân tích lại'}
-        </motion.button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          <motion.button
+            onClick={handleRefresh}
+            className="flex items-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors"
+            whileTap={{ scale: 0.96 }}
+          >
+            <motion.div animate={isRefreshing ? { rotate: 360 } : {}} transition={{ duration: 0.8, repeat: isRefreshing ? Infinity : 0, ease: 'linear' }}>
+              <RefreshCw size={15} />
+            </motion.div>
+            {isRefreshing ? 'Đang phân tích...' : 'Phân tích lại'}
+          </motion.button>
+          <PrimaryButton onClick={() => onNavigate('qa')} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message">
+            Luyện phản biện
+          </PrimaryButton>
+        </div>
       </div>
+
+      {/* View toggle: this document vs overall-across-all */}
+      <div className="inline-flex p-1 bg-gray-100 rounded-xl gap-1 mb-6">
+        <button onClick={() => setView('doc')} className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${view === 'doc' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'}`}>Tài liệu này</button>
+        <button onClick={openOverall} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-500 hover:text-gray-700 transition-all">Đánh giá chung toàn bộ</button>
+      </div>
+
+      {/* Two-skill summary for this document */}
+      <TwoSkillSummary present={presentScore} rebuttal={rebuttalScore} hasQA={hasQAPractice} onPractice={() => onNavigate('qa')} />
+
+      <h2 className="text-sm font-bold uppercase tracking-wide text-gray-400 mb-3">Chi tiết phân tích tài liệu</h2>
 
       {/* Overall Score Banner */}
       <motion.div
@@ -363,7 +519,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-lg bg-orange-50 border border-orange-100">
               <AlertCircle className="w-4 h-4 text-orange-600 flex-shrink-0 mt-0.5" />
               <p className="text-xs text-orange-700">
-                Tài liệu dài ({extraction.totalChars?.toLocaleString?.() || '?'} ký tự) — AI chỉ đọc 150,000 ký tự đầu. Kết quả có thể chưa bao quát phần cuối.
+                Tài liệu dài ({extraction.totalChars?.toLocaleString?.() || '?'} ký tự). AI chỉ đọc 150,000 ký tự đầu, kết quả có thể chưa bao quát phần cuối.
               </p>
             </div>
           )}
@@ -573,7 +729,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
                   <Info className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
                   <div>
                     <p className="text-sm font-semibold text-amber-800 mb-1">
-                      Bạn chưa upload video — phần Phong thái không được tính điểm.
+                      Bạn chưa upload video, phần Phong thái không được tính điểm.
                     </p>
                     <p className="text-xs text-amber-700">
                       Điểm tổng (Overall) đã được tái phân bổ trọng số sang Báo cáo, Nội dung và Q&A. Để được đánh giá phong thái trình bày (giọng nói, body language, eye contact), hãy upload thêm video bài thuyết trình.

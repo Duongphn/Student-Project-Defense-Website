@@ -125,34 +125,59 @@ export const feedbackAPI = {
     fetchAPI('/feedback', { method: 'POST', body: JSON.stringify({ type, content }) }),
 };
 
+// ── Subjects API ─────────────────────────────────────────────────────────────
+export type SubjectOption = { id: string; label: string };
+export type MajorOption = { id: string; label: string; subjects: SubjectOption[] };
+
+export const subjectsAPI = {
+  getAll: (): Promise<MajorOption[]> => fetchAPI('/subjects'),
+};
+
 // ── Document API ───────────────────────────────────────────────────────────────
 export const documentAPI = {
   list: () => fetchAPI('/documents'),
-  upload: (file: File) => {
+  upload: (file: File, opts?: { sessionId?: string; replacesDocumentId?: string }) => {
     const form = new FormData();
     form.append('file', file);
+    if (opts?.sessionId) form.append('sessionId', opts.sessionId);
+    if (opts?.replacesDocumentId) form.append('replacesDocumentId', opts.replacesDocumentId);
     return fetchAPI('/documents/upload', { method: 'POST', body: form });
   },
   get: (id: string) => fetchAPI(`/documents/${id}`),
   delete: (id: string) => fetchAPI(`/documents/${id}`, { method: 'DELETE' }),
-  analyze: (id: string) => fetchAPI(`/documents/${id}/analyze`, { method: 'POST' }),
+  analyze: (id: string, subject?: { majorId?: string; subjectId?: string }) =>
+    fetchAPI(`/documents/${id}/analyze`, { method: 'POST', body: JSON.stringify(subject || {}) }),
   getAnalysis: (id: string) => fetchAPI(`/documents/${id}/analysis`),
+};
+
+// ── Practice Session API ─────────────────────────────────────────────────────
+export const sessionAPI = {
+  create: (type: string, title: string) =>
+    fetchAPI('/sessions', { method: 'POST', body: JSON.stringify({ type, title }) }),
+  list: () => fetchAPI('/sessions'),
+  get: (id: string) => fetchAPI(`/sessions/${encodeURIComponent(id)}`),
+  delete: (id: string) => fetchAPI(`/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
 // ── Analysis API ───────────────────────────────────────────────────────────────
 export const analysisAPI = {
   getLatest: (documentId?: string) => fetchAPI(`/analysis/latest${documentId ? `?documentId=${encodeURIComponent(documentId)}` : ''}`),
+  getOverall: () => fetchAPI('/analysis/overall'),
   getById: (id: string) => fetchAPI(`/analysis/${id}`),
 };
 
 // ── Q&A API ────────────────────────────────────────────────────────────────────
 export const qaAPI = {
-  generate: (count: number, difficulty: string, documentId?: string) =>
-    fetchAPI('/qa/generate', { method: 'POST', body: JSON.stringify({ count, difficulty, documentId }) }),
+  generate: (count: number, difficulty: string, documentId?: string, subject?: { majorId?: string; subjectId?: string }) =>
+    fetchAPI('/qa/generate', {
+      method: 'POST',
+      body: JSON.stringify({ count, difficulty, documentId, ...(subject || {}) }),
+    }),
   submitAnswer: (sessionId: string, questionIndex: number, answer: string) =>
     fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }),
   getSessions: () => fetchAPI('/qa/sessions'),
   getSession: (id: string) => fetchAPI(`/qa/sessions/${id}`),
+  getDocumentScore: (documentId: string) => fetchAPI(`/qa/document/${encodeURIComponent(documentId)}/score`),
 };
 
 // ── English API ────────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Mic, Send, ThumbsUp, ThumbsDown, Sparkles, Upload,
-  User, Bot, Trophy, RotateCcw, ChevronRight, PlayCircle,
+  User, Bot, Trophy, RotateCcw, ChevronRight, PlayCircle, Eye,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,6 +11,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
 import { EmptyState } from '@/app/components/EmptyState';
+import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
+import { SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
+import { Chip, TCIcon, PrimaryButton } from '@/app/components/thesiscore/primitives';
 
 interface QASimulatorPageProps {
   onNavigate: (page: PageType) => void;
@@ -195,6 +198,7 @@ function BetterAnswerContent({ content }: { content: string }) {
 export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const { user } = useAuth();
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [documents, setDocuments]       = useState<SourceDocument[]>([]);
   const [recentSessions, setRecentSessions] = useState<any[]>([]);
   const [selectedDocumentId, setSelectedDocumentId] = useState('');
@@ -206,9 +210,12 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [isRecording, setIsRecording]   = useState(false);
   const [showResult, setShowResult]     = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingAnswer, setPendingAnswer] = useState<string | null>(null);
+  const [reviewSession, setReviewSession] = useState<any>(null);
   const [finished, setFinished]         = useState(false);
   const [loadingQuestions, setLoadingQuestions] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
+  const [subject, setSubject] = useState<SubjectSelection>({});
   const [setupError, setSetupError] = useState('');
   const [speechError, setSpeechError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -223,7 +230,11 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
         ]);
         setDocuments(docs);
         setRecentSessions(sessions);
-        const latestDone = docs.find((doc: SourceDocument) => doc.status === 'done') || docs[0];
+        // Preselect a specific document when arriving from a practice session.
+        const preselectId = localStorage.getItem('qaPreselectDocumentId');
+        if (preselectId) localStorage.removeItem('qaPreselectDocumentId');
+        const preselect = preselectId && docs.find((doc: SourceDocument) => doc._id === preselectId);
+        const latestDone = preselect || docs.find((doc: SourceDocument) => doc.status === 'done') || docs[0];
         setSelectedDocumentId(latestDone?._id || '');
       } catch {
         setSetupError('Không tải được danh sách tài liệu.');
@@ -236,6 +247,11 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   useEffect(() => () => {
     recognitionRef.current?.stop();
   }, []);
+
+  // Auto-scroll the chat transcript to the latest turn.
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [answers.length, showResult, currentIndex, isSubmitting, pendingAnswer]);
 
   const mapQuestions = (items: any[]) => items.map((q: any, i: number) => ({
     id: String(i),
@@ -253,7 +269,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setLoadingQuestions(true);
     setSetupError('');
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       setAnswers([]);
@@ -316,19 +332,41 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     }
   };
 
+  // Read-only review of a completed session: see the questions and the answers given.
+  const openReview = async (id: string) => {
+    setLoadingQuestions(true);
+    setSetupError('');
+    try {
+      const session = await qaAPI.getSession(id);
+      setReviewSession(session);
+    } catch {
+      setSetupError('Không thể tải lại phiên Q&A. Vui lòng thử lại.');
+    } finally {
+      setLoadingQuestions(false);
+    }
+  };
+
   const currentQ = questions[currentIndex];
-  const copy = qaModeCopy[user?.presentationMode || 'thesis_defense'];
+  const qaMode: PresentationMode = user?.presentationMode === 'class_presentation' ? 'class_presentation' : 'thesis_defense';
+  const copy = qaModeCopy[qaMode];
+  const qaSessionType = SESSION_TYPES[qaMode];
+  const qaTheme = getModeTheme(qaMode);
   const progress = questions.length > 0 ? ((currentIndex + (showResult ? 1 : 0)) / questions.length) * 100 : 0;
 
   const handleSubmit = async () => {
     if (!userAnswer.trim() || !sessionId) return;
+    // Show the user's answer in the chat immediately (realtime), then wait for grading.
+    const sentAnswer = userAnswer.trim();
+    setPendingAnswer(sentAnswer);
+    setUserAnswer('');
+    setInterimTranscript('');
     setIsSubmitting(true);
     try {
-      const result = await qaAPI.submitAnswer(sessionId, currentIndex, userAnswer);
+      const result = await qaAPI.submitAnswer(sessionId, currentIndex, sentAnswer);
       const grading = result.grading;
       const answer: Answer = {
         questionId: currentQ.id,
-        userAnswer,
+        userAnswer: sentAnswer,
         aiScore: grading.aiScore,
         criteria: grading.criteria,
         aiFeedback: grading.aiFeedback,
@@ -336,7 +374,12 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       };
       setAnswers((prev) => [...prev, answer]);
       setShowResult(true);
-    } catch { /* ignore */ }
+      setPendingAnswer(null);
+    } catch {
+      // Grading failed: restore the draft so the user can retry.
+      setUserAnswer(sentAnswer);
+      setPendingAnswer(null);
+    }
     setIsSubmitting(false);
   };
 
@@ -358,7 +401,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setUserAnswer('');
     setLoadingQuestions(true);
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
     } catch { /* ignore */ }
@@ -453,6 +496,96 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     );
   }
 
+  // ── Read-only review of a completed session ──────────────────────────────────
+  if (reviewSession) {
+    const rqs: any[] = reviewSession.questions || [];
+    const answered = rqs.filter((q) => q.userAnswer);
+    const personaInitial = (qaSessionType.qaPersona || 'AI').trim()[0];
+    return (
+      <div style={{ maxWidth: 880, margin: '0 auto', padding: '24px 24px 40px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+            <button onClick={() => setReviewSession(null)} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
+              <TCIcon name="chevleft" size={16} />
+            </button>
+            <div style={{ minWidth: 0 }}>
+              <h1 style={{ fontSize: 19, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>Xem lại phiên Q&A</h1>
+              <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {reviewSession.documentId?.name || 'Tài liệu'} · {new Date(reviewSession.createdAt).toLocaleDateString('vi-VN')}
+              </p>
+            </div>
+          </div>
+          <Chip bg={qaTheme.chipBg} fg={qaTheme.chipFg} icon="message">Điểm TB {reviewSession.averageScore}/10</Chip>
+        </div>
+
+        <div style={{ background: '#FAFAFE', borderRadius: 18, border: '1px solid var(--tc-border-soft)', padding: 22, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {answered.length === 0 && (
+            <p style={{ textAlign: 'center', fontSize: 13.5, color: 'var(--tc-text-4)', margin: 0 }}>Phiên này chưa có câu trả lời nào.</p>
+          )}
+          {rqs.map((q, i) => {
+            if (!q.userAnswer) return null;
+            const fbScore = q.aiScore || 0;
+            const scoreColor = fbScore >= 8 ? '#15803D' : fbScore >= 6 ? '#1D4ED8' : '#C2410C';
+            const scoreBg = fbScore >= 8 ? '#F0FDF4' : fbScore >= 6 ? '#EFF6FF' : '#FFF7ED';
+            return (
+              <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {/* Question */}
+                <div style={{ display: 'flex', gap: 12, maxWidth: '90%' }}>
+                  <div style={{ width: 36, height: 36, borderRadius: '50%', background: qaTheme.gradient, color: '#fff', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, flexShrink: 0 }}>{personaInitial}</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--tc-text-1)' }}>Câu {i + 1} · {qaSessionType.qaPersona}</span>
+                      {q.category && <span style={{ fontSize: 11, color: 'var(--tc-text-4)' }}>{q.category}</span>}
+                    </div>
+                    <div style={{ background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: '4px 16px 16px 16px', padding: '13px 16px', fontSize: 14, color: 'var(--tc-text-1)', lineHeight: 1.55, boxShadow: 'var(--tc-shadow-xs)' }}>{q.question}</div>
+                  </div>
+                </div>
+                {/* User answer */}
+                <div style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+                  <div style={{ background: qaTheme.gradient, color: '#fff', borderRadius: '16px 4px 16px 16px', padding: '13px 16px', fontSize: 14, lineHeight: 1.55, boxShadow: `0 8px 18px -8px ${qaTheme.glow}`, whiteSpace: 'pre-wrap' }}>{q.userAnswer}</div>
+                </div>
+                {/* Feedback */}
+                <div style={{ display: 'flex', gap: 12, maxWidth: '92%' }}>
+                  <div style={{ width: 36, height: 36, borderRadius: 10, background: '#F0FDF4', color: '#16A34A', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                    <Sparkles size={17} />
+                  </div>
+                  <div style={{ background: '#fff', border: '1px solid #DCFCE7', borderRadius: 14, padding: '14px 16px', flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#15803D' }}>AI nhận xét câu trả lời</span>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: scoreBg, color: scoreColor }}>{fbScore}/10</span>
+                    </div>
+                    {q.aiFeedback && <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--tc-text-2)', lineHeight: 1.55 }}>{q.aiFeedback}</p>}
+                    {Array.isArray(q.criteria) && q.criteria.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 11, padding: 12, background: '#FAFAFE', borderRadius: 12, border: '1px solid var(--tc-border-soft)' }}>
+                        {q.criteria.map((c: CriterionScore, ci: number) => (
+                          <CriterionBar key={c.key} criterion={c} delay={ci * 0.04} />
+                        ))}
+                      </div>
+                    )}
+                    {q.betterAnswer && (
+                      <details style={{ marginTop: 12 }}>
+                        <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#15803D', listStyle: 'none' }}>✨ Xem gợi ý câu trả lời tốt hơn</summary>
+                        <div style={{ marginTop: 10, padding: 12, background: '#F0FDF4', borderRadius: 12, border: '1px solid #DCFCE7', maxHeight: 320, overflowY: 'auto' }}>
+                          <BetterAnswerContent content={q.betterAnswer} />
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
+          <button onClick={() => setReviewSession(null)} style={{ padding: '11px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+            Quay lại
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!hasStarted) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -490,6 +623,10 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 gradient="from-indigo-500 to-blue-600"
               />
             )}
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-gray-700">Ngành / Môn học (tùy chọn)</p>
+              <SubjectSelector value={subject} onChange={setSubject} disabled={loadingQuestions} />
+            </div>
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
               <Button onClick={generateSession} disabled={!selectedDocumentId} className="bg-gradient-to-r from-blue-600 to-purple-600">
@@ -529,6 +666,11 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                                 <p className="text-xs text-amber-600 mt-0.5">
                                   {answered}/{total} câu đã trả lời · {new Date(session.createdAt).toLocaleDateString('vi-VN')}
                                 </p>
+                                {session.subjectLabel && (
+                                  <span className="mt-1 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                                    {session.subjectLabel}
+                                  </span>
+                                )}
                               </div>
                               <motion.button
                                 onClick={() => resumeSession(session._id)}
@@ -551,18 +693,29 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                       <h3 className="text-sm font-semibold text-gray-700 mb-2">Lịch sử Q&A</h3>
                       <div className="space-y-2">
                         {completed.slice(0, 5).map((session: any) => (
-                          <div
+                          <button
                             key={session._id}
-                            className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm"
+                            onClick={() => openReview(session._id)}
+                            className="w-full flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-left hover:border-blue-200 hover:bg-blue-50/40 transition-colors"
                           >
-                            <span className="text-gray-600 truncate mr-2">
-                              {session.documentId?.name || 'Tài liệu cũ'} -{' '}
-                              {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                            <div className="flex-1 min-w-0 mr-2">
+                              <span className="text-gray-600 truncate block">
+                                {session.documentId?.name || 'Tài liệu cũ'} -{' '}
+                                {new Date(session.createdAt).toLocaleDateString('vi-VN')}
+                              </span>
+                              {session.subjectLabel && (
+                                <span className="mt-0.5 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                                  {session.subjectLabel}
+                                </span>
+                              )}
+                            </div>
+                            <span className="flex items-center gap-2 flex-shrink-0">
+                              <span className="font-semibold text-blue-600">{session.averageScore}/10</span>
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500">
+                                <Eye size={13} /> Xem lại
+                              </span>
                             </span>
-                            <span className="font-semibold text-blue-600 flex-shrink-0">
-                              {session.averageScore}/10
-                            </span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -630,15 +783,27 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                     </div>
                     <ScoreBadge score={a.aiScore} />
                   </div>
-                  {/* Mini criteria grid */}
-                  <div className="grid grid-cols-5 gap-1.5">
+                  {/* Criteria breakdown — full labels + sublabel + bar (not just one word) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
                     {a.criteria.map((c) => (
-                      <div key={c.key} className="text-center">
-                        <div className={`text-xs font-bold mb-0.5 ${c.score >= 80 ? 'text-green-600' : c.score >= 65 ? 'text-blue-600' : 'text-orange-500'}`}>{c.score}</div>
-                        <div className="text-[10px] text-gray-400 leading-tight">{c.label.split(' ')[0]}</div>
+                      <div key={c.key} className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2">
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <span className="text-xs font-semibold text-gray-700 leading-tight">{c.label}</span>
+                          <span className={`text-xs font-bold flex-shrink-0 ${c.score >= 80 ? 'text-green-600' : c.score >= 65 ? 'text-blue-600' : 'text-orange-500'}`}>{c.score}/100</span>
+                        </div>
+                        {c.sublabel && <p className="text-[11px] text-gray-400 leading-tight mb-1.5">{c.sublabel}</p>}
+                        <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full ${c.score >= 80 ? 'bg-green-500' : c.score >= 65 ? 'bg-blue-500' : 'bg-orange-400'}`} style={{ width: `${c.score}%` }} />
+                        </div>
                       </div>
                     ))}
                   </div>
+                  {a.aiFeedback && (
+                    <div className="rounded-lg bg-blue-50 border border-blue-100 px-3 py-2">
+                      <p className="text-xs font-semibold text-blue-700 mb-0.5">Nhận xét của giám khảo</p>
+                      <p className="text-xs text-gray-600 leading-relaxed">{a.aiFeedback}</p>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -657,354 +822,219 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     );
   }
 
-  // ── Main screen ──────────────────────────────────────────────────────────────
-  return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-800 mb-1">{copy.title}</h1>
-        <p className="text-gray-500">{copy.subtitle}</p>
-      </div>
+  // ── Main screen (chat transcript) ────────────────────────────────────────────
+  const transcript: Array<
+    | { kind: 'q'; q: Question; i: number }
+    | { kind: 'a'; text: string }
+    | { kind: 'fb'; ans: Answer }
+  > = [];
+  questions.forEach((q, i) => {
+    if (i > currentIndex) return;
+    transcript.push({ kind: 'q', q, i });
+    const ans = answers.find((a) => a.questionId === q.id);
+    if (ans) {
+      transcript.push({ kind: 'a', text: ans.userAnswer });
+      transcript.push({ kind: 'fb', ans });
+    }
+  });
 
-      {/* Progress */}
-      <motion.div layout className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-6">
-        <div className="flex items-center justify-between mb-3 text-sm">
-          <span className="font-medium text-gray-700">
-            Câu hỏi {currentIndex + 1} / {questions.length}
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="text-gray-500">{answers.length} đã trả lời</span>
-            {answers.length > 0 && (
-              <span className="font-semibold text-blue-600">Điểm TB: {avgScore}/10</span>
-            )}
+  const handleRetry = () => {
+    setAnswers((prev) => prev.slice(0, -1));
+    setShowResult(false);
+    setInterimTranscript('');
+  };
+
+  const personaInitial = (qaSessionType.qaPersona || 'AI').trim()[0];
+
+  return (
+    <div style={{ maxWidth: 880, margin: '0 auto', padding: '24px 24px 32px', display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 64px)' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+          <button onClick={() => onNavigate('dashboard')} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
+            <TCIcon name="chevleft" size={16} />
+          </button>
+          <div style={{ width: 44, height: 44, borderRadius: 13, background: qaTheme.gradient, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0, boxShadow: `0 10px 22px -8px ${qaTheme.glow}` }}>
+            <TCIcon name="message" size={20} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
+              <h1 style={{ fontSize: 19, fontWeight: 800, margin: 0, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>{qaSessionType.qaPersona}</h1>
+              <Chip bg={qaTheme.chipBg} fg={qaTheme.chipFg} icon={qaSessionType.icon}>{qaSessionType.name}</Chip>
+            </div>
+            <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: '2px 0 0' }}>{qaSessionType.qaPersonaDesc}</p>
           </div>
         </div>
-        <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
-          <motion.div
-            className="bg-gradient-to-r from-blue-600 to-purple-600 h-2.5 rounded-full"
-            animate={{ width: `${progress}%` }}
-            transition={{ duration: 0.5, ease: 'easeOut' }}
-          />
-        </div>
-        <div className="flex gap-2 mt-3">
-          {questions.map((q, i) => {
-            const answered  = answers.some((a) => a.questionId === q.id);
-            const isCurrent = i === currentIndex;
+        <Chip bg="#F3F4F6" fg="var(--tc-text-2)" icon="message">{Math.min(currentIndex + 1, questions.length)}/{questions.length} câu hỏi</Chip>
+      </div>
+
+      {/* Panelist roster — one chip per question */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        {questions.map((q, i) => {
+          const answered = answers.some((a) => a.questionId === q.id);
+          const isCurrent = i === currentIndex;
+          return (
+            <div key={q.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px', borderRadius: 999, background: isCurrent ? qaTheme.soft : '#F9FAFB', border: `1px solid ${isCurrent ? qaTheme.accent : 'var(--tc-border-soft)'}`, opacity: answered || isCurrent ? 1 : 0.55, transition: 'all .25s' }}>
+              <div style={{ width: 22, height: 22, borderRadius: '50%', background: answered ? '#22C55E' : qaTheme.gradient, color: '#fff', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 700 }}>{i + 1}</div>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--tc-text-2)' }}>{q.category || `Câu ${i + 1}`}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Chat transcript */}
+      <div style={{ flex: 1, overflowY: 'auto', background: '#FAFAFE', borderRadius: 18, border: '1px solid var(--tc-border-soft)', padding: 22, display: 'flex', flexDirection: 'column', gap: 16, minHeight: 320 }}>
+        {transcript.map((t, ti) => {
+          if (t.kind === 'q') {
+            const cfg = difficultyConfig[t.q.difficulty];
+            const isActive = t.i === currentIndex && !showResult;
             return (
-              <div
-                key={q.id}
-                className={`flex-1 h-1.5 rounded-full transition-all ${
-                  answered ? 'bg-green-500' : isCurrent ? 'bg-blue-600' : 'bg-gray-200'
-                }`}
-              />
-            );
-          })}
-        </div>
-      </motion.div>
-
-      {/* Question Card */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={currentIndex}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          transition={{ duration: 0.3 }}
-        >
-          <Card className="mb-5 border-blue-100 bg-gradient-to-br from-blue-50/50 to-white">
-            <CardHeader>
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center flex-shrink-0 shadow-sm">
-                  <Bot className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <CardTitle className="text-base text-gray-800">{copy.asker}</CardTitle>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${difficultyConfig[currentQ.difficulty].bg} ${difficultyConfig[currentQ.difficulty].color}`}>
-                      {difficultyConfig[currentQ.difficulty].label}
-                    </span>
-                    <span className="text-xs text-gray-400 px-2 py-0.5 bg-gray-100 rounded-full">{currentQ.category}</span>
+              <div key={`q-${t.i}`} style={{ display: 'flex', gap: 12, maxWidth: '90%' }}>
+                <div style={{ width: 36, height: 36, borderRadius: '50%', background: qaTheme.gradient, color: '#fff', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, flexShrink: 0 }}>{personaInitial}</div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--tc-text-1)' }}>{qaSessionType.qaPersona}</span>
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${cfg.bg} ${cfg.color}`}>{cfg.label}</span>
+                    <span style={{ fontSize: 11, color: 'var(--tc-text-4)' }}>{t.q.category}</span>
                   </div>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="bg-white p-5 rounded-xl border-l-4 border-blue-500 shadow-sm">
-                <p className="text-gray-800 leading-relaxed">{currentQ.question}</p>
-                {currentQ.quote && (
-                  <div className="mt-3 pt-3 border-t border-gray-100">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs font-semibold text-gray-500">Trích dẫn từ tài liệu:</span>
-                      {currentQ.quoteVerified === false && (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">
-                          ⚠ AI chưa xác thực trích dẫn
+                  <div style={{ background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: '4px 16px 16px 16px', padding: '13px 16px', fontSize: 14, color: 'var(--tc-text-1)', lineHeight: 1.55, boxShadow: 'var(--tc-shadow-xs)' }}>
+                    {t.q.question}
+                    {t.q.quote && (
+                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--tc-border-soft)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--tc-text-4)' }}>Trích dẫn từ tài liệu</span>
+                          {t.q.quoteVerified === false && (
+                            <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 999, background: '#FEF3C7', color: '#B45309', fontWeight: 600 }}>AI chưa xác thực</span>
+                          )}
+                        </div>
+                        <p style={{ margin: 0, fontSize: 13, fontStyle: 'italic', color: 'var(--tc-text-3)', lineHeight: 1.5 }}>"{t.q.quote}"</p>
+                      </div>
+                    )}
+                  </div>
+                  {isActive && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 11, color: 'var(--tc-text-4)' }}>Gợi ý cấu trúc:</span>
+                      {copy.hint.map((step, hi) => (
+                        <span key={step} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          {hi > 0 && <span style={{ color: '#D1D5DB', fontSize: 11 }}>→</span>}
+                          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: '#F3F4F6', color: 'var(--tc-text-3)' }}>{step}</span>
                         </span>
-                      )}
+                      ))}
                     </div>
-                    <p className="text-sm italic text-gray-600 leading-relaxed">"{currentQ.quote}"</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Hint: Claim → Evidence → Reasoning */}
-              <div className="mt-3 flex items-center gap-2 flex-wrap">
-                <span className="text-xs text-gray-400">Gợi ý cấu trúc:</span>
-                {copy.hint.map((step, i) => (
-                  <span key={step} className="flex items-center gap-1">
-                    {i > 0 && <span className="text-gray-300 text-xs">→</span>}
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{step}</span>
-                  </span>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </AnimatePresence>
-
-      {/* Answer area */}
-      {!showResult && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-          <Card className="mb-5">
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
-                  <User className="w-4 h-4 text-gray-600" />
-                </div>
-                <div>
-                  <CardTitle className="text-base">Câu trả lời của bạn</CardTitle>
-                  <CardDescription>Trả lời bằng văn bản hoặc giọng nói</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                placeholder="Nhập câu trả lời của bạn... Hãy trả lời rõ ràng, có số liệu cụ thể nếu có thể."
-                value={userAnswer}
-                onChange={(e) => setUserAnswer(e.target.value)}
-                className="min-h-[140px] resize-none mb-4"
-              />
-              {interimTranscript && (
-                <p className="mb-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-700">
-                  Đang nhận dạng: {interimTranscript}
-                </p>
-              )}
-              {speechError && (
-                <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
-                  {speechError}
-                </p>
-              )}
-              <div className="flex items-center justify-between">
-                <motion.button
-                  onClick={toggleRecording}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition-all ${
-                    isRecording
-                      ? 'bg-red-50 text-red-600 border-red-200'
-                      : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-blue-300 hover:text-blue-600'
-                  }`}
-                  whileTap={{ scale: 0.97 }}
-                >
-                  <motion.div animate={isRecording ? { scale: [1, 1.2, 1] } : {}} transition={{ duration: 1, repeat: Infinity }}>
-                    <Mic className="w-4 h-4" />
-                  </motion.div>
-                  {isRecording ? 'Đang ghi âm...' : 'Ghi âm trả lời'}
-                </motion.button>
-
-                <motion.button
-                  onClick={handleSubmit}
-                  disabled={!userAnswer.trim() || isSubmitting}
-                  className="flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-semibold rounded-lg shadow-md shadow-blue-200 hover:shadow-lg transition-all disabled:opacity-50"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      AI đang chấm...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      Gửi câu trả lời
-                    </>
                   )}
-                </motion.button>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      )}
-
-      {/* AI Feedback */}
-      <AnimatePresence>
-        {showResult && answers.length > 0 && (
-          <motion.div
-            key="feedback"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.35 }}
-            className="space-y-5 mb-6"
-          >
-            <Card className="border-purple-100 overflow-hidden">
-              {/* Header with overall score */}
-              <div className="bg-gradient-to-r from-purple-600 to-blue-600 px-6 py-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-white">
-                    <Sparkles className="w-5 h-5" />
-                    <span className="font-semibold">Đánh giá từ AI Giám khảo</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 bg-white/20 rounded-xl px-4 py-2">
-                    <span className="text-white text-2xl font-bold">{answers[answers.length - 1].aiScore}</span>
-                    <span className="text-white/70 text-sm">/10</span>
-                  </div>
                 </div>
               </div>
-
-              <CardContent className="pt-5 space-y-5">
-                {/* User answer */}
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <User size={15} className="text-gray-500" />
-                    <h4 className="text-sm font-semibold text-gray-700">Câu trả lời của bạn:</h4>
-                  </div>
-                  <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 text-sm text-gray-700 leading-relaxed">
-                    {answers[answers.length - 1].userAnswer}
-                  </div>
+            );
+          }
+          if (t.kind === 'a') {
+            return (
+              <div key={`a-${ti}`} style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+                <div style={{ background: qaTheme.gradient, color: '#fff', borderRadius: '16px 4px 16px 16px', padding: '13px 16px', fontSize: 14, lineHeight: 1.55, boxShadow: `0 8px 18px -8px ${qaTheme.glow}`, whiteSpace: 'pre-wrap' }}>{t.text}</div>
+              </div>
+            );
+          }
+          // feedback
+          const fbScore = t.ans.aiScore;
+          const scoreColor = fbScore >= 8 ? '#15803D' : fbScore >= 6 ? '#1D4ED8' : '#C2410C';
+          const scoreBg = fbScore >= 8 ? '#F0FDF4' : fbScore >= 6 ? '#EFF6FF' : '#FFF7ED';
+          return (
+            <div key={`fb-${ti}`} style={{ display: 'flex', gap: 12, maxWidth: '92%' }}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: '#F0FDF4', color: '#16A34A', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                <Sparkles size={17} />
+              </div>
+              <div style={{ background: '#fff', border: '1px solid #DCFCE7', borderRadius: 14, padding: '14px 16px', flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: '#15803D' }}>AI nhận xét câu trả lời</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: scoreBg, color: scoreColor }}>{fbScore}/10</span>
                 </div>
-
-                {/* ── Criteria breakdown ── */}
-                <div>
-                  <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                    <span className="w-5 h-5 bg-purple-100 rounded-full flex items-center justify-center text-purple-600 text-xs">📊</span>
-                    Điểm theo tiêu chí chấm điểm phản biện:
-                  </h4>
-                  <div className="space-y-3 p-4 bg-gray-50 rounded-xl border border-gray-100">
-                    {answers[answers.length - 1].criteria.map((c, i) => (
-                      <CriterionBar key={c.key} criterion={c} delay={i * 0.07} />
+                {t.ans.aiFeedback && (
+                  <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--tc-text-2)', lineHeight: 1.55 }}>{t.ans.aiFeedback}</p>
+                )}
+                {t.ans.criteria.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 11, padding: 12, background: '#FAFAFE', borderRadius: 12, border: '1px solid var(--tc-border-soft)' }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--tc-text-4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Điểm theo tiêu chí phản biện</span>
+                    {t.ans.criteria.map((c, ci) => (
+                      <CriterionBar key={c.key} criterion={c} delay={ci * 0.05} />
                     ))}
                   </div>
-                </div>
-
-                {/* Feedback */}
-                <div>
-                  <h4 className="text-sm font-semibold text-gray-700 mb-2">📝 Nhận xét của giám khảo:</h4>
-                  <div className="p-4 bg-blue-50 rounded-xl border-l-4 border-blue-500 text-sm text-gray-700 leading-relaxed">
-                    {answers[answers.length - 1].aiFeedback}
-                  </div>
-                </div>
-
-                {/* Better answer */}
-                <div>
-                  <h4 className="text-sm font-semibold text-gray-700 mb-2">✨ Gợi ý câu trả lời tốt hơn:</h4>
-                  <div className="p-4 bg-green-50 rounded-xl border-l-4 border-green-500 max-h-[340px] overflow-y-auto">
-                    <BetterAnswerContent content={answers[answers.length - 1].betterAnswer} />
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="flex items-center justify-between pt-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400">Đánh giá hữu ích?</span>
-                    <button className="p-2 hover:bg-green-50 rounded-lg transition-colors">
-                      <ThumbsUp size={16} className="text-gray-400 hover:text-green-600" />
-                    </button>
-                    <button className="p-2 hover:bg-red-50 rounded-lg transition-colors">
-                      <ThumbsDown size={16} className="text-gray-400 hover:text-red-500" />
-                    </button>
-                  </div>
-                  <div className="flex gap-3">
-                    <Button variant="outline" size="sm" onClick={() => setShowResult(false)}>
-                      Trả lời lại
-                    </Button>
-                    <motion.button
-                      onClick={handleNext}
-                      className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-semibold rounded-lg shadow-md"
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      {currentIndex < questions.length - 1 ? 'Câu tiếp theo' : 'Hoàn thành'}
-                      <ChevronRight size={16} />
-                    </motion.button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Question list */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Danh sách câu hỏi</CardTitle>
-          <CardDescription>AI tạo {questions.length} câu hỏi phản biện dựa trên tài liệu của bạn</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2.5">
-            {questions.map((q, i) => {
-              const answered  = answers.some((a) => a.questionId === q.id);
-              const isCurrent = i === currentIndex;
-              const cfg       = difficultyConfig[q.difficulty];
-              const ans       = answers.find((a) => a.questionId === q.id);
-              return (
-                <div
-                  key={q.id}
-                  className={`p-4 rounded-xl border-2 transition-all ${
-                    isCurrent  ? 'border-blue-400 bg-blue-50/50 shadow-sm'
-                    : answered ? 'border-green-200 bg-green-50/30'
-                    : 'border-gray-100 bg-white'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <span className="text-xs font-bold text-gray-400">#{i + 1}</span>
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cfg.bg} ${cfg.color}`}>{cfg.label}</span>
-                        <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{q.category}</span>
-                      </div>
-                      <p className="text-sm text-gray-700 leading-relaxed">{q.question}</p>
-
-                      {/* Mini criteria chips when answered */}
-                      {answered && ans && (
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {ans.criteria.map((c) => (
-                            <span
-                              key={c.key}
-                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-                                c.score >= 80 ? 'bg-green-100 text-green-700'
-                                : c.score >= 65 ? 'bg-blue-100 text-blue-700'
-                                : 'bg-orange-100 text-orange-600'
-                              }`}
-                            >
-                              {c.label.split(' ')[0]} {c.score}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                )}
+                {t.ans.betterAnswer && (
+                  <details style={{ marginTop: 12 }}>
+                    <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#15803D', listStyle: 'none' }}>✨ Xem gợi ý câu trả lời tốt hơn</summary>
+                    <div style={{ marginTop: 10, padding: 12, background: '#F0FDF4', borderRadius: 12, border: '1px solid #DCFCE7', maxHeight: 320, overflowY: 'auto' }}>
+                      <BetterAnswerContent content={t.ans.betterAnswer} />
                     </div>
-
-                    {answered && ans && (
-                      <div className="flex-shrink-0">
-                        <ScoreBadge score={ans.aiScore} />
-                      </div>
-                    )}
-                    {isCurrent && !answered && (
-                      <div className="flex-shrink-0 text-blue-600 text-xs font-semibold bg-blue-100 px-2.5 py-1 rounded-full">
-                        Hiện tại
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                  </details>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {pendingAnswer && (
+          <div style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+            <div style={{ background: qaTheme.gradient, color: '#fff', borderRadius: '16px 4px 16px 16px', padding: '13px 16px', fontSize: 14, lineHeight: 1.55, boxShadow: `0 8px 18px -8px ${qaTheme.glow}`, whiteSpace: 'pre-wrap' }}>{pendingAnswer}</div>
           </div>
-        </CardContent>
-      </Card>
-
-      <div className="flex justify-between mt-6">
-        <Button variant="outline" onClick={() => onNavigate('analysis')}>← Xem phân tích AI</Button>
-        <Button variant="outline" onClick={() => onNavigate('dashboard')}>Về Dashboard</Button>
+        )}
+        {isSubmitting && (
+          <div style={{ display: 'flex', gap: 12 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: '#F0FDF4', color: '#16A34A', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <Sparkles size={17} />
+            </div>
+            <div style={{ background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 14, padding: '13px 16px', fontSize: 13, color: 'var(--tc-text-3)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span className="w-4 h-4 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
+              AI đang chấm câu trả lời…
+            </div>
+          </div>
+        )}
+        <div ref={chatEndRef} />
       </div>
+
+      {/* Composer / advance */}
+      {showResult ? (
+        <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <button onClick={handleRetry} style={{ padding: '12px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+            Trả lời lại
+          </button>
+          <PrimaryButton onClick={handleNext} gradient={qaTheme.gradient} icon={currentIndex < questions.length - 1 ? 'arrow' : 'check'}>
+            {currentIndex < questions.length - 1 ? 'Câu tiếp theo' : 'Hoàn thành'}
+          </PrimaryButton>
+        </div>
+      ) : (
+        <>
+          {(interimTranscript || speechError) && (
+            <div style={{ marginTop: 12 }}>
+              {interimTranscript && <p style={{ margin: 0, borderRadius: 10, background: '#EFF6FF', padding: '8px 12px', fontSize: 13, color: '#1D4ED8' }}>Đang nhận dạng: {interimTranscript}</p>}
+              {speechError && <p style={{ margin: '6px 0 0', borderRadius: 10, background: '#FEF2F2', padding: '8px 12px', fontSize: 13, color: '#DC2626' }}>{speechError}</p>}
+            </div>
+          )}
+          <div style={{ marginTop: 16, display: 'flex', gap: 10, alignItems: 'flex-end' }}>
+            <div style={{ flex: 1, position: 'relative' }}>
+              <textarea
+                value={userAnswer}
+                onChange={(e) => setUserAnswer(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleSubmit(); }}
+                placeholder="Nhập câu trả lời của bạn… (Ctrl/⌘ + Enter để gửi, hoặc bấm mic để trả lời bằng giọng nói)"
+                rows={2}
+                style={{ width: '100%', resize: 'none', padding: '13px 48px 13px 16px', border: '1px solid var(--tc-border-strong)', borderRadius: 14, fontSize: 14, fontFamily: 'inherit', color: 'var(--tc-text-1)', outline: 'none', lineHeight: 1.5 }}
+              />
+              <button
+                onClick={toggleRecording}
+                title="Trả lời bằng giọng nói"
+                style={{ position: 'absolute', right: 10, bottom: 12, width: 32, height: 32, borderRadius: 9, border: 0, cursor: 'pointer', background: isRecording ? '#FEE2E2' : qaTheme.soft, color: isRecording ? '#DC2626' : qaTheme.accent, display: 'grid', placeItems: 'center' }}
+              >
+                <Mic size={16} />
+              </button>
+            </div>
+            <button
+              onClick={handleSubmit}
+              disabled={!userAnswer.trim() || isSubmitting}
+              style={{ width: 48, height: 48, borderRadius: 14, border: 0, cursor: userAnswer.trim() && !isSubmitting ? 'pointer' : 'default', background: userAnswer.trim() && !isSubmitting ? qaTheme.gradient : '#E5E7EB', color: '#fff', display: 'grid', placeItems: 'center', boxShadow: userAnswer.trim() && !isSubmitting ? `0 8px 18px -6px ${qaTheme.glow}` : 'none', flexShrink: 0 }}
+            >
+              <Send size={18} />
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

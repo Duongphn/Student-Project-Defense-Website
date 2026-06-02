@@ -441,7 +441,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                 <Label htmlFor="presentationMode">Chế độ thuyết trình</Label>
                 <Select
                   value={formData.presentationMode || 'thesis_defense'}
-                  onValueChange={(v: 'thesis_defense' | 'class_presentation' | 'competition') =>
+                  onValueChange={(v: 'thesis_defense' | 'class_presentation') =>
                     setFormData({ ...formData, presentationMode: v })
                   }
                   disabled={!isEditing}
@@ -452,7 +452,6 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                   <SelectContent>
                     <SelectItem value="thesis_defense">🎓 Bảo vệ đồ án</SelectItem>
                     <SelectItem value="class_presentation">📚 Bài tập nhóm / Trên lớp</SelectItem>
-                    <SelectItem value="competition">🏆 Cuộc thi</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

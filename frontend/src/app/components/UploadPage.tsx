@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/EmptyState';
 import { documentAPI } from '@/services/api';
+import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 
 interface UploadPageProps {
   onNavigate: (page: PageType) => void;
@@ -72,6 +73,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>({});
+  const [subject, setSubject] = useState<SubjectSelection>({});
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -154,7 +156,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'analyzing' } : f)));
 
     try {
-      await documentAPI.analyze(id); // 202: phan tich chay nen, polling de cho done/error
+      await documentAPI.analyze(id, subject); // 202: phan tich chay nen, polling de cho done/error
       const finalStatus = await pollDocumentStatus(id);
       if (finalStatus === 'error') {
         throw new Error('Server bao loi trong qua trinh phan tich');
@@ -198,7 +200,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Tải tài liệu thuyết trình</h1>
-        <p className="text-gray-500">Upload slide, báo cáo, dàn ý hoặc video để AI phân tích</p>
+        <p className="text-gray-500">Tải <strong>nhiều tài liệu</strong>, mỗi tài liệu được AI chấm riêng, sau đó có <strong>đánh giá chung</strong> cho toàn bộ.</p>
       </div>
 
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
@@ -276,6 +278,12 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
           </p>
         </div>
       </motion.div>
+
+      {/* Subject selector for analysis */}
+      <div className="mb-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
+        <p className="text-sm font-medium text-gray-700 mb-3">Ngành / Môn học (tùy chọn)</p>
+        <SubjectSelector value={subject} onChange={setSubject} disabled={Boolean(activeAnalysisId)} />
+      </div>
 
       {/* File list */}
       <Card>
