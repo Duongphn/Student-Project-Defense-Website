@@ -18,6 +18,8 @@ export type PageType =
   | 'register'
   | 'forgot-password'
   | 'dashboard'
+  | 'create'
+  | 'session'
   | 'upload'
   | 'analysis'
   | 'qa'
@@ -33,7 +35,7 @@ export type { UserProfile } from '@/contexts/AuthContext';
 const AUTH_PAGES: PageType[] = ['login', 'register', 'forgot-password', 'admin'];
 // Pages with footer
 const FOOTER_PAGES: PageType[] = ['home'];
-const PROTECTED_PAGES: PageType[] = ['dashboard', 'upload', 'analysis', 'qa', 'english', 'profile', 'admin'];
+const PROTECTED_PAGES: PageType[] = ['dashboard', 'create', 'session', 'upload', 'analysis', 'qa', 'english', 'profile', 'admin'];
 
 const PAGE_PATHS: Record<PageType, string> = {
   home: '/',
@@ -41,6 +43,8 @@ const PAGE_PATHS: Record<PageType, string> = {
   register: '/register',
   'forgot-password': '/forgot-password',
   dashboard: '/dashboard',
+  create: '/create',
+  session: '/session',
   upload: '/upload',
   analysis: '/analysis',
   qa: '/qa',

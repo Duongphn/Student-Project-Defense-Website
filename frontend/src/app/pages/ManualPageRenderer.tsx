@@ -2,6 +2,8 @@ import type { UserProfile } from '@/contexts/AuthContext';
 import type { PageType } from '@/app/App';
 import { HomePage } from '@/app/components/HomePage';
 import { Dashboard } from '@/app/components/Dashboard';
+import { CreateProjectPage } from '@/app/components/CreateProjectPage';
+import { SessionDetailPage } from '@/app/components/SessionDetailPage';
 import { UploadPage } from '@/app/components/UploadPage';
 import { AIAnalysisPage } from '@/app/components/AIAnalysisPage';
 import { QASimulatorPage } from '@/app/components/QASimulatorPage';
@@ -47,6 +49,10 @@ export function ManualPageRenderer({
       return <ForgotPasswordPage onNavigate={onNavigate} />;
     case 'dashboard':
       return <Dashboard onNavigate={onNavigate} />;
+    case 'create':
+      return <CreateProjectPage onNavigate={onNavigate} />;
+    case 'session':
+      return <SessionDetailPage onNavigate={onNavigate} />;
     case 'upload':
       return <UploadPage onNavigate={onNavigate} />;
     case 'analysis':

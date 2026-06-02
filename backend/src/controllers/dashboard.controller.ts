@@ -8,6 +8,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { vocabularyData } from '../seed/vocabulary.seed';
 import { parsePagination } from '../utils/pagination';
+import { completedQAFilter } from '../utils/qaFilters';
 
 const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
   if (!progress) return 0;
@@ -19,26 +20,6 @@ const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
 
   return words.size;
 };
-
-// Một QA session được coi là "đã hoàn thành" khi mọi câu hỏi đều có userAnswer.
-// Mongo $expr cho phép so sánh số câu đã trả lời với totalQuestions trong cùng document.
-const completedQAFilter = (userId: any) => ({
-  userId,
-  $expr: {
-    $eq: [
-      {
-        $size: {
-          $filter: {
-            input: '$questions',
-            as: 'q',
-            cond: { $and: [{ $ne: ['$$q.userAnswer', ''] }, { $ne: ['$$q.userAnswer', null] }] },
-          },
-        },
-      },
-      '$totalQuestions',
-    ],
-  },
-});
 
 export const getStats = asyncHandler(async (req: AuthRequest, res: Response) => {
   const userId = req.user._id;

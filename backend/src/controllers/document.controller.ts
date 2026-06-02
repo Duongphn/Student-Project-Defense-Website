@@ -27,8 +27,17 @@ function formatFileSize(bytes: number): string {
 export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!req.file) throw ApiError.badRequest('Vui lòng chọn file để tải lên');
 
+  // Optional grouping into a practice session, and optional versioning of an
+  // edited file (replacesDocumentId) so the old version becomes score history.
+  const { sessionId, replacesDocumentId } = (req.body || {}) as {
+    sessionId?: string;
+    replacesDocumentId?: string;
+  };
+
   const doc = await DocumentModel.create({
     userId: req.user._id,
+    ...(sessionId ? { sessionId } : {}),
+    ...(replacesDocumentId ? { replacesDocumentId } : {}),
     name: req.file.originalname,
     type: getFileType(req.file.originalname),
     fileUrl: `/uploads/${req.file.filename}`,

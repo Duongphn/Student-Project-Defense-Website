@@ -2,6 +2,8 @@ import mongoose, { Schema, Document as MongoDocument } from 'mongoose';
 
 export interface IDocument extends MongoDocument {
   userId: mongoose.Types.ObjectId;
+  sessionId?: mongoose.Types.ObjectId;
+  replacesDocumentId?: mongoose.Types.ObjectId;
   name: string;
   type: 'ppt' | 'pdf' | 'video' | 'outline';
   fileUrl: string;
@@ -17,6 +19,8 @@ export interface IDocument extends MongoDocument {
 const documentSchema = new Schema<IDocument>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    sessionId: { type: Schema.Types.ObjectId, ref: 'PracticeSession', index: true },
+    replacesDocumentId: { type: Schema.Types.ObjectId, ref: 'Document' },
     name: { type: String, required: true },
     type: { type: String, enum: ['ppt', 'pdf', 'video', 'outline'], required: true },
     fileUrl: { type: String, required: true },

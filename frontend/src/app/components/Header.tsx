@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Menu, X, ChevronDown, User, LogOut,
-  LayoutDashboard, Upload, BarChart2, MessageSquare, BookOpen, Zap,
+  LayoutDashboard, BookOpen, Zap, Plus,
 } from 'lucide-react';
 import logoImg from '../../assets/0b7e64a1cc2af3c02ad0b9b4b133f6909743411c.png';
 import { PageType, UserProfile } from '../App';
@@ -17,9 +17,7 @@ interface HeaderProps {
 
 const appNavItems = [
   { label: 'Dashboard', page: 'dashboard' as PageType, icon: <LayoutDashboard size={15} /> },
-  { label: 'Tải tài liệu', page: 'upload' as PageType, icon: <Upload size={15} /> },
-  { label: 'AI Nhận xét', page: 'analysis' as PageType, icon: <BarChart2 size={15} /> },
-  { label: 'Luyện Q&A', page: 'qa' as PageType, icon: <MessageSquare size={15} /> },
+  { label: 'Tạo buổi', page: 'create' as PageType, icon: <Plus size={15} /> },
   { label: 'Tiếng Anh TT', page: 'english' as PageType, icon: <BookOpen size={15} /> },
 ];
 
