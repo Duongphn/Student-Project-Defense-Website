@@ -47,8 +47,10 @@ export function AdminFeedbackPage() {
       const data = await adminAPI.getFeedback({ page, limit, status: statusFilter, type: typeFilter });
       setItems(data.items);
       setTotal(data.total);
-    } catch (err: any) {
-      toast.error(err?.message || 'Không tải được danh sách phản hồi');
+    } catch {
+      // Load nền: lỗi để danh sách trống (empty state), không toast theo quy tắc.
+      setItems([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { adminAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { AdminUserDetailPanel } from './AdminUserDetailPanel';
+import { notify } from '@/app/lib/notify';
 
 type StatusFilter = 'all' | 'active' | 'locked';
 
@@ -38,9 +39,15 @@ export function AdminUsersPage() {
 
   const handleLockConfirm = async () => {
     if (!confirmLock) return;
-    await adminAPI.lockUser(confirmLock.id, confirmLock.lock);
-    setConfirmLock(null);
-    fetchUsers();
+    const willLock = confirmLock.lock;
+    try {
+      await adminAPI.lockUser(confirmLock.id, willLock);
+      setConfirmLock(null);
+      fetchUsers();
+      notify.success(willLock ? 'Đã khóa người dùng' : 'Đã mở khóa người dùng');
+    } catch (error) {
+      notify.error(error, 'Không thể cập nhật trạng thái người dùng. Vui lòng thử lại.');
+    }
   };
 
   const totalPages = Math.ceil(total / LIMIT);
