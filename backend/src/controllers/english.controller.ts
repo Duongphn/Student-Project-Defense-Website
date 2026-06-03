@@ -14,7 +14,7 @@ import {
   specializations,
   vocabularyData,
 } from '../seed/vocabulary.seed';
-import { DocumentEnglishSet } from '../models/DocumentEnglishSet';
+import { DocumentEnglishSet, VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
 import { DocumentModel } from '../models/Document';
 import { AIService } from '../services/ai.service';
 
@@ -234,6 +234,10 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
 export const getDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { documentId } = req.params;
 
+  if (!mongoose.isValidObjectId(documentId)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
   const document = await DocumentModel.findById(documentId);
   if (!document || String(document.userId) !== String(req.user._id)) {
     return res.status(404).json({ success: false, message: 'Document not found' });
@@ -251,6 +255,10 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
   const { documentId } = req.params;
   const force = req.query.force === 'true' || req.query.force === '1';
 
+  if (!mongoose.isValidObjectId(documentId)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
   const document = await DocumentModel.findById(documentId);
   if (!document || String(document.userId) !== String(req.user._id)) {
     return res.status(404).json({ success: false, message: 'Document not found' });
@@ -262,17 +270,12 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
     return res.json({ success: true, data: existing });
   }
 
-  // Extract text from the document file
-  let text: string;
-  try {
-    text = await AIService.extractTextFromFile(document.fileUrl, document.type);
-  } catch (err: any) {
-    return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
-  }
+  // Extract text from the document file — let genuine I/O errors propagate to asyncHandler (→ 500)
+  const text = await AIService.extractTextFromFile(document.fileUrl, document.type);
 
   // Generate vocabulary and phrases from document text
-  let vocabulary: import('../models/DocumentEnglishSet').VocabEntry[];
-  let phrases: import('../models/DocumentEnglishSet').PhraseEntry[];
+  let vocabulary: VocabEntry[];
+  let phrases: PhraseEntry[];
   try {
     ({ vocabulary, phrases } = await AIService.generateEnglishFromDocument(text));
   } catch (err: any) {
@@ -283,17 +286,10 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
     throw err;
   }
 
-  // Upsert the result
+  // Upsert the result — use $set to avoid full-document replacement stripping createdAt
   const set = await DocumentEnglishSet.findOneAndUpdate(
     { documentId },
-    {
-      userId: req.user._id,
-      documentId,
-      sourceName: document.name,
-      vocabulary,
-      phrases,
-      generatedAt: new Date(),
-    },
+    { $set: { userId: req.user._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
