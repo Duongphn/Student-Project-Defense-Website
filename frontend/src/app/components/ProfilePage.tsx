@@ -10,6 +10,7 @@ import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
+import { notify } from '@/app/lib/notify';
 
 interface ProfilePageProps {
   onNavigate: (page: PageType) => void;
@@ -183,7 +184,10 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
       setIsEditing(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    } catch { /* ignore */ }
+      notify.success('Đã lưu hồ sơ');
+    } catch (error) {
+      notify.error(error, 'Không thể lưu hồ sơ. Vui lòng thử lại.');
+    }
     setIsSaving(false);
   };
 

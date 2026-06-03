@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Badge } from '@/app/components/ui/badge';
+import { notify } from '@/app/lib/notify';
 
 interface EnglishLearningPageProps {
   onNavigate: (page: PageType) => void;
@@ -321,7 +322,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
       setLearnedWords(new Set(progress.learnedWords || []));
       setProgressTotal(progress.totalWords || progressTotal);
       setProgressPercent(progress.percentage || 0);
-    } catch {
+    } catch (e) {
       setLearnedWords((prev) => {
         const next = new Set(prev);
         if (wasLearned) next.add(word);
@@ -330,6 +331,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         return next;
       });
       setError('Không thể cập nhật tiến độ. Vui lòng thử lại.');
+      notify.error(e, 'Không thể cập nhật tiến độ. Vui lòng thử lại.');
     }
   };
 
@@ -346,11 +348,13 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
       setPhrases(data.phrases);
       setActiveFlashcard(null);
       await loadProgress(`doc:${selectedDocumentId}`, data.vocabulary.length);
+      notify.success('Đã sinh nội dung tiếng Anh');
     } catch (err: any) {
       const msg = err?.status === 422
         ? (err?.message || 'Tài liệu này không đủ nội dung chữ để sinh từ vựng')
         : (err?.message || 'Không thể sinh nội dung. Vui lòng thử lại.');
       setDocError(msg);
+      notify.error(err, msg);
       // On 422 or error, keep whatever content is showing (static or previous doc set)
     } finally {
       setDocLoading(false);

@@ -5,6 +5,7 @@ import { sessionAPI, documentAPI } from '@/services/api';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { EmptyState } from '@/app/components/EmptyState';
+import { notify } from '@/app/lib/notify';
 
 interface SessionDetailPageProps {
   onNavigate: (page: PageType) => void;
@@ -70,8 +71,10 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const final = await pollStatus(docId);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      notify.success('Phân tích hoàn tất');
     } catch (e: any) {
       setError(e?.message || 'Phân tích thất bại');
+      notify.error(e, 'Phân tích thất bại');
     } finally {
       setBusy(null);
     }
@@ -88,8 +91,10 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const final = await pollStatus(up._id);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      notify.success('Đã thêm và phân tích tài liệu');
     } catch (e: any) {
       setError(e?.message || 'Tải lên / phân tích thất bại');
+      notify.error(e, 'Tải lên / phân tích thất bại');
     } finally {
       setBusy(null);
     }
@@ -106,8 +111,10 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const final = await pollStatus(up._id);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      notify.success('Đã thay thế và phân tích tài liệu');
     } catch (e: any) {
       setError(e?.message || 'Tải lại / phân tích thất bại');
+      notify.error(e, 'Tải lại / phân tích thất bại');
     } finally {
       setBusy(null);
     }
