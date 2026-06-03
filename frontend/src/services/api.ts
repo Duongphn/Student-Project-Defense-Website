@@ -60,7 +60,11 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
   }
 
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'API Error');
+  if (!res.ok) {
+    const err = new Error(data.message || 'API Error') as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   return data.data;
 }
 

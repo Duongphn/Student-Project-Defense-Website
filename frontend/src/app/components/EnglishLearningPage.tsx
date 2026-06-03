@@ -101,7 +101,7 @@ const majorAliases: Record<string, string[]> = {
 function normalizeText(value: string) {
   return value
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
     .toLowerCase()
@@ -129,7 +129,7 @@ function pickModeSpecialization(mode?: string) {
 }
 
 function getDocId(doc: DocumentItem): string {
-  return (doc._id ?? doc.id) as string;
+  return doc._id ?? doc.id ?? '';
 }
 
 export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
@@ -251,12 +251,15 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
     }
 
     // A document is selected — fetch its set
+    let active = true; // out-of-order guard: set false on cleanup so stale responses are dropped
+
     const fetchDocSet = async () => {
       setLoading(true);
       setError('');
       setDocError('');
       try {
         const data: DocumentEnglishSet = await englishAPI.getDocumentSet(selectedDocumentId);
+        if (!active) return;
         setDocSet(data);
         setDocStatus('loaded');
         setVocabulary(data.vocabulary);
@@ -264,21 +267,23 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         setActiveFlashcard(null);
         await loadProgress(`doc:${selectedDocumentId}`, data.vocabulary.length);
       } catch (err: any) {
-        // 404 → not yet generated
-        if (err?.message?.includes('404') || err?.message?.toLowerCase().includes('not found') || err?.message?.toLowerCase().includes('chưa có')) {
+        if (!active) return;
+        // 404 → not yet generated; keep static content visible while we wait for generation
+        if (err?.status === 404) {
           setDocStatus('none');
-          // Keep static content visible while we wait for generation
         } else {
           setDocStatus('none');
           setDocError(err?.message || 'Không thể tải nội dung tài liệu.');
         }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchDocSet();
+    return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  // loadProgress and loadStaticContent are stable useCallback refs — safe to omit
   }, [selectedDocumentId]);
 
   // When level filter changes while in doc mode, re-apply locally (no API call needed)
@@ -342,8 +347,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
       setActiveFlashcard(null);
       await loadProgress(`doc:${selectedDocumentId}`, data.vocabulary.length);
     } catch (err: any) {
-      const is422 = err?.message?.includes('422') || err?.message?.toLowerCase().includes('không đủ') || err?.message?.toLowerCase().includes('insufficient');
-      const msg = is422
+      const msg = err?.status === 422
         ? (err?.message || 'Tài liệu này không đủ nội dung chữ để sinh từ vựng')
         : (err?.message || 'Không thể sinh nội dung. Vui lòng thử lại.');
       setDocError(msg);
