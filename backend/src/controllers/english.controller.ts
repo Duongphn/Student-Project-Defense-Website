@@ -13,10 +13,15 @@ import {
   specializations,
   vocabularyData,
 } from '../seed/vocabulary.seed';
+import { DocumentEnglishSet } from '../models/DocumentEnglishSet';
+
+const isDocKey = (value: string): boolean => value.startsWith('doc:');
 
 const normalizeSpecialization = (value: unknown, fallback = DEFAULT_SPECIALIZATION_ID) => {
   if (typeof value !== 'string') return fallback;
   if (value === GENERAL_SPECIALIZATION_ID || getSpecialization(value)) return value;
+  // doc:<id> keys pass through unchanged without falling back
+  if (isDocKey(value)) return value;
   return fallback;
 };
 
@@ -27,7 +32,23 @@ const getLearnedWordsForSpecialization = (
   if (!progress) return [];
   const words = progress.learnedWordsBySpecialization?.get(specialization);
   if (words) return words;
+  // doc: keys never fall back to progress.learnedWords (general pool)
+  if (isDocKey(specialization)) return [];
   return specialization === GENERAL_SPECIALIZATION_ID ? progress.learnedWords : [];
+};
+
+/**
+ * Returns totalWords for a given specialization.
+ * For doc:<id> keys, loads the DocumentEnglishSet and returns vocabulary count.
+ * For all other keys, uses the seeded vocabulary data.
+ */
+const getTotalWordsForSpecialization = async (specializationId: string): Promise<number> => {
+  if (isDocKey(specializationId)) {
+    const documentId = specializationId.slice('doc:'.length);
+    const set = await DocumentEnglishSet.findOne({ documentId }).select('vocabulary').lean();
+    return set ? set.vocabulary.length : 0;
+  }
+  return getVocabularyForSpecialization(specializationId).length;
 };
 
 const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
@@ -113,7 +134,7 @@ export const getPhrases = asyncHandler(async (req: AuthRequest, res: Response) =
 
 export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
   const specializationId = normalizeSpecialization(req.query.specialization, GENERAL_SPECIALIZATION_ID);
-  const specializationVocabulary = getVocabularyForSpecialization(specializationId);
+  const totalWords = await getTotalWordsForSpecialization(specializationId);
   let progress = await VocabularyProgress.findOne({ userId: req.user._id });
 
   if (!progress) {
@@ -121,7 +142,7 @@ export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) 
       userId: req.user._id,
       learnedWords: [],
       learnedWordsBySpecialization: new Map(),
-      totalWords: specializationVocabulary.length,
+      totalWords,
     });
   }
 
@@ -132,9 +153,9 @@ export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) 
     data: {
       learnedWords,
       specialization: specializationId,
-      totalWords: specializationVocabulary.length,
-      percentage: specializationVocabulary.length > 0
-        ? Math.round((learnedWords.length / specializationVocabulary.length) * 100)
+      totalWords,
+      percentage: totalWords > 0
+        ? Math.round((learnedWords.length / totalWords) * 100)
         : 0,
     },
   });
@@ -143,7 +164,7 @@ export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) 
 export const updateProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { word, learned = true } = req.body;
   const specializationId = normalizeSpecialization(req.body.specialization, GENERAL_SPECIALIZATION_ID);
-  const specializationVocabulary = getVocabularyForSpecialization(specializationId);
+  const totalWords = await getTotalWordsForSpecialization(specializationId);
 
   let progress = await VocabularyProgress.findOne({ userId: req.user._id });
 
@@ -152,7 +173,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
       userId: req.user._id,
       learnedWords: [],
       learnedWordsBySpecialization: new Map(),
-      totalWords: specializationVocabulary.length,
+      totalWords,
     });
   }
 
@@ -174,7 +195,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
       progress.learnedWords = updatedWords;
     }
 
-    progress.totalWords = specializationVocabulary.length;
+    progress.totalWords = totalWords;
     progress.lastUpdated = new Date();
     await progress.save();
 
@@ -183,7 +204,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
       await Activity.create({
         userId: req.user._id,
         action: `Học được ${uniqueLearnedCount} từ vựng tiếng Anh`,
-        detail: `Tiến độ chuyên ngành: ${Math.round((updatedWords.length / specializationVocabulary.length) * 100)}%`,
+        detail: `Tiến độ chuyên ngành: ${Math.round((updatedWords.length / totalWords) * 100)}%`,
         type: 'english',
       });
     }
@@ -196,9 +217,9 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
     data: {
       learnedWords,
       specialization: specializationId,
-      totalWords: specializationVocabulary.length,
-      percentage: specializationVocabulary.length > 0
-        ? Math.round((learnedWords.length / specializationVocabulary.length) * 100)
+      totalWords,
+      percentage: totalWords > 0
+        ? Math.round((learnedWords.length / totalWords) * 100)
         : 0,
     },
   });
