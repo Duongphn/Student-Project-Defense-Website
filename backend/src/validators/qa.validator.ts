@@ -7,6 +7,7 @@ export const submitAnswerSchema = z.object({
 
 export const generateQuestionsSchema = z.object({
   documentId: z.string().optional(),
+  sessionId: z.string().optional(),
   count: z.number().int().min(1).max(10).optional().default(5),
   difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).optional().default('mixed'),
   majorId: z.string().optional(),

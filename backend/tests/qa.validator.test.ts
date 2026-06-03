@@ -17,4 +17,17 @@ assert.equal(b.success && b.data.subjectId, 'ktpm');
 // majorId sai kiểu → fail.
 assert.equal(generateQuestionsSchema.safeParse({ majorId: 123 }).success, false);
 
+// sessionId hợp lệ khi là string, và optional.
+const c = generateQuestionsSchema.safeParse({ documentId: 'abc', sessionId: 'sess123' });
+assert.equal(c.success, true);
+assert.equal(c.success && c.data.sessionId, 'sess123');
+
+// Thiếu sessionId vẫn hợp lệ.
+const d = generateQuestionsSchema.safeParse({ count: 5, difficulty: 'mixed' });
+assert.equal(d.success, true);
+assert.equal(d.success && d.data.sessionId, undefined);
+
+// sessionId sai kiểu → fail.
+assert.equal(generateQuestionsSchema.safeParse({ sessionId: 999 }).success, false);
+
 console.log('qa.validator tests passed');
