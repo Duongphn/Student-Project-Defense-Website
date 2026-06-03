@@ -14,6 +14,7 @@ import { EmptyState } from '@/app/components/EmptyState';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 import { SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { Chip, TCIcon, PrimaryButton } from '@/app/components/thesiscore/primitives';
+import { notify } from '@/app/lib/notify';
 
 interface QASimulatorPageProps {
   onNavigate: (page: PageType) => void;
@@ -278,8 +279,10 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       setShowResult(false);
       setFinished(false);
       setHasStarted(true);
-    } catch {
+      notify.success('Đã tạo bộ câu hỏi');
+    } catch (e) {
       setSetupError('Không tạo được câu hỏi Q&A. Vui lòng thử lại.');
+      notify.error(e, 'Không tạo được câu hỏi Q&A. Vui lòng thử lại.');
     } finally {
       setLoadingQuestions(false);
     }
@@ -375,10 +378,11 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       setAnswers((prev) => [...prev, answer]);
       setShowResult(true);
       setPendingAnswer(null);
-    } catch {
+    } catch (e) {
       // Grading failed: restore the draft so the user can retry.
       setUserAnswer(sentAnswer);
       setPendingAnswer(null);
+      notify.error(e, 'Không chấm được câu trả lời. Vui lòng thử lại.');
     }
     setIsSubmitting(false);
   };
@@ -404,7 +408,10 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
-    } catch { /* ignore */ }
+      notify.success('Đã tạo bộ câu hỏi mới');
+    } catch (e) {
+      notify.error(e, 'Không tạo lại được câu hỏi. Vui lòng thử lại.');
+    }
     setLoadingQuestions(false);
   };
 
