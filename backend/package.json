@@ -8,6 +8,7 @@
     "test:feedback": "ts-node tests/feedback.validator.test.ts",
     "test:subjects": "ts-node tests/subjects.config.test.ts",
     "test:qa-validator": "ts-node tests/qa.validator.test.ts",
+    "test:pdf": "ts-node tests/pdfExtractor.test.ts",
     "build": "tsc",
     "start": "node dist/app.js"
   },
