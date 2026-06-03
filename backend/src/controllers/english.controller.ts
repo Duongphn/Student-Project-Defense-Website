@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Response } from 'express';
 import { VocabularyProgress, IVocabularyProgress } from '../models/VocabularyProgress';
 import { VocabularyItem } from '../models/VocabularyItem';
@@ -15,7 +16,9 @@ import {
 } from '../seed/vocabulary.seed';
 import { DocumentEnglishSet } from '../models/DocumentEnglishSet';
 
-const isDocKey = (value: string): boolean => value.startsWith('doc:');
+const DOC_KEY_PREFIX = 'doc:';
+
+const isDocKey = (value: string): boolean => value.startsWith(DOC_KEY_PREFIX);
 
 const normalizeSpecialization = (value: unknown, fallback = DEFAULT_SPECIALIZATION_ID) => {
   if (typeof value !== 'string') return fallback;
@@ -44,7 +47,8 @@ const getLearnedWordsForSpecialization = (
  */
 const getTotalWordsForSpecialization = async (specializationId: string): Promise<number> => {
   if (isDocKey(specializationId)) {
-    const documentId = specializationId.slice('doc:'.length);
+    const documentId = specializationId.slice(DOC_KEY_PREFIX.length);
+    if (!mongoose.isValidObjectId(documentId)) return 0;
     const set = await DocumentEnglishSet.findOne({ documentId }).select('vocabulary').lean();
     return set ? set.vocabulary.length : 0;
   }
