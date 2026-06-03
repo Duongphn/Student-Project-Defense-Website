@@ -172,14 +172,21 @@ export const analysisAPI = {
 
 // ── Q&A API ────────────────────────────────────────────────────────────────────
 export const qaAPI = {
-  generate: (count: number, difficulty: string, documentId?: string, subject?: { majorId?: string; subjectId?: string }) =>
+  generate: (
+    count: number,
+    difficulty: string,
+    documentId?: string,
+    subject?: { majorId?: string; subjectId?: string },
+    sessionId?: string,
+  ) =>
     fetchAPI('/qa/generate', {
       method: 'POST',
-      body: JSON.stringify({ count, difficulty, documentId, ...(subject || {}) }),
+      body: JSON.stringify({ count, difficulty, documentId, ...(subject || {}), ...(sessionId ? { sessionId } : {}) }),
     }),
   submitAnswer: (sessionId: string, questionIndex: number, answer: string) =>
     fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }),
-  getSessions: () => fetchAPI('/qa/sessions'),
+  getSessions: (sessionId?: string) =>
+    fetchAPI(`/qa/sessions${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
   getSession: (id: string) => fetchAPI(`/qa/sessions/${id}`),
   getDocumentScore: (documentId: string) => fetchAPI(`/qa/document/${encodeURIComponent(documentId)}/score`),
 };

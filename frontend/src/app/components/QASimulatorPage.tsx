@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
-import { documentAPI, qaAPI } from '@/services/api';
+import { qaAPI, sessionAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
@@ -198,6 +198,8 @@ function BetterAnswerContent({ content }: { content: string }) {
 // ── Main component ─────────────────────────────────────────────────────────────
 export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const { user } = useAuth();
+  const currentSessionId = typeof localStorage !== 'undefined' ? localStorage.getItem('currentSessionId') : null;
+  const [sessionTitle, setSessionTitle] = useState('');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [documents, setDocuments]       = useState<SourceDocument[]>([]);
@@ -221,28 +223,41 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [speechError, setSpeechError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
 
-  // Load documents from API on mount. Questions are generated after the user chooses a document.
+  // Q&A tách theo buổi: chỉ nạp tài liệu + lịch sử của buổi đang mở.
   useEffect(() => {
     const load = async () => {
+      if (!currentSessionId) { setLoadingQuestions(false); return; }
       try {
-        const [docs, sessions] = await Promise.all([
-          documentAPI.list(),
-          qaAPI.getSessions().catch(() => []),
+        const [detail, sessions] = await Promise.all([
+          sessionAPI.get(currentSessionId),
+          qaAPI.getSessions(currentSessionId).catch(() => []),
         ]);
+        setSessionTitle(detail.title || '');
+        const docs: SourceDocument[] = (detail.files || []).map(
+          (f: { documentId: string; name: string; type: string; status: string; uploadedAt: string }) => ({
+            _id: f.documentId,
+            name: f.name,
+            type: f.type,
+            status: f.status,
+            createdAt: f.uploadedAt,
+          }),
+        );
         setDocuments(docs);
         setRecentSessions(sessions);
-        // Preselect a specific document when arriving from a practice session.
+        // Preselect tài liệu khi vào từ nút "Luyện phản biện".
         const preselectId = localStorage.getItem('qaPreselectDocumentId');
         if (preselectId) localStorage.removeItem('qaPreselectDocumentId');
-        const preselect = preselectId && docs.find((doc: SourceDocument) => doc._id === preselectId);
-        const latestDone = preselect || docs.find((doc: SourceDocument) => doc.status === 'done') || docs[0];
+        const preselect = preselectId && docs.find((doc) => doc._id === preselectId);
+        const latestDone = preselect || docs.find((doc) => doc.status === 'done') || docs[0];
         setSelectedDocumentId(latestDone?._id || '');
       } catch {
-        setSetupError('Không tải được danh sách tài liệu.');
+        setSetupError('Không tải được tài liệu của buổi.');
       }
       setLoadingQuestions(false);
     };
     load();
+    // currentSessionId đọc 1 lần lúc mount; trang được mount lại mỗi lần điều hướng nên giá trị luôn mới.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => () => {
@@ -270,7 +285,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setLoadingQuestions(true);
     setSetupError('');
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       setAnswers([]);
@@ -405,7 +420,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setUserAnswer('');
     setLoadingQuestions(true);
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       notify.success('Đã tạo bộ câu hỏi mới');
@@ -476,6 +491,21 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const avgScore = answers.length > 0
     ? (answers.reduce((s, a) => s + a.aiScore, 0) / answers.length).toFixed(1)
     : '—';
+
+  if (!currentSessionId) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12">
+        <EmptyState
+          icon={<Upload className="w-7 h-7" />}
+          title="Chưa chọn buổi luyện tập"
+          description="Q&A được tách theo từng buổi. Hãy mở một buổi từ bảng điều khiển rồi bấm 'Luyện phản biện'."
+          actionLabel="Về bảng điều khiển"
+          onAction={() => onNavigate('dashboard')}
+          gradient="from-blue-500 to-purple-600"
+        />
+      </div>
+    );
+  }
 
   if (loadingQuestions) {
     return (
@@ -599,6 +629,11 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-gray-800 mb-1">{copy.title}</h1>
           <p className="text-gray-500">{copy.subtitle}</p>
+          {sessionTitle && (
+            <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-blue-600">
+              Buổi: {sessionTitle}
+            </p>
+          )}
         </div>
         <Card>
           <CardHeader>
