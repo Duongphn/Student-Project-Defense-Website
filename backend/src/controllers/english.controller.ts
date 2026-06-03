@@ -210,7 +210,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
       await Activity.create({
         userId: req.user._id,
         action: `Học được ${uniqueLearnedCount} từ vựng tiếng Anh`,
-        detail: `Tiến độ chuyên ngành: ${Math.round((updatedWords.length / totalWords) * 100)}%`,
+        detail: `${isDocKey(specializationId) ? 'Tiến độ học từ tài liệu' : 'Tiến độ chuyên ngành'}: ${totalWords > 0 ? Math.round((updatedWords.length / totalWords) * 100) : 0}%`,
         type: 'english',
       });
     }
@@ -243,7 +243,7 @@ export const getDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: 
     return res.status(404).json({ success: false, message: 'Document not found' });
   }
 
-  const set = await DocumentEnglishSet.findOne({ documentId });
+  const set = await DocumentEnglishSet.findOne({ documentId }).lean();
   if (!set) {
     return res.status(404).json({ success: false, message: 'Chưa có nội dung tiếng Anh cho tài liệu này' });
   }
@@ -268,6 +268,11 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
   const existing = await DocumentEnglishSet.findOne({ documentId });
   if (existing && !force) {
     return res.json({ success: true, data: existing });
+  }
+
+  // Videos have no extractable text; reject before hitting AI
+  if (document.type === 'video') {
+    return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
   }
 
   // Extract text from the document file — let genuine I/O errors propagate to asyncHandler (→ 500)
