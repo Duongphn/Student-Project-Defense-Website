@@ -210,6 +210,9 @@ export const englishAPI = {
   updateVocabulary: (id: string, body: Record<string, any>) =>
     fetchAPI(`/english/vocabulary/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteVocabulary: (id: string) => fetchAPI(`/english/vocabulary/${id}`, { method: 'DELETE' }),
+  getDocumentSet: (documentId: string) => fetchAPI(`/english/documents/${documentId}`),
+  generateDocumentSet: (documentId: string, force = false) =>
+    fetchAPI(`/english/documents/${documentId}/generate${force ? '?force=true' : ''}`, { method: 'POST' }),
 };
 
 // ── Dashboard API ──────────────────────────────────────────────────────────────

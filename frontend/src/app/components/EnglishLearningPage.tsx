@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   BookOpen, Volume2, Mic, CheckCircle, Star, TrendingUp,
-  Brain, Target, Zap, Play, ChevronRight,
+  Brain, Target, Zap, Play, ChevronRight, FileText, RefreshCw, Loader2,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
-import { englishAPI } from '@/services/api';
+import { documentAPI, englishAPI } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -46,8 +46,24 @@ interface Specialization {
   practiceTopics: PracticeTopic[];
 }
 
+interface DocumentItem {
+  _id?: string;
+  id?: string;
+  name: string;
+  type?: string;
+}
+
+interface DocumentEnglishSet {
+  documentId: string;
+  sourceName: string;
+  vocabulary: Vocabulary[];
+  phrases: Phrase[];
+  generatedAt: string;
+}
+
 type StatusFilter = 'all' | 'learned' | 'unlearned';
 type LevelFilter = 'all' | Vocabulary['level'];
+type DocStatus = 'idle' | 'none' | 'loaded';
 
 const STORAGE_KEY = 'english-learning-specialization';
 const DEFAULT_SPECIALIZATION_ID = 'software-engineering';
@@ -85,7 +101,7 @@ const majorAliases: Record<string, string[]> = {
 function normalizeText(value: string) {
   return value
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
     .toLowerCase()
@@ -112,6 +128,10 @@ function pickModeSpecialization(mode?: string) {
   return '';
 }
 
+function getDocId(doc: DocumentItem): string {
+  return (doc._id ?? doc.id) as string;
+}
+
 export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   const { user } = useAuth();
   const [specializations, setSpecializations] = useState<Specialization[]>([]);
@@ -128,6 +148,65 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Document-source mode state
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [selectedDocumentId, setSelectedDocumentId] = useState('');
+  const [docSet, setDocSet] = useState<DocumentEnglishSet | null>(null);
+  const [docStatus, setDocStatus] = useState<DocStatus>('idle');
+  const [docLoading, setDocLoading] = useState(false);
+  const [docError, setDocError] = useState('');
+
+  // Ref to track whether we're currently in doc mode so the static effect can guard.
+  // We use a ref (not state) so the static effect doesn't need it in its dep array.
+  const selectedDocumentIdRef = useRef(selectedDocumentId);
+  selectedDocumentIdRef.current = selectedDocumentId;
+
+  // Helper: load progress for a given specialization key and apply to state
+  const loadProgress = useCallback(async (specKey: string, vocabLength: number) => {
+    try {
+      const progressData = await englishAPI.getProgress(specKey).catch(() => ({ learnedWords: [], totalWords: 0, percentage: 0 }));
+      setLearnedWords(new Set(progressData.learnedWords || []));
+      setProgressTotal(progressData.totalWords || vocabLength);
+      setProgressPercent(progressData.percentage || 0);
+    } catch {
+      // non-critical
+    }
+  }, []);
+
+  // Helper: load static specialization vocab/phrases/progress
+  const loadStaticContent = useCallback(async (specId: string, level: LevelFilter) => {
+    setLoading(true);
+    setError('');
+    try {
+      const lvl = level === 'all' ? undefined : level;
+      const [vocabData, phraseData, progressData] = await Promise.all([
+        englishAPI.getVocabulary(lvl, undefined, specId),
+        englishAPI.getPhrases(specId),
+        englishAPI.getProgress(specId).catch(() => ({ learnedWords: [], totalWords: 0, percentage: 0 })),
+      ]);
+      setVocabulary(vocabData);
+      setPhrases(phraseData);
+      setLearnedWords(new Set(progressData.learnedWords || []));
+      setProgressTotal(progressData.totalWords || vocabData.length);
+      setProgressPercent(progressData.percentage || 0);
+      setActiveFlashcard(null);
+    } catch {
+      setError('Không tải được dữ liệu học tiếng Anh.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // On mount: load documents list (best-effort)
+  useEffect(() => {
+    documentAPI.list().then((data: DocumentItem[]) => {
+      setDocuments(Array.isArray(data) ? data : []);
+    }).catch(() => {
+      // ignore — document list is optional
+    });
+  }, []);
+
+  // Load specializations on mount
   useEffect(() => {
     const loadSpecializations = async () => {
       try {
@@ -147,52 +226,82 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
     loadSpecializations();
   }, [user?.major, user?.presentationMode]);
 
+  // Static content effect — skipped when a document is active
   useEffect(() => {
     if (!selectedSpecialization) return;
+    // Guard: if a document is currently selected, don't clobber doc-mode content
+    if (selectedDocumentIdRef.current !== '') return;
 
     localStorage.setItem(STORAGE_KEY, selectedSpecialization);
+    loadStaticContent(selectedSpecialization, levelFilter);
+  }, [selectedSpecialization, levelFilter, loadStaticContent]);
 
-    const load = async () => {
+  // Document selection effect
+  useEffect(() => {
+    if (selectedDocumentId === '') {
+      // Returning to static mode — clear doc state and reload static content
+      setDocSet(null);
+      setDocStatus('idle');
+      setDocError('');
+      if (selectedSpecialization) {
+        localStorage.setItem(STORAGE_KEY, selectedSpecialization);
+        loadStaticContent(selectedSpecialization, levelFilter);
+      }
+      return;
+    }
+
+    // A document is selected — fetch its set
+    const fetchDocSet = async () => {
       setLoading(true);
       setError('');
-
+      setDocError('');
       try {
-        const level = levelFilter === 'all' ? undefined : levelFilter;
-        const [vocabData, phraseData, progressData] = await Promise.all([
-          englishAPI.getVocabulary(level, undefined, selectedSpecialization),
-          englishAPI.getPhrases(selectedSpecialization),
-          englishAPI.getProgress(selectedSpecialization).catch(() => ({ learnedWords: [], totalWords: 0, percentage: 0 })),
-        ]);
-
-        setVocabulary(vocabData);
-        setPhrases(phraseData);
-        setLearnedWords(new Set(progressData.learnedWords || []));
-        setProgressTotal(progressData.totalWords || vocabData.length);
-        setProgressPercent(progressData.percentage || 0);
+        const data: DocumentEnglishSet = await englishAPI.getDocumentSet(selectedDocumentId);
+        setDocSet(data);
+        setDocStatus('loaded');
+        setVocabulary(data.vocabulary);
+        setPhrases(data.phrases);
         setActiveFlashcard(null);
-      } catch {
-        setError('Không tải được dữ liệu học tiếng Anh.');
+        await loadProgress(`doc:${selectedDocumentId}`, data.vocabulary.length);
+      } catch (err: any) {
+        // 404 → not yet generated
+        if (err?.message?.includes('404') || err?.message?.toLowerCase().includes('not found') || err?.message?.toLowerCase().includes('chưa có')) {
+          setDocStatus('none');
+          // Keep static content visible while we wait for generation
+        } else {
+          setDocStatus('none');
+          setDocError(err?.message || 'Không thể tải nội dung tài liệu.');
+        }
       } finally {
         setLoading(false);
       }
     };
 
-    load();
-  }, [selectedSpecialization, levelFilter]);
+    fetchDocSet();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDocumentId]);
+
+  // When level filter changes while in doc mode, re-apply locally (no API call needed)
+  // The static effect is already guarded; doc vocab is client-side filtered by level via filteredVocabulary.
 
   const selectedSpecializationInfo = useMemo(
     () => specializations.find((item) => item.id === selectedSpecialization),
     [specializations, selectedSpecialization]
   );
 
-  const filteredVocabulary = useMemo(() => vocabulary.filter((vocab) => {
-    if (statusFilter === 'learned') return learnedWords.has(vocab.word);
-    if (statusFilter === 'unlearned') return !learnedWords.has(vocab.word);
-    return true;
-  }), [vocabulary, learnedWords, statusFilter]);
+  const filteredVocabulary = useMemo(() => {
+    const base = vocabulary.filter((vocab) => {
+      if (statusFilter === 'learned') return learnedWords.has(vocab.word);
+      if (statusFilter === 'unlearned') return !learnedWords.has(vocab.word);
+      return true;
+    });
+    if (levelFilter === 'all') return base;
+    return base.filter((vocab) => vocab.level === levelFilter);
+  }, [vocabulary, learnedWords, statusFilter, levelFilter]);
 
   const toggleLearned = async (word: string) => {
     const wasLearned = learnedWords.has(word);
+    const specKey = selectedDocumentId !== '' ? `doc:${selectedDocumentId}` : selectedSpecialization;
 
     setLearnedWords((prev) => {
       const next = new Set(prev);
@@ -203,7 +312,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
     });
 
     try {
-      const progress = await englishAPI.learnWord(word, selectedSpecialization, !wasLearned);
+      const progress = await englishAPI.learnWord(word, specKey, !wasLearned);
       setLearnedWords(new Set(progress.learnedWords || []));
       setProgressTotal(progress.totalWords || progressTotal);
       setProgressPercent(progress.percentage || 0);
@@ -216,6 +325,31 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         return next;
       });
       setError('Không thể cập nhật tiến độ. Vui lòng thử lại.');
+    }
+  };
+
+  const handleGenerate = async (force: boolean) => {
+    if (!selectedDocumentId) return;
+    setDocLoading(true);
+    setDocError('');
+    setError('');
+    try {
+      const data: DocumentEnglishSet = await englishAPI.generateDocumentSet(selectedDocumentId, force);
+      setDocSet(data);
+      setDocStatus('loaded');
+      setVocabulary(data.vocabulary);
+      setPhrases(data.phrases);
+      setActiveFlashcard(null);
+      await loadProgress(`doc:${selectedDocumentId}`, data.vocabulary.length);
+    } catch (err: any) {
+      const is422 = err?.message?.includes('422') || err?.message?.toLowerCase().includes('không đủ') || err?.message?.toLowerCase().includes('insufficient');
+      const msg = is422
+        ? (err?.message || 'Tài liệu này không đủ nội dung chữ để sinh từ vựng')
+        : (err?.message || 'Không thể sinh nội dung. Vui lòng thử lại.');
+      setDocError(msg);
+      // On 422 or error, keep whatever content is showing (static or previous doc set)
+    } finally {
+      setDocLoading(false);
     }
   };
 
@@ -239,6 +373,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
 
   const practiceTopics = selectedSpecializationInfo?.practiceTopics || [];
   const learnedCount = learnedWords.size;
+  const isDocMode = selectedDocumentId !== '';
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -251,7 +386,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
           </p>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-3 lg:min-w-[520px]">
+        <div className="grid sm:grid-cols-3 gap-3 lg:min-w-[760px]">
           <label className="text-sm font-medium text-gray-700">
             Chuyên ngành
             <select
@@ -277,19 +412,86 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               ))}
             </select>
           </label>
+
+          <label className="text-sm font-medium text-gray-700">
+            Tài liệu nguồn
+            <select
+              value={selectedDocumentId}
+              onChange={(event) => setSelectedDocumentId(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+            >
+              <option value="">— Không dùng tài liệu —</option>
+              {documents.map((doc) => (
+                <option key={getDocId(doc)} value={getDocId(doc)}>{doc.name}</option>
+              ))}
+            </select>
+          </label>
         </div>
       </div>
 
-      {selectedSpecializationInfo && (
+      {/* Specialization description — only in static mode */}
+      {!isDocMode && selectedSpecializationInfo && (
         <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm text-blue-900">
           <span className="font-semibold">{selectedSpecializationInfo.label}:</span>{' '}
           {selectedSpecializationInfo.description}
         </div>
       )}
 
-      {error && (
+      {/* Document mode panels */}
+      {isDocMode && docStatus === 'none' && !docLoading && (
+        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4">
+          <div className="flex items-center gap-3">
+            <FileText className="w-5 h-5 text-amber-600 shrink-0" />
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-amber-800">Chưa có nội dung từ tài liệu này</p>
+              <p className="text-xs text-amber-600 mt-0.5">Bấm nút bên dưới để AI sinh từ vựng và mẫu câu từ tài liệu.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleGenerate(false)}
+              disabled={docLoading}
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60"
+            >
+              <Zap className="w-4 h-4" />
+              Sinh nội dung từ tài liệu
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isDocMode && docStatus === 'loaded' && docSet && (
+        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 flex items-center gap-3">
+          <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+          <span className="text-sm text-blue-900 font-medium flex-1">
+            Từ tài liệu: <span className="font-semibold">{docSet.sourceName}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => handleGenerate(true)}
+            disabled={docLoading}
+            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition-colors disabled:opacity-60"
+          >
+            {docLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            Sinh lại
+          </button>
+        </div>
+      )}
+
+      {/* AI generation loading indicator */}
+      {docLoading && (
+        <div className="mb-6 rounded-xl border border-blue-100 bg-white px-4 py-4 flex items-center gap-3 shadow-sm">
+          <Loader2 className="w-5 h-5 text-blue-600 animate-spin shrink-0" />
+          <div>
+            <p className="text-sm font-semibold text-gray-700">AI đang sinh nội dung…</p>
+            <p className="text-xs text-gray-500 mt-0.5">Quá trình này có thể mất vài giây.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Error banners */}
+      {(error || docError) && (
         <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
+          {docError || error}
         </div>
       )}
 
@@ -318,7 +520,9 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             <span className="text-2xl font-bold text-gray-800">{phrases.length}</span>
           </div>
           <p className="text-sm text-gray-500 mb-2">Mẫu câu thuyết trình</p>
-          <p className="text-xs text-purple-600 font-medium">Theo chuyên ngành đang chọn</p>
+          <p className="text-xs text-purple-600 font-medium">
+            {isDocMode ? 'Từ tài liệu đã chọn' : 'Theo chuyên ngành đang chọn'}
+          </p>
         </motion.div>
 
         <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
@@ -457,7 +661,11 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
           <Card>
             <CardHeader>
               <CardTitle>Mẫu câu khi thuyết trình</CardTitle>
-              <CardDescription>Các cấu trúc câu phù hợp với mode hoặc chuyên ngành đang chọn</CardDescription>
+              <CardDescription>
+                {isDocMode
+                  ? 'Mẫu câu được sinh từ tài liệu đã chọn'
+                  : 'Các cấu trúc câu phù hợp với mode hoặc chuyên ngành đang chọn'}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
