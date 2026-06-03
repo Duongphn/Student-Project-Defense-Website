@@ -22,10 +22,15 @@ async function findUserDocument(userId: string, documentId?: string) {
 }
 
 export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { count = 5, difficulty = 'mixed', documentId, majorId, subjectId } = req.body;
+  const { count = 5, difficulty = 'mixed', documentId, sessionId, majorId, subjectId } = req.body;
 
   const doc = await findUserDocument(req.user._id, documentId);
   if (!doc) throw ApiError.badRequest('Vui long tai len tai lieu truoc khi luyen Q&A');
+
+  // Q&A được tách theo buổi: tài liệu phải thuộc đúng buổi được yêu cầu.
+  if (sessionId && String(doc.sessionId || '') !== String(sessionId)) {
+    throw ApiError.badRequest('Tai lieu khong thuoc buoi luyen tap nay');
+  }
 
   // Lấy AnalysisResult mới nhất của doc này (nếu có) để target các điểm yếu.
   const latestAnalysis = await AnalysisResult.findOne({ userId: req.user._id, documentId: doc._id })
@@ -112,7 +117,11 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
 
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { limit, offset } = parsePagination(req);
-  const sessions = await QASession.find({ userId: req.user._id })
+  const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : undefined;
+  const filter: Record<string, unknown> = { userId: req.user._id };
+  if (sessionId) filter.sessionId = sessionId;
+
+  const sessions = await QASession.find(filter)
     .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)
