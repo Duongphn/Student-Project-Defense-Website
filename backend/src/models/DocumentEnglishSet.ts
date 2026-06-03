@@ -23,8 +23,6 @@ export interface IDocumentEnglishSet extends MongoDocument {
   vocabulary: VocabEntry[];
   phrases: PhraseEntry[];
   generatedAt: Date;
-  createdAt: Date;
-  updatedAt: Date;
 }
 
 const vocabEntrySchema = new Schema<VocabEntry>(

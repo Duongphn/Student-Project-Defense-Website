@@ -15,6 +15,7 @@ import {
   zGradeAnswer,
   zQuestionList,
 } from './ai.schemas';
+import { VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
 import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitize';
 import { SubjectContext, buildSubjectPromptBlock } from '../config/subjects.config';
 import { withRetry } from '../utils/retry';
@@ -502,12 +503,12 @@ Return JSON matching the provided schema. Feedback in Vietnamese.`;
 
   static async generateEnglishFromDocument(
     documentText: string,
-  ): Promise<{ vocabulary: { word: string; phonetic: string; type: string; meaning: string; example: string; level: 'basic' | 'intermediate' | 'advanced' }[]; phrases: { english: string; vietnamese: string; usage: string; situation: string }[] }> {
+  ): Promise<{ vocabulary: VocabEntry[]; phrases: PhraseEntry[] }> {
     if (documentText.trim().length < 200) {
       throw new Error('Tài liệu không đủ nội dung chữ để sinh từ vựng');
     }
 
-    const safeText = sanitizeForPrompt(documentText, MAX_DOC_CHARS);
+    const safeText = documentText.substring(0, MAX_DOC_CHARS);
 
     const prompt = `Bạn là chuyên gia ngôn ngữ học tiếng Anh học thuật. Hãy phân tích nội dung tài liệu sau và sinh ra:
 1. 15-20 từ vựng tiếng Anh TRỰC TIẾP liên quan đến nội dung tài liệu (thuật ngữ, từ chuyên ngành, từ quan trọng xuất hiện trong tài liệu).

@@ -120,7 +120,7 @@ export const gradeAnswerResponseSchema = {
 
 // ── English-from-document responseSchema ─────────────────────────────────────
 
-const vocabEntrySchema = {
+const geminiVocabEntrySchema = {
   type: Type.OBJECT,
   required: ['word', 'phonetic', 'type', 'meaning', 'example', 'level'],
   properties: {
@@ -133,7 +133,7 @@ const vocabEntrySchema = {
   },
 };
 
-const phraseEntrySchema = {
+const geminiPhraseEntrySchema = {
   type: Type.OBJECT,
   required: ['english', 'vietnamese', 'usage', 'situation'],
   properties: {
@@ -148,8 +148,8 @@ export const englishSetResponseSchema = {
   type: Type.OBJECT,
   required: ['vocabulary', 'phrases'],
   properties: {
-    vocabulary: { type: Type.ARRAY, items: vocabEntrySchema },
-    phrases: { type: Type.ARRAY, items: phraseEntrySchema },
+    vocabulary: { type: Type.ARRAY, items: geminiVocabEntrySchema },
+    phrases: { type: Type.ARRAY, items: geminiPhraseEntrySchema },
   },
 };
 
