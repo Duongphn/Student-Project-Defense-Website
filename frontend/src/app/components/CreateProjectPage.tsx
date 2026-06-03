@@ -8,6 +8,7 @@ import {
   SESSION_TYPES, getModeTheme, SKILLS, SKILL_ORDER, type PresentationMode, type ModeTheme,
 } from '@/app/components/thesiscore/tokens';
 import { PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
+import { notify } from '@/app/lib/notify';
 
 interface CreateProjectPageProps {
   onNavigate: (page: PageType) => void;
@@ -236,8 +237,9 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
     try {
       const up = await documentAPI.upload(file, sessionId ? { sessionId } : undefined);
       setFiles((prev) => [{ id: up._id, name: up.name, type: up.type, size: up.fileSize, status: up.status || 'uploaded' }, ...prev]);
-    } catch {
-      alert('Tải lên thất bại. Vui lòng thử lại.');
+      notify.success('Tải lên thành công');
+    } catch (error) {
+      notify.error(error, 'Tải lên thất bại. Vui lòng thử lại.');
     } finally {
       setUploading(false);
     }
@@ -268,19 +270,27 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
       localStorage.setItem('analysisDocumentId', id);
       const fresh: any = await documentAPI.get(id);
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: fresh.status, score: fresh.score } : f)));
+      notify.success('Phân tích hoàn tất');
     } catch (e) {
       const fallback = target?.type === 'video'
         ? 'Không thể hoàn tất phân tích video/audio. Thử video ngắn, rõ tiếng hơn.'
         : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
       setErrors((prev) => ({ ...prev, [id]: e instanceof Error ? e.message || fallback : fallback }));
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
+      notify.error(e, fallback);
     } finally {
       setActiveAnalysisId(null);
     }
   };
 
   const removeFile = async (id: string) => {
-    try { await documentAPI.delete(id); setFiles((prev) => prev.filter((f) => f.id !== id)); } catch { /* ignore */ }
+    try {
+      await documentAPI.delete(id);
+      setFiles((prev) => prev.filter((f) => f.id !== id));
+      notify.success('Đã xóa tài liệu');
+    } catch (error) {
+      notify.error(error, 'Không thể xóa tài liệu. Vui lòng thử lại.');
+    }
   };
 
   const hasAnalyzed = files.some((f) => f.status === 'done');

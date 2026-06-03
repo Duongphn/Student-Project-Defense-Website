@@ -14,6 +14,7 @@ import {
 import { PageType } from "@/app/App";
 import { useAuth } from "@/contexts/AuthContext";
 import type { UserProfile } from "@/contexts/AuthContext";
+import { notify } from '@/app/lib/notify';
 
 interface LoginPageProps {
   onNavigate: (page: PageType) => void;
@@ -55,6 +56,7 @@ export function LoginPage({
     setError("");
     try {
       const user = await login(email, password);
+      notify.success('Đăng nhập thành công');
       onLoginSuccess(user);
     } catch (err: any) {
       setError(err.message || "Đăng nhập thất bại");
@@ -72,6 +74,7 @@ export function LoginPage({
     setError("");
     try {
       const user = await loginWithGoogle(credential);
+      notify.success('Đăng nhập thành công');
       onLoginSuccess(user);
     } catch (err: any) {
       setError(err.message || "Đăng nhập Google thất bại");

@@ -10,6 +10,7 @@ import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/EmptyState';
 import { documentAPI } from '@/services/api';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
+import { notify } from '@/app/lib/notify';
 
 interface UploadPageProps {
   onNavigate: (page: PageType) => void;
@@ -117,9 +118,10 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       };
 
       setFiles((prev) => [newFile, ...prev]);
+      notify.success('Tải lên thành công');
     } catch (error) {
       console.error('Upload failed:', error);
-      alert('Tải lên thất bại. Vui lòng thử lại.');
+      notify.error(error, 'Tải lên thất bại. Vui lòng thử lại.');
     }
   };
 
@@ -163,16 +165,16 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       }
       localStorage.setItem('analysisDocumentId', id);
       await loadDocuments();
+      notify.success('Phân tích hoàn tất');
     } catch (analyzeError) {
       console.error('Analysis error:', analyzeError);
       const fallback = currentFile?.type === 'video'
         ? 'Không thể hoàn tất phân tích video/audio. Vui lòng thử video ngắn hơn, rõ tiếng hơn hoặc kiểm tra cấu hình AI.'
         : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
-      setAnalysisErrors((prev) => ({
-        ...prev,
-        [id]: analyzeError instanceof Error ? analyzeError.message || fallback : fallback,
-      }));
+      const msg = analyzeError instanceof Error ? analyzeError.message || fallback : fallback;
+      setAnalysisErrors((prev) => ({ ...prev, [id]: msg }));
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
+      notify.error(analyzeError, fallback);
     } finally {
       setActiveAnalysisId(null);
     }
@@ -190,8 +192,10 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     try {
       await documentAPI.delete(id);
       setFiles((prev) => prev.filter((f) => f.id !== id));
+      notify.success('Đã xóa tài liệu');
     } catch (error) {
       console.error('Delete failed:', error);
+      notify.error(error, 'Không thể xóa tài liệu. Vui lòng thử lại.');
     }
   };
 
