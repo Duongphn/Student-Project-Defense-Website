@@ -2,7 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { parseOffice } from 'officeparser';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
-const pdfParse = require('pdf-parse');
+// pdf-parse v2 exports a PDFParse class (not a callable function like v1).
+const { PDFParse } = require('pdf-parse');
 
 export type ExtractedDocumentType = 'pdf' | 'pptx' | 'ppt' | 'docx' | 'txt' | 'video' | 'unsupported';
 
@@ -151,11 +152,16 @@ export class DocumentTextExtractor {
 
   private static async extractPdf(filePath: string): Promise<ExtractedDocumentContent> {
     const warnings: string[] = [];
+    let parser: any;
 
     try {
       const dataBuffer = fs.readFileSync(filePath);
-      const data = await pdfParse(dataBuffer);
-      const plainText = normalizeText(data.text || '');
+      parser = new PDFParse({ data: dataBuffer });
+      const data = await parser.getText();
+      // v2 appends "-- N of M --" page separators to text; drop them so the AI sees
+      // only the document's own content.
+      const rawText = (data.text || '').replace(/-- \d+ of \d+ --/g, '');
+      const plainText = normalizeText(rawText);
 
       if (isTextTooShort(plainText)) {
         warnings.push('PDF có rất ít text trích xuất được. Nếu đây là PDF scan ảnh, cần OCR trước khi đánh giá chính xác.');
@@ -164,7 +170,7 @@ export class DocumentTextExtractor {
       return {
         plainText,
         sourceType: 'pdf',
-        pagesOrSlides: data.numpages || 0,
+        pagesOrSlides: data.total || 0,
         warnings,
       };
     } catch (err) {
@@ -175,6 +181,9 @@ export class DocumentTextExtractor {
         pagesOrSlides: 0,
         warnings: ['Lỗi khi đọc file PDF.'],
       };
+    } finally {
+      // Release pdf.js worker/resources held by the parser instance.
+      try { await parser?.destroy?.(); } catch { /* ignore */ }
     }
   }
 
