@@ -233,13 +233,15 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
           qaAPI.getSessions(currentSessionId).catch(() => []),
         ]);
         setSessionTitle(detail.title || '');
-        const docs: SourceDocument[] = (detail.files || []).map((f: any) => ({
-          _id: f.documentId,
-          name: f.name,
-          type: f.type,
-          status: f.status,
-          createdAt: f.uploadedAt,
-        }));
+        const docs: SourceDocument[] = (detail.files || []).map(
+          (f: { documentId: string; name: string; type: string; status: string; uploadedAt: string }) => ({
+            _id: f.documentId,
+            name: f.name,
+            type: f.type,
+            status: f.status,
+            createdAt: f.uploadedAt,
+          }),
+        );
         setDocuments(docs);
         setRecentSessions(sessions);
         // Preselect tài liệu khi vào từ nút "Luyện phản biện".
@@ -254,6 +256,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       setLoadingQuestions(false);
     };
     load();
+    // currentSessionId đọc 1 lần lúc mount; trang được mount lại mỗi lần điều hướng nên giá trị luôn mới.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -489,6 +492,21 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     ? (answers.reduce((s, a) => s + a.aiScore, 0) / answers.length).toFixed(1)
     : '—';
 
+  if (!currentSessionId) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12">
+        <EmptyState
+          icon={<Upload className="w-7 h-7" />}
+          title="Chưa chọn buổi luyện tập"
+          description="Q&A được tách theo từng buổi. Hãy mở một buổi từ bảng điều khiển rồi bấm 'Luyện phản biện'."
+          actionLabel="Về bảng điều khiển"
+          onAction={() => onNavigate('dashboard')}
+          gradient="from-blue-500 to-purple-600"
+        />
+      </div>
+    );
+  }
+
   if (loadingQuestions) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-8">
@@ -511,21 +529,6 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
             </div>
           </div>
         </div>
-      </div>
-    );
-  }
-
-  if (!currentSessionId) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-12">
-        <EmptyState
-          icon={<Upload className="w-7 h-7" />}
-          title="Chưa chọn buổi luyện tập"
-          description="Q&A được tách theo từng buổi. Hãy mở một buổi từ bảng điều khiển rồi bấm 'Luyện phản biện'."
-          actionLabel="Về bảng điều khiển"
-          onAction={() => onNavigate('dashboard')}
-          gradient="from-blue-500 to-purple-600"
-        />
       </div>
     );
   }
