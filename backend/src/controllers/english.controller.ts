@@ -15,6 +15,8 @@ import {
   vocabularyData,
 } from '../seed/vocabulary.seed';
 import { DocumentEnglishSet } from '../models/DocumentEnglishSet';
+import { DocumentModel } from '../models/Document';
+import { AIService } from '../services/ai.service';
 
 const DOC_KEY_PREFIX = 'doc:';
 
@@ -227,4 +229,80 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
         : 0,
     },
   });
+});
+
+export const getDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { documentId } = req.params;
+
+  const document = await DocumentModel.findById(documentId);
+  if (!document || String(document.userId) !== String(req.user._id)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
+  const set = await DocumentEnglishSet.findOne({ documentId });
+  if (!set) {
+    return res.status(404).json({ success: false, message: 'Chưa có nội dung tiếng Anh cho tài liệu này' });
+  }
+
+  res.json({ success: true, data: set });
+});
+
+export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { documentId } = req.params;
+  const force = req.query.force === 'true' || req.query.force === '1';
+
+  const document = await DocumentModel.findById(documentId);
+  if (!document || String(document.userId) !== String(req.user._id)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
+  // Return cached set if not forcing regeneration
+  const existing = await DocumentEnglishSet.findOne({ documentId });
+  if (existing && !force) {
+    return res.json({ success: true, data: existing });
+  }
+
+  // Extract text from the document file
+  let text: string;
+  try {
+    text = await AIService.extractTextFromFile(document.fileUrl, document.type);
+  } catch (err: any) {
+    return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
+  }
+
+  // Generate vocabulary and phrases from document text
+  let vocabulary: import('../models/DocumentEnglishSet').VocabEntry[];
+  let phrases: import('../models/DocumentEnglishSet').PhraseEntry[];
+  try {
+    ({ vocabulary, phrases } = await AIService.generateEnglishFromDocument(text));
+  } catch (err: any) {
+    const msg: string = err?.message || '';
+    if (msg.includes('không đủ nội dung chữ')) {
+      return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
+    }
+    throw err;
+  }
+
+  // Upsert the result
+  const set = await DocumentEnglishSet.findOneAndUpdate(
+    { documentId },
+    {
+      userId: req.user._id,
+      documentId,
+      sourceName: document.name,
+      vocabulary,
+      phrases,
+      generatedAt: new Date(),
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  await Activity.create({
+    userId: req.user._id,
+    action: `Sinh từ vựng tiếng Anh từ tài liệu "${document.name}"`,
+    detail: `${vocabulary.length} từ vựng · ${phrases.length} mẫu câu`,
+    type: 'english',
+  });
+
+  res.json({ success: true, data: set });
 });
