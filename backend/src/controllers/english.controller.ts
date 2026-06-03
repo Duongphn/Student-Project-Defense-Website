@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Response } from 'express';
 import { VocabularyProgress, IVocabularyProgress } from '../models/VocabularyProgress';
 import { VocabularyItem } from '../models/VocabularyItem';
@@ -13,10 +14,19 @@ import {
   specializations,
   vocabularyData,
 } from '../seed/vocabulary.seed';
+import { DocumentEnglishSet, VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
+import { DocumentModel } from '../models/Document';
+import { AIService } from '../services/ai.service';
+
+const DOC_KEY_PREFIX = 'doc:';
+
+const isDocKey = (value: string): boolean => value.startsWith(DOC_KEY_PREFIX);
 
 const normalizeSpecialization = (value: unknown, fallback = DEFAULT_SPECIALIZATION_ID) => {
   if (typeof value !== 'string') return fallback;
   if (value === GENERAL_SPECIALIZATION_ID || getSpecialization(value)) return value;
+  // doc:<id> keys pass through unchanged without falling back
+  if (isDocKey(value)) return value;
   return fallback;
 };
 
@@ -27,7 +37,24 @@ const getLearnedWordsForSpecialization = (
   if (!progress) return [];
   const words = progress.learnedWordsBySpecialization?.get(specialization);
   if (words) return words;
+  // doc: keys never fall back to progress.learnedWords (general pool)
+  if (isDocKey(specialization)) return [];
   return specialization === GENERAL_SPECIALIZATION_ID ? progress.learnedWords : [];
+};
+
+/**
+ * Returns totalWords for a given specialization.
+ * For doc:<id> keys, loads the DocumentEnglishSet and returns vocabulary count.
+ * For all other keys, uses the seeded vocabulary data.
+ */
+const getTotalWordsForSpecialization = async (specializationId: string): Promise<number> => {
+  if (isDocKey(specializationId)) {
+    const documentId = specializationId.slice(DOC_KEY_PREFIX.length);
+    if (!mongoose.isValidObjectId(documentId)) return 0;
+    const set = await DocumentEnglishSet.findOne({ documentId }).select('vocabulary').lean();
+    return set ? set.vocabulary.length : 0;
+  }
+  return getVocabularyForSpecialization(specializationId).length;
 };
 
 const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
@@ -113,7 +140,7 @@ export const getPhrases = asyncHandler(async (req: AuthRequest, res: Response) =
 
 export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
   const specializationId = normalizeSpecialization(req.query.specialization, GENERAL_SPECIALIZATION_ID);
-  const specializationVocabulary = getVocabularyForSpecialization(specializationId);
+  const totalWords = await getTotalWordsForSpecialization(specializationId);
   let progress = await VocabularyProgress.findOne({ userId: req.user._id });
 
   if (!progress) {
@@ -121,7 +148,7 @@ export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) 
       userId: req.user._id,
       learnedWords: [],
       learnedWordsBySpecialization: new Map(),
-      totalWords: specializationVocabulary.length,
+      totalWords,
     });
   }
 
@@ -132,9 +159,9 @@ export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) 
     data: {
       learnedWords,
       specialization: specializationId,
-      totalWords: specializationVocabulary.length,
-      percentage: specializationVocabulary.length > 0
-        ? Math.round((learnedWords.length / specializationVocabulary.length) * 100)
+      totalWords,
+      percentage: totalWords > 0
+        ? Math.round((learnedWords.length / totalWords) * 100)
         : 0,
     },
   });
@@ -143,7 +170,7 @@ export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) 
 export const updateProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { word, learned = true } = req.body;
   const specializationId = normalizeSpecialization(req.body.specialization, GENERAL_SPECIALIZATION_ID);
-  const specializationVocabulary = getVocabularyForSpecialization(specializationId);
+  const totalWords = await getTotalWordsForSpecialization(specializationId);
 
   let progress = await VocabularyProgress.findOne({ userId: req.user._id });
 
@@ -152,7 +179,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
       userId: req.user._id,
       learnedWords: [],
       learnedWordsBySpecialization: new Map(),
-      totalWords: specializationVocabulary.length,
+      totalWords,
     });
   }
 
@@ -174,7 +201,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
       progress.learnedWords = updatedWords;
     }
 
-    progress.totalWords = specializationVocabulary.length;
+    progress.totalWords = totalWords;
     progress.lastUpdated = new Date();
     await progress.save();
 
@@ -183,7 +210,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
       await Activity.create({
         userId: req.user._id,
         action: `Học được ${uniqueLearnedCount} từ vựng tiếng Anh`,
-        detail: `Tiến độ chuyên ngành: ${Math.round((updatedWords.length / specializationVocabulary.length) * 100)}%`,
+        detail: `${isDocKey(specializationId) ? 'Tiến độ học từ tài liệu' : 'Tiến độ chuyên ngành'}: ${totalWords > 0 ? Math.round((updatedWords.length / totalWords) * 100) : 0}%`,
         type: 'english',
       });
     }
@@ -196,10 +223,87 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
     data: {
       learnedWords,
       specialization: specializationId,
-      totalWords: specializationVocabulary.length,
-      percentage: specializationVocabulary.length > 0
-        ? Math.round((learnedWords.length / specializationVocabulary.length) * 100)
+      totalWords,
+      percentage: totalWords > 0
+        ? Math.round((learnedWords.length / totalWords) * 100)
         : 0,
     },
   });
+});
+
+export const getDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { documentId } = req.params;
+
+  if (!mongoose.isValidObjectId(documentId)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
+  const document = await DocumentModel.findById(documentId);
+  if (!document || String(document.userId) !== String(req.user._id)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
+  const set = await DocumentEnglishSet.findOne({ documentId }).lean();
+  if (!set) {
+    return res.status(404).json({ success: false, message: 'Chưa có nội dung tiếng Anh cho tài liệu này' });
+  }
+
+  res.json({ success: true, data: set });
+});
+
+export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { documentId } = req.params;
+  const force = req.query.force === 'true' || req.query.force === '1';
+
+  if (!mongoose.isValidObjectId(documentId)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
+  const document = await DocumentModel.findById(documentId);
+  if (!document || String(document.userId) !== String(req.user._id)) {
+    return res.status(404).json({ success: false, message: 'Document not found' });
+  }
+
+  // Return cached set if not forcing regeneration
+  const existing = await DocumentEnglishSet.findOne({ documentId });
+  if (existing && !force) {
+    return res.json({ success: true, data: existing });
+  }
+
+  // Videos have no extractable text; reject before hitting AI
+  if (document.type === 'video') {
+    return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
+  }
+
+  // Extract text from the document file — let genuine I/O errors propagate to asyncHandler (→ 500)
+  const text = await AIService.extractTextFromFile(document.fileUrl, document.type);
+
+  // Generate vocabulary and phrases from document text
+  let vocabulary: VocabEntry[];
+  let phrases: PhraseEntry[];
+  try {
+    ({ vocabulary, phrases } = await AIService.generateEnglishFromDocument(text));
+  } catch (err: any) {
+    const msg: string = err?.message || '';
+    if (msg.includes('không đủ nội dung chữ')) {
+      return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
+    }
+    throw err;
+  }
+
+  // Upsert the result — use $set to avoid full-document replacement stripping createdAt
+  const set = await DocumentEnglishSet.findOneAndUpdate(
+    { documentId },
+    { $set: { userId: req.user._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  await Activity.create({
+    userId: req.user._id,
+    action: `Sinh từ vựng tiếng Anh từ tài liệu "${document.name}"`,
+    detail: `${vocabulary.length} từ vựng · ${phrases.length} mẫu câu`,
+    type: 'english',
+  });
+
+  res.json({ success: true, data: set });
 });

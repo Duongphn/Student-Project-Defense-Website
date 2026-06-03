@@ -60,7 +60,11 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
   }
 
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'API Error');
+  if (!res.ok) {
+    const err = new Error(data.message || 'API Error') as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   return data.data;
 }
 
@@ -210,6 +214,9 @@ export const englishAPI = {
   updateVocabulary: (id: string, body: Record<string, any>) =>
     fetchAPI(`/english/vocabulary/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteVocabulary: (id: string) => fetchAPI(`/english/vocabulary/${id}`, { method: 'DELETE' }),
+  getDocumentSet: (documentId: string) => fetchAPI(`/english/documents/${documentId}`),
+  generateDocumentSet: (documentId: string, force = false) =>
+    fetchAPI(`/english/documents/${documentId}/generate${force ? '?force=true' : ''}`, { method: 'POST' }),
 };
 
 // ── Dashboard API ──────────────────────────────────────────────────────────────
