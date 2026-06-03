@@ -84,28 +84,30 @@ export function LoginPage({
     <div className="min-h-screen grid lg:grid-cols-2">
       {/* Left branding panel */}
       <motion.div
-        className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-blue-700 via-blue-600 to-purple-700 p-12 relative overflow-hidden"
+        className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden"
+        style={{ background: 'linear-gradient(125deg,#1d4ed8 0%,#6d28d9 50%,#db2777 100%)' }}
         initial={{ opacity: 0, x: -60 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
-        {/* Decorative blobs */}
-        <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-white/5 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-purple-400/15 blur-3xl pointer-events-none" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-blue-400/10 blur-2xl pointer-events-none" />
+        {/* Decorative blobs — multi-hue */}
+        <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-cyan-300/15 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-rose-400/20 blur-3xl pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-amber-300/10 blur-2xl pointer-events-none" />
 
-        {/* Floating dots */}
+        {/* Floating dots — varied colors */}
         {[...Array(6)].map((_, i) => (
           <motion.div
             key={i}
-            className="absolute w-2 h-2 rounded-full bg-white/20"
+            className="absolute w-2 h-2 rounded-full"
             style={{
               top: `${15 + i * 14}%`,
               right: `${8 + (i % 3) * 12}%`,
+              background: ['rgba(255,255,255,.5)', 'rgba(253,224,71,.6)', 'rgba(244,114,182,.6)', 'rgba(94,234,212,.6)'][i % 4],
             }}
             animate={{
               y: [0, -12, 0],
-              opacity: [0.3, 0.7, 0.3],
+              opacity: [0.3, 0.8, 0.3],
             }}
             transition={{
               duration: 3 + i * 0.5,
