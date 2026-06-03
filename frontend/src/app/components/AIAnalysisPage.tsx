@@ -13,6 +13,7 @@ import { EmptyState } from '@/app/components/EmptyState';
 import { analysisAPI } from '@/services/api';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
+import { notify } from '@/app/lib/notify';
 
 interface AIAnalysisPageProps {
   onNavigate: (page: PageType) => void;
@@ -271,8 +272,10 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       const data = await analysisAPI.getLatest(selectedDocumentId);
       setAnalysisData(data);
       setError('');
+      if (isManualRefresh) notify.success('Đã làm mới phân tích');
     } catch (err: any) {
       setError(err.message || 'Không thể tải kết quả phân tích');
+      if (isManualRefresh) notify.error(err, 'Không thể tải kết quả phân tích');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
