@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
+import { notify } from '@/app/lib/notify';
 
 interface RegisterPageProps {
   onNavigate: (page: PageType) => void;
@@ -128,6 +129,7 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
       setIsLoading(false);
       setDone(true);
       sessionStorage.setItem('thesiscore_just_registered', '1');
+      notify.success('Đăng ký thành công');
       await new Promise((r) => setTimeout(r, 1000));
       onRegisterSuccess();
     } catch (err: any) {
