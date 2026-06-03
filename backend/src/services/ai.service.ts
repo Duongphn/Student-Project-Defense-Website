@@ -6,10 +6,12 @@ import { MediaAnalysisResult } from '../types/mediaAnalysis';
 import {
   analysisResponseSchema,
   buildQuestionListSchema,
+  englishSetResponseSchema,
   gradeAnswerResponseSchema,
   QA_CATEGORIES,
   PresentationMode,
   zAnalysis,
+  zEnglishSet,
   zGradeAnswer,
   zQuestionList,
 } from './ai.schemas';
@@ -493,6 +495,54 @@ Return JSON matching the provided schema. Feedback in Vietnamese.`;
     } catch (e) {
       console.error('[ai.gradeAnswer] schema validation failed', e, response.text?.slice(0, 500));
       throw new Error('AI grading failed to produce valid JSON');
+    }
+  }
+
+  // ── D. English vocabulary + phrases from document ─────────────────────────
+
+  static async generateEnglishFromDocument(
+    documentText: string,
+  ): Promise<{ vocabulary: { word: string; phonetic: string; type: string; meaning: string; example: string; level: 'basic' | 'intermediate' | 'advanced' }[]; phrases: { english: string; vietnamese: string; usage: string; situation: string }[] }> {
+    if (documentText.trim().length < 200) {
+      throw new Error('Tài liệu không đủ nội dung chữ để sinh từ vựng');
+    }
+
+    const safeText = sanitizeForPrompt(documentText, MAX_DOC_CHARS);
+
+    const prompt = `Bạn là chuyên gia ngôn ngữ học tiếng Anh học thuật. Hãy phân tích nội dung tài liệu sau và sinh ra:
+1. 15-20 từ vựng tiếng Anh TRỰC TIẾP liên quan đến nội dung tài liệu (thuật ngữ, từ chuyên ngành, từ quan trọng xuất hiện trong tài liệu).
+2. 8-10 mẫu câu tiếng Anh TRỰC TIẾP liên quan đến nội dung tài liệu.
+
+YÊU CẦU:
+- "word", "example", "english": viết bằng tiếng Anh.
+- "meaning" (nghĩa của từ), "usage" (cách dùng), "situation" (ngữ cảnh), "vietnamese" (dịch câu mẫu): viết bằng tiếng Việt.
+- AI tự quyết định "level" (basic/intermediate/advanced) cho mỗi từ dựa trên độ khó.
+- "phonetic": phiên âm IPA của từ.
+- Ưu tiên từ và câu có trong tài liệu, không sinh từ vựng chung chung không liên quan.
+
+Nội dung tài liệu:
+"""
+${safeText}
+"""
+
+Trả JSON khớp schema được cung cấp.`;
+
+    const response = await withRetry(() =>
+      ai.models.generateContent({
+        model: MODEL,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: englishSetResponseSchema as any,
+        },
+      }),
+    );
+
+    try {
+      return zEnglishSet.parse(safeJsonParse(response.text || '{}'));
+    } catch (e) {
+      console.error('[ai.generateEnglishFromDocument] schema validation failed', e, response.text?.slice(0, 500));
+      throw new Error('AI English generation failed to produce valid JSON');
     }
   }
 }

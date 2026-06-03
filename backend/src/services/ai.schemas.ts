@@ -118,6 +118,41 @@ export const gradeAnswerResponseSchema = {
   },
 };
 
+// ── English-from-document responseSchema ─────────────────────────────────────
+
+const vocabEntrySchema = {
+  type: Type.OBJECT,
+  required: ['word', 'phonetic', 'type', 'meaning', 'example', 'level'],
+  properties: {
+    word: { type: Type.STRING, description: 'English word or term' },
+    phonetic: { type: Type.STRING, description: 'IPA phonetic transcription' },
+    type: { type: Type.STRING, description: 'Part of speech, e.g. noun, verb, adjective' },
+    meaning: { type: Type.STRING, description: 'Vietnamese meaning of the word' },
+    example: { type: Type.STRING, description: 'Example sentence in English using the word' },
+    level: { type: Type.STRING, enum: ['basic', 'intermediate', 'advanced'] },
+  },
+};
+
+const phraseEntrySchema = {
+  type: Type.OBJECT,
+  required: ['english', 'vietnamese', 'usage', 'situation'],
+  properties: {
+    english: { type: Type.STRING, description: 'Sample sentence or phrase in English' },
+    vietnamese: { type: Type.STRING, description: 'Vietnamese translation of the phrase' },
+    usage: { type: Type.STRING, description: 'Vietnamese note on how/when to use this phrase' },
+    situation: { type: Type.STRING, description: 'Vietnamese description of the context or situation' },
+  },
+};
+
+export const englishSetResponseSchema = {
+  type: Type.OBJECT,
+  required: ['vocabulary', 'phrases'],
+  properties: {
+    vocabulary: { type: Type.ARRAY, items: vocabEntrySchema },
+    phrases: { type: Type.ARRAY, items: phraseEntrySchema },
+  },
+};
+
 // ── Zod schemas dùng để validate sau parse (safety net) ────────────────────────
 
 const zCriterion = z.object({
@@ -178,4 +213,25 @@ export const zGradeAnswer = z.object({
     .default([]),
   aiFeedback: z.string().default(''),
   betterAnswer: z.string().default(''),
+});
+
+export const zEnglishSet = z.object({
+  vocabulary: z.array(
+    z.object({
+      word: z.string(),
+      phonetic: z.string().default(''),
+      type: z.string().default('noun'),
+      meaning: z.string(),
+      example: z.string().default(''),
+      level: z.enum(['basic', 'intermediate', 'advanced']),
+    })
+  ),
+  phrases: z.array(
+    z.object({
+      english: z.string(),
+      vietnamese: z.string(),
+      usage: z.string().default(''),
+      situation: z.string().default(''),
+    })
+  ),
 });
