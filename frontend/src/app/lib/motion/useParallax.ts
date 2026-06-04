@@ -29,7 +29,7 @@ export function useParallax<T extends HTMLElement = HTMLDivElement>(distance = 6
       });
       return () => mm.revert();
     },
-    { scope: ref, dependencies: [distance] },
+    { scope: ref, dependencies: [distance], revertOnUpdate: true },
   );
 
   return ref;

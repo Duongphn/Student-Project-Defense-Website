@@ -31,7 +31,7 @@ export function useCountUp(value: number, opts: { decimals?: number; suffix?: st
       });
       return () => mm.revert();
     },
-    { scope: ref, dependencies: [value, decimals, suffix] },
+    { scope: ref, dependencies: [value, decimals, suffix], revertOnUpdate: true },
   );
 
   return ref;

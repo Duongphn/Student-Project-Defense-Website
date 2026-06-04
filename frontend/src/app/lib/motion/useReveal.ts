@@ -53,7 +53,7 @@ export function useReveal<T extends HTMLElement = HTMLDivElement>(
 
       return () => mm.revert();
     },
-    { scope: ref, dependencies: deps },
+    { scope: ref, dependencies: deps, revertOnUpdate: deps.length > 0 },
   );
 
   return ref;
