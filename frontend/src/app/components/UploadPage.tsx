@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   Upload, FileText, FileVideo, Presentation, X, CheckCircle,
   CloudUpload, AlertCircle, Eye, PlayCircle,
@@ -202,10 +203,10 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      <div className="mb-8">
+      <Reveal preset="fadeUp" className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Tải tài liệu thuyết trình</h1>
         <p className="text-gray-500">Tải <strong>nhiều tài liệu</strong>, mỗi tài liệu được AI chấm riêng, sau đó có <strong>đánh giá chung</strong> cho toàn bộ.</p>
-      </div>
+      </Reveal>
 
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
         <div className="flex items-start gap-2.5">
@@ -217,7 +218,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       </div>
 
       {/* Upload cards */}
-      <div className="grid md:grid-cols-4 gap-5 mb-8">
+      <Reveal preset="stagger" childSelector="> *" className="grid md:grid-cols-4 gap-5 mb-8">
         {(Object.entries(fileTypeConfig) as [keyof typeof fileTypeConfig, typeof fileTypeConfig.ppt][]).map(([type, cfg]) => (
           <motion.div
             key={type}
@@ -237,7 +238,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
             </div>
           </motion.div>
         ))}
-      </div>
+      </Reveal>
 
       {/* Drag & Drop zone */}
       <motion.div
@@ -284,10 +285,10 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       </motion.div>
 
       {/* Subject selector for analysis */}
-      <div className="mb-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
+      <Reveal preset="fadeUp" className="mb-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
         <p className="text-sm font-medium text-gray-700 mb-3">Ngành / Môn học (tùy chọn)</p>
         <SubjectSelector value={subject} onChange={setSubject} disabled={Boolean(activeAnalysisId)} />
-      </div>
+      </Reveal>
 
       {/* File list */}
       <Card>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import { User, Mail, BookOpen, FileText, Save, Edit2, Camera, Award, Calendar, TrendingUp, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageType } from '@/app/App';
@@ -201,10 +202,10 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      <div className="mb-8">
+      <Reveal preset="fadeUp" className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Hồ sơ cá nhân</h1>
         <p className="text-gray-500">Quản lý thông tin tài khoản và đề tài của bạn</p>
-      </div>
+      </Reveal>
 
       {saved && (
         <motion.div
@@ -219,7 +220,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Left: Profile card */}
-        <div className="lg:col-span-1 space-y-5">
+        <Reveal preset="fadeUp" className="lg:col-span-1 space-y-5">
           {/* Avatar + basic info */}
           <Card>
             <CardContent className="pt-6">
@@ -288,7 +289,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="grid grid-cols-2 gap-3">
                   {achievements.map((ach) => (
                     <motion.div
                       key={ach.desc}
@@ -302,7 +303,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                       <p className="text-xs text-gray-500">{ach.desc}</p>
                     </motion.div>
                   ))}
-                </div>
+                </Reveal>
               )}
             </CardContent>
           </Card>
@@ -326,7 +327,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                   ))}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="space-y-3">
                   {[
                     { label: 'Tài liệu đã tải', value: String(stats?.documents ?? 0), icon: '📄' },
                     {
@@ -369,14 +370,14 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                       <span className="text-sm font-bold text-gray-800">{stat.value}</span>
                     </div>
                   ))}
-                </div>
+                </Reveal>
               )}
             </CardContent>
           </Card>
-        </div>
+        </Reveal>
 
         {/* Right: Edit form */}
-        <div className="lg:col-span-2 space-y-5">
+        <Reveal preset="fadeUp" className="lg:col-span-2 space-y-5">
           {/* Personal info */}
           <Card>
             <CardHeader>
@@ -594,7 +595,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
               )}
             </CardContent>
           </Card>
-        </div>
+        </Reveal>
       </div>
 
       <div className="flex justify-start mt-8">

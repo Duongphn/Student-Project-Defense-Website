@@ -5,6 +5,7 @@ import {
   SKILLS, SKILL_ORDER, SESSION_TYPES, getModeTheme, type PresentationMode, type SkillDef,
 } from '@/app/components/thesiscore/tokens';
 import { Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
+import { Reveal, useParallax } from '@/app/lib/motion';
 
 interface HomePageProps {
   onNavigate: (page: PageType) => void;
@@ -13,6 +14,9 @@ interface HomePageProps {
 
 // Landing — markets the product around the two skills, with a context chooser.
 export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
+  const blobA = useParallax(50);
+  const blobB = useParallax(-40);
+
   const startSession = (mode?: PresentationMode) => {
     if (mode) localStorage.setItem('createSessionType', mode);
     onNavigate(isLoggedIn ? 'create' : 'register');
@@ -27,8 +31,8 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
     <div>
       {/* HERO */}
       <section style={{ position: 'relative', overflow: 'hidden', padding: '96px 24px 60px', textAlign: 'center' }}>
-        <div className="tc-float" style={blob({ top: '4%', left: '10%', size: 380, color: 'rgba(37,99,235,.14)' })} />
-        <div className="tc-float" style={{ ...blob({ top: '2%', right: '8%', size: 340, color: 'rgba(124,58,237,.13)' }), animationDelay: '-3s' }} />
+        <div ref={blobA} className="tc-float" style={blob({ top: '4%', left: '10%', size: 380, color: 'rgba(37,99,235,.14)' })} />
+        <div ref={blobB} className="tc-float" style={{ ...blob({ top: '2%', right: '8%', size: 340, color: 'rgba(124,58,237,.13)' }), animationDelay: '-3s' }} />
         <div className="tc-float" style={{ ...blob({ bottom: '0%', right: '24%', size: 300, color: 'rgba(251,111,90,.12)' }), animationDelay: '-5s' }} />
         <div className="tc-float" style={{ ...blob({ bottom: '6%', left: '18%', size: 280, color: 'rgba(20,184,166,.12)' }), animationDelay: '-1.5s' }} />
         <motion.div
@@ -61,7 +65,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
       </section>
 
       {/* TRUST STRIP — moved out of the hero (Hero Stack Discipline: max 4 elements) */}
-      <section style={{ padding: '0 24px 4px' }}>
+      <Reveal as="section" preset="fadeUp" style={{ padding: '0 24px 4px' }}>
         <div style={{ maxWidth: 800, margin: '0 auto', display: 'flex', gap: 20, justifyContent: 'center', fontSize: 13.5, color: 'var(--tc-text-4)', flexWrap: 'wrap' }}>
           {['Tặng credits khi đăng ký', 'Phản hồi AI tức thì', 'Tiêu chí riêng cho từng loại buổi'].map((s) => (
             <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -69,28 +73,28 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
             </span>
           ))}
         </div>
-      </section>
+      </Reveal>
 
       {/* TWO SKILLS — the product spine */}
-      <section style={{ maxWidth: 1040, margin: '0 auto', padding: '8px 24px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 20 }}>
+      <Reveal as="section" preset="fadeUp" style={{ maxWidth: 1040, margin: '0 auto', padding: '8px 24px' }}>
+        <Reveal preset="stagger" childSelector="> *" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 20 }}>
           {SKILL_ORDER.map((id) => <SkillIntroCard key={id} skill={SKILLS[id]} />)}
-        </div>
-      </section>
+        </Reveal>
+      </Reveal>
 
       {/* CONTEXT CHOOSER */}
-      <section style={{ maxWidth: 1040, margin: '0 auto', padding: '44px 24px 16px' }}>
+      <Reveal as="section" preset="fadeUp" style={{ maxWidth: 1040, margin: '0 auto', padding: '44px 24px 16px' }}>
         <h2 style={{ fontSize: 24, fontWeight: 800, textAlign: 'center', margin: '0 0 6px', letterSpacing: '-0.02em' }}>Chọn bối cảnh buổi của bạn</h2>
         <p style={{ textAlign: 'center', color: 'var(--tc-text-3)', margin: '0 0 26px', fontSize: 15 }}>Bối cảnh quyết định giọng điệu câu hỏi phản biện. Cả hai đều chấm trên 2 kỹ năng như nhau.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 20 }}>
+        <Reveal preset="stagger" childSelector="> *" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 20 }}>
           {(['thesis_defense', 'class_presentation'] as PresentationMode[]).map((tid) => (
             <ModeChooserCard key={tid} mode={tid} onPick={() => startSession(tid)} />
           ))}
-        </div>
-      </section>
+        </Reveal>
+      </Reveal>
 
       {/* HOW IT WORKS */}
-      <section style={{ padding: '80px 24px 56px' }}>
+      <Reveal as="section" preset="fadeUp" style={{ padding: '80px 24px 56px' }}>
         <div style={{ maxWidth: 1040, margin: '0 auto' }}>
           <h2 style={{ fontSize: 32, fontWeight: 800, textAlign: 'center', margin: '0 0 8px', letterSpacing: '-0.02em' }}>Cách hoạt động</h2>
           <p style={{ textAlign: 'center', color: 'var(--tc-text-3)', margin: '0 0 44px', fontSize: 16 }}>Quy trình giống nhau cho mọi bối cảnh, luôn chấm trên 2 kỹ năng: thuyết trình & phản biện.</p>
@@ -119,10 +123,10 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
             ))}
           </div>
         </div>
-      </section>
+      </Reveal>
 
       {/* CTA */}
-      <section style={{ padding: '0 24px 80px' }}>
+      <Reveal as="section" preset="fadeUp" style={{ padding: '0 24px 80px' }}>
         <div style={{ maxWidth: 920, margin: '0 auto', padding: 48, borderRadius: 28, background: 'var(--tc-gradient-hero)', textAlign: 'center', position: 'relative', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(37,99,235,.45)' }}>
           {[0, 1, 2, 3].map((i) => (
             <div key={i} style={{ position: 'absolute', top: '50%', left: '50%', width: 140 + i * 90, height: 140 + i * 90, border: '1px solid rgba(255,255,255,.10)', borderRadius: '50%', transform: 'translate(-50%,-50%)', pointerEvents: 'none' }} />
@@ -135,7 +139,7 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
             </button>
           </div>
         </div>
-      </section>
+      </Reveal>
     </div>
   );
 }

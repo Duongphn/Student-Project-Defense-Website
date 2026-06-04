@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { adminAPI } from '@/services/api';
+import { Reveal } from '@/app/lib/motion';
 
 type FeedbackType = 'suggestion' | 'bug' | 'other';
 type FeedbackStatus = 'new' | 'resolved';
@@ -94,7 +95,7 @@ export function AdminFeedbackPage() {
         </div>
       </div>
 
-      <div className="tc-glass rounded-2xl overflow-hidden">
+      <Reveal preset="fadeUp" deps={[items]} className="tc-glass rounded-2xl overflow-hidden">
         <table className="w-full text-sm">
           <thead className="tc-glass-2">
             <tr style={{ color: '#94a3b8' }}>
@@ -153,7 +154,7 @@ export function AdminFeedbackPage() {
             ))}
           </tbody>
         </table>
-      </div>
+      </Reveal>
 
       {totalPages > 1 && (
         <div className="flex items-center justify-end gap-2 mt-3 text-xs">

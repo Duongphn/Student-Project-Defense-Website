@@ -11,6 +11,7 @@ import { OnboardingTour } from '@/app/components/OnboardingTour';
 import { BackToTop } from '@/app/components/BackToTop';
 import { FeedbackButton } from '@/app/components/FeedbackButton';
 import { Toaster } from '@/app/components/ui/sonner';
+import { ScrollTrigger } from '@/app/lib/motion';
 
 export type PageType =
   | 'home'
@@ -130,6 +131,9 @@ function AppContent() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    // Page swapped without remount — recalc trigger positions next frame.
+    const id = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => cancelAnimationFrame(id);
   }, [visiblePage]);
 
   if (isLoading) {

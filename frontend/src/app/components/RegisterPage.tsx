@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   Eye, EyeOff, Mail, Lock, User, Brain,
   ArrowRight, ArrowLeft, GraduationCap, BookOpen, Check, Sparkles,
@@ -155,7 +156,7 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
       <div className="absolute top-1/3 left-1/4 w-80 h-80 bg-rose-300/15 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-72 h-72 bg-teal-300/15 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="w-full max-w-lg relative">
+      <Reveal preset="fadeUp" className="w-full max-w-lg relative">
         <div className="text-center mb-8">
           <motion.button onClick={() => onNavigate('home')} className="inline-flex items-center gap-2.5 mb-6" whileHover={{ scale: 1.03 }}>
             <div className="w-11 h-11 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-200">
@@ -358,7 +359,7 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
         <p className="mt-5 text-center text-xs text-gray-400">
           Bằng cách đăng ký, bạn đồng ý với <button className="underline hover:text-gray-600">Điều khoản sử dụng</button>.
         </p>
-      </div>
+      </Reveal>
     </div>
   );
 }
