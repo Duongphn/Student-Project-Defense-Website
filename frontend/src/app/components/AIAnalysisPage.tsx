@@ -1,5 +1,11 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
+import { Reveal, useCountUp } from '@/app/lib/motion';
+
+function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
+  const ref = useCountUp(value, { decimals, suffix });
+  return <span ref={ref}>0</span>;
+}
 import {
   Brain, FileText, Video, TrendingUp, AlertCircle,
   CheckCircle2, Lightbulb, BarChart2, Star, RefreshCw,
@@ -26,7 +32,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
     { sk: SKILLS.rebuttal, value: hasQA ? rebuttal : 0, empty: !hasQA, hint: hasQA ? 'Từ phiên luyện Q&A của bạn' : 'Chưa luyện Q&A · điểm = 0' },
   ];
   return (
-    <div className="grid sm:grid-cols-2 gap-4 mb-6">
+    <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-2 gap-4 mb-6">
       {SKILL_ORDER.map((id) => {
         const it = items[id === 'present' ? 0 : 1];
         const sk = it.sk;
@@ -50,7 +56,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
           </div>
         );
       })}
-    </div>
+    </Reveal>
   );
 }
 
@@ -77,10 +83,11 @@ function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; l
         />
       ) : (
         <>
+          <Reveal preset="fadeUp" deps={[overall]}>
           <div style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 24 }}>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 26, flexWrap: 'wrap' }}>
               <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>{overall.overall}</div>
+                <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}><CountUp value={overall.overall} decimals={1} /></div>
                 <div style={{ fontSize: 13, color: 'rgba(219,234,254,.9)', marginTop: 4, fontWeight: 600 }}>Đánh giá chung /10</div>
               </div>
               <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,.18)' }} />
@@ -99,9 +106,10 @@ function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; l
               </div>
             </div>
           </div>
+          </Reveal>
 
           <h2 className="text-lg font-bold text-gray-800 mb-3">Đánh giá riêng từng tài liệu</h2>
-          <div className="space-y-3">
+          <Reveal preset="stagger" childSelector="> *" deps={[overall]} className="space-y-3">
             {overall.documents.map((d: any) => (
               <div key={d.documentId} className="flex flex-wrap items-center gap-4 p-4 bg-white rounded-xl border border-gray-100">
                 <div className="flex-1 min-w-0">
@@ -116,7 +124,7 @@ function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; l
                 </div>
               </div>
             ))}
-          </div>
+          </Reveal>
         </>
       )}
     </div>
@@ -401,7 +409,9 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       </div>
 
       {/* Two-skill summary for this document */}
-      <TwoSkillSummary present={presentScore} rebuttal={rebuttalScore} hasQA={hasQAPractice} onPractice={() => onNavigate('qa')} />
+      <Reveal preset="fadeUp" deps={[analysisData]}>
+        <TwoSkillSummary present={presentScore} rebuttal={rebuttalScore} hasQA={hasQAPractice} onPractice={() => onNavigate('qa')} />
+      </Reveal>
 
       <h2 className="text-sm font-bold uppercase tracking-wide text-gray-400 mb-3">Chi tiết phân tích tài liệu</h2>
 
