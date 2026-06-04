@@ -1,19 +1,21 @@
+import { lazy, Suspense } from 'react';
 import type { UserProfile } from '@/contexts/AuthContext';
 import type { PageType } from '@/app/App';
 import { HomePage } from '@/app/components/HomePage';
-import { Dashboard } from '@/app/components/Dashboard';
-import { CreateProjectPage } from '@/app/components/CreateProjectPage';
-import { SessionDetailPage } from '@/app/components/SessionDetailPage';
-import { UploadPage } from '@/app/components/UploadPage';
-import { AIAnalysisPage } from '@/app/components/AIAnalysisPage';
-import { QASimulatorPage } from '@/app/components/QASimulatorPage';
-import { EnglishLearningPage } from '@/app/components/EnglishLearningPage';
-import { ProfilePage } from '@/app/components/ProfilePage';
-import { PricingPage } from '@/app/components/PricingPage';
 import { LoginPage } from '@/app/components/LoginPage';
 import { RegisterPage } from '@/app/components/RegisterPage';
 import { ForgotPasswordPage } from '@/app/components/ForgotPasswordPage';
-import { AdminLayout } from '@/app/components/AdminLayout';
+
+const Dashboard = lazy(() => import('@/app/components/Dashboard').then(m => ({ default: m.Dashboard })));
+const CreateProjectPage = lazy(() => import('@/app/components/CreateProjectPage').then(m => ({ default: m.CreateProjectPage })));
+const SessionDetailPage = lazy(() => import('@/app/components/SessionDetailPage').then(m => ({ default: m.SessionDetailPage })));
+const UploadPage = lazy(() => import('@/app/components/UploadPage').then(m => ({ default: m.UploadPage })));
+const AIAnalysisPage = lazy(() => import('@/app/components/AIAnalysisPage').then(m => ({ default: m.AIAnalysisPage })));
+const QASimulatorPage = lazy(() => import('@/app/components/QASimulatorPage').then(m => ({ default: m.QASimulatorPage })));
+const EnglishLearningPage = lazy(() => import('@/app/components/EnglishLearningPage').then(m => ({ default: m.EnglishLearningPage })));
+const ProfilePage = lazy(() => import('@/app/components/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const PricingPage = lazy(() => import('@/app/components/PricingPage').then(m => ({ default: m.PricingPage })));
+const AdminLayout = lazy(() => import('@/app/components/AdminLayout').then(m => ({ default: m.AdminLayout })));
 
 interface ManualPageRendererProps {
   page: PageType;
@@ -34,41 +36,58 @@ export function ManualPageRenderer({
   onLoginSuccess,
   onRegisterSuccess,
 }: ManualPageRendererProps) {
-  if (page === 'login' && requestedPage !== 'login') {
-    return <LoginPage onNavigate={onNavigate} onLoginSuccess={onLoginSuccess} />;
-  }
-
-  switch (page) {
-    case 'home':
-      return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
-    case 'login':
+  const renderPage = () => {
+    if (page === 'login' && requestedPage !== 'login') {
       return <LoginPage onNavigate={onNavigate} onLoginSuccess={onLoginSuccess} />;
-    case 'register':
-      return <RegisterPage onNavigate={onNavigate} onRegisterSuccess={onRegisterSuccess} />;
-    case 'forgot-password':
-      return <ForgotPasswordPage onNavigate={onNavigate} />;
-    case 'dashboard':
-      return <Dashboard onNavigate={onNavigate} />;
-    case 'create':
-      return <CreateProjectPage onNavigate={onNavigate} />;
-    case 'session':
-      return <SessionDetailPage onNavigate={onNavigate} />;
-    case 'upload':
-      return <UploadPage onNavigate={onNavigate} />;
-    case 'analysis':
-      return <AIAnalysisPage onNavigate={onNavigate} />;
-    case 'qa':
-      return <QASimulatorPage onNavigate={onNavigate} />;
-    case 'english':
-      return <EnglishLearningPage onNavigate={onNavigate} />;
-    case 'profile':
-      return <ProfilePage onNavigate={onNavigate} />;
-    case 'pricing':
-      return <PricingPage onNavigate={onNavigate} isLoggedIn={isLoggedIn} user={user} />;
-    case 'admin':
-      if (!user?.isAdmin) return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
-      return <AdminLayout onNavigate={onNavigate} />;
-    default:
-      return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
-  }
+    }
+
+    switch (page) {
+      case 'home':
+        return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
+      case 'login':
+        return <LoginPage onNavigate={onNavigate} onLoginSuccess={onLoginSuccess} />;
+      case 'register':
+        return <RegisterPage onNavigate={onNavigate} onRegisterSuccess={onRegisterSuccess} />;
+      case 'forgot-password':
+        return <ForgotPasswordPage onNavigate={onNavigate} />;
+      case 'dashboard':
+        return <Dashboard onNavigate={onNavigate} />;
+      case 'create':
+        return <CreateProjectPage onNavigate={onNavigate} />;
+      case 'session':
+        return <SessionDetailPage onNavigate={onNavigate} />;
+      case 'upload':
+        return <UploadPage onNavigate={onNavigate} />;
+      case 'analysis':
+        return <AIAnalysisPage onNavigate={onNavigate} />;
+      case 'qa':
+        return <QASimulatorPage onNavigate={onNavigate} />;
+      case 'english':
+        return <EnglishLearningPage onNavigate={onNavigate} />;
+      case 'profile':
+        return <ProfilePage onNavigate={onNavigate} />;
+      case 'pricing':
+        return <PricingPage onNavigate={onNavigate} isLoggedIn={isLoggedIn} user={user} />;
+      case 'admin':
+        if (!user?.isAdmin) return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
+        return <AdminLayout onNavigate={onNavigate} />;
+      default:
+        return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
+    }
+  };
+
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[60vh] flex items-center justify-center">
+          <div className="relative w-10 h-10">
+            <div className="absolute inset-0 border-3 border-blue-100 rounded-full" />
+            <div className="absolute inset-0 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          </div>
+        </div>
+      }
+    >
+      {renderPage()}
+    </Suspense>
+  );
 }

@@ -3,8 +3,11 @@ import { AuthService } from '../services/auth.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { env } from '../config/env';
+import { parseDurationToMs } from '../utils/duration';
 
 const REFRESH_COOKIE = 'refreshToken';
+// Cookie lifetime tracks the refresh-token TTL so they never diverge.
+const REFRESH_COOKIE_MAX_AGE_MS = parseDurationToMs(env.JWT_REFRESH_EXPIRES_IN);
 
 function setRefreshCookie(res: Response, token: string) {
   const isProd = env.NODE_ENV === 'production';
@@ -12,7 +15,7 @@ function setRefreshCookie(res: Response, token: string) {
     httpOnly: true,                          // not accessible to JS
     secure: isProd,                          // HTTPS only in production
     sameSite: isProd ? 'strict' : 'lax',    // lax in dev (localhost needs it)
-    maxAge: 7 * 24 * 60 * 60 * 1000,        // 7 days — matches JWT_REFRESH_EXPIRES_IN default
+    maxAge: REFRESH_COOKIE_MAX_AGE_MS,       // tracks JWT_REFRESH_EXPIRES_IN
   });
 }
 

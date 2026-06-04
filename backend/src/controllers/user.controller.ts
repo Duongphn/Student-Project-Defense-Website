@@ -51,7 +51,7 @@ export const uploadAvatar = asyncHandler(async (req: AuthRequest, res: Response)
   if (!req.file) throw ApiError.badRequest('Vui lòng chọn ảnh');
 
   const current = await User.findById(req.user._id).select('avatar');
-  const avatarUrl = `/uploads/${req.file.filename}`;
+  const avatarUrl = `/uploads/avatars/${req.file.filename}`;
 
   const user = await User.findByIdAndUpdate(
     req.user._id,

@@ -152,7 +152,7 @@ export class AdminService {
 
   static async getUserById(userId: string) {
     const [user, docCount, analysisCount, qaCount] = await Promise.all([
-      User.findById(userId).select('-password -refreshTokens'),
+      User.findOne({ _id: userId, isAdmin: { $ne: true } }).select('-password -refreshTokens'),
       DocumentModel.countDocuments({ userId }),
       AnalysisResult.countDocuments({ userId }),
       QASession.countDocuments({ userId }),
@@ -180,8 +180,9 @@ export class AdminService {
     if (userId === requestingAdminId) {
       throw new Error('Admin không thể tự khoá tài khoản của mình');
     }
-    const user = await User.findByIdAndUpdate(
-      userId,
+    // Exclude admins: locking another admin is not allowed. No match → null.
+    const user = await User.findOneAndUpdate(
+      { _id: userId, isAdmin: { $ne: true } },
       { isLocked: locked },
       { new: true }
     ).select('_id name email isLocked');

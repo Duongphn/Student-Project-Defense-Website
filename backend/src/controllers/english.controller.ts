@@ -22,6 +22,18 @@ const DOC_KEY_PREFIX = 'doc:';
 
 const isDocKey = (value: string): boolean => value.startsWith(DOC_KEY_PREFIX);
 
+/**
+ * Ownership filter for vocabulary mutations. Non-admins may only mutate items
+ * they created; admins may mutate any. Seeded vocab has no createdBy, so it can
+ * never match a non-admin filter and stays immutable via this route.
+ */
+export const buildVocabMutationFilter = (
+  id: string,
+  user: { _id: mongoose.Types.ObjectId | string; isAdmin?: boolean }
+): Record<string, any> => {
+  return user.isAdmin ? { _id: id } : { _id: id, createdBy: user._id };
+};
+
 const normalizeSpecialization = (value: unknown, fallback = DEFAULT_SPECIALIZATION_ID) => {
   if (typeof value !== 'string') return fallback;
   if (value === GENERAL_SPECIALIZATION_ID || getSpecialization(value)) return value;
@@ -112,7 +124,8 @@ export const createVocabulary = asyncHandler(async (req: AuthRequest, res: Respo
 });
 
 export const updateVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const item = await VocabularyItem.findByIdAndUpdate(req.params.id, req.body, {
+  const filter = buildVocabMutationFilter(req.params.id as string, req.user);
+  const item = await VocabularyItem.findOneAndUpdate(filter, req.body, {
     new: true,
     runValidators: true,
   });
@@ -124,7 +137,8 @@ export const updateVocabulary = asyncHandler(async (req: AuthRequest, res: Respo
 });
 
 export const deleteVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const item = await VocabularyItem.findByIdAndDelete(req.params.id);
+  const filter = buildVocabMutationFilter(req.params.id as string, req.user);
+  const item = await VocabularyItem.findOneAndDelete(filter);
   if (!item) {
     return res.status(404).json({ success: false, message: 'Vocabulary item not found' });
   }

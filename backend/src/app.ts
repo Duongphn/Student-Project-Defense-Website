@@ -1,4 +1,5 @@
 import express from 'express';
+import path from 'path';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -10,6 +11,7 @@ import { logger, httpLogger, requestIdMiddleware } from './config/logger';
 import { initSentry, Sentry } from './config/sentry';
 import { errorHandler } from './middleware/error.middleware';
 import { reapStuckAnalyses } from './controllers/analysis.controller';
+import { getUploadDir } from './utils/uploadPaths';
 
 initSentry();
 
@@ -53,6 +55,11 @@ app.use(cors(corsOptions));
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Serve ONLY uploaded avatars statically (NOT the whole upload root — documents
+// there are auth-protected via their download route). helmet's
+// crossOriginResourcePolicy is already 'cross-origin' for FE <img> loads.
+app.use('/uploads/avatars', express.static(path.join(getUploadDir(), 'avatars')));
 
 // Health check (liveness + readiness): trả 503 khi MongoDB không connected
 // để load balancer / Render auto-restart hoặc remove khỏi pool.
