@@ -3,6 +3,7 @@ import { adminAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { AdminUserDetailPanel } from './AdminUserDetailPanel';
 import { notify } from '@/app/lib/notify';
+import { Reveal } from '@/app/lib/motion';
 
 type StatusFilter = 'all' | 'active' | 'locked';
 
@@ -81,7 +82,7 @@ export function AdminUsersPage() {
       </div>
 
       {/* Table */}
-      <div className="tc-glass rounded-2xl overflow-hidden">
+      <Reveal preset="fadeUp" deps={[users]} className="tc-glass rounded-2xl overflow-hidden">
         {/* Header */}
         <div
           className="tc-glass-2 grid text-xs font-semibold uppercase px-4 py-2.5"
@@ -186,7 +187,7 @@ export function AdminUsersPage() {
             >›</button>
           </div>
         </div>
-      </div>
+      </Reveal>
 
       {/* Confirm dialog */}
       {confirmLock && (
