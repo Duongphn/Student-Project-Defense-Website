@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   BookOpen, Volume2, Mic, CheckCircle, Star, TrendingUp,
   Brain, Target, Zap, Play, ChevronRight, FileText, RefreshCw, Loader2,
@@ -385,7 +386,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <Reveal preset="fadeUp" className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-800 mb-1">Tiếng Anh thuyết trình</h1>
           <p className="text-gray-500">
@@ -435,14 +436,14 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             </select>
           </label>
         </div>
-      </div>
+      </Reveal>
 
       {/* Specialization description — only in static mode */}
       {!isDocMode && selectedSpecializationInfo && (
-        <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm text-blue-900">
+        <Reveal preset="fadeUp" className="mb-6 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm text-blue-900">
           <span className="font-semibold">{selectedSpecializationInfo.label}:</span>{' '}
           {selectedSpecializationInfo.description}
-        </div>
+        </Reveal>
       )}
 
       {/* Document mode panels */}
@@ -503,7 +504,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         </div>
       )}
 
-      <div className="grid sm:grid-cols-3 gap-4 mb-8">
+      <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-3 gap-4 mb-8">
         <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <BookOpen className="w-6 h-6 text-blue-600" />
@@ -543,7 +544,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
           <p className="text-sm text-gray-500 mb-2">Trình độ hồ sơ</p>
           <p className="text-xs text-green-600 font-medium">Có thể lọc bài học riêng</p>
         </motion.div>
-      </div>
+      </Reveal>
 
       <Tabs defaultValue="vocabulary" className="space-y-6">
         <TabsList className="grid w-full grid-cols-3 h-11">
@@ -553,7 +554,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         </TabsList>
 
         <TabsContent value="vocabulary" className="space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
+          <Reveal preset="fadeUp" className="flex flex-wrap items-center gap-3">
             <span className="text-sm text-gray-500">Trạng thái:</span>
             {(['all', 'learned', 'unlearned'] as const).map((filter) => (
               <button
@@ -569,7 +570,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               </button>
             ))}
             <span className="ml-auto text-xs text-gray-400">{filteredVocabulary.length} từ</span>
-          </div>
+          </Reveal>
 
           {loading ? (
             <div className="space-y-3">
@@ -746,7 +747,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             </div>
           </div>
 
-          <div>
+          <Reveal preset="fadeUp" as="div">
             <h3 className="text-lg font-bold text-gray-800 mb-4">Chủ đề luyện tập</h3>
             <div className="grid md:grid-cols-2 gap-4">
               {practiceTopics.map((topic, index) => {
@@ -778,7 +779,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                 );
               })}
             </div>
-          </div>
+          </Reveal>
 
           <Card>
             <CardHeader>
