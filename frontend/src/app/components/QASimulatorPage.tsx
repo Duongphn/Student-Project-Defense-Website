@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   Mic, Send, ThumbsUp, ThumbsDown, Sparkles, Upload,
   User, Bot, Trophy, RotateCcw, ChevronRight, PlayCircle, Eye,
@@ -626,7 +627,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   if (!hasStarted) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-6">
+        <Reveal preset="fadeUp" className="mb-6">
           <h1 className="text-3xl font-bold text-gray-800 mb-1">{copy.title}</h1>
           <p className="text-gray-500">{copy.subtitle}</p>
           {sessionTitle && (
@@ -634,7 +635,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               Buổi: {sessionTitle}
             </p>
           )}
-        </div>
+        </Reveal>
         <Card>
           <CardHeader>
             <CardTitle>Chọn tài liệu để luyện Q&A</CardTitle>
@@ -692,7 +693,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                         <PlayCircle size={15} className="text-amber-500" />
                         Phiên chưa hoàn thành
                       </h3>
-                      <div className="space-y-2">
+                      <Reveal preset="stagger" childSelector="> *" deps={[recentSessions]} className="space-y-2">
                         {incomplete.slice(0, 3).map((session: any) => {
                           const answered = typeof session.answeredCount === 'number' ? session.answeredCount : 0;
                           const total = session.totalQuestions;
@@ -726,14 +727,14 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                             </div>
                           );
                         })}
-                      </div>
+                      </Reveal>
                     </div>
                   )}
 
                   {completed.length > 0 && (
                     <div>
                       <h3 className="text-sm font-semibold text-gray-700 mb-2">Lịch sử Q&A</h3>
-                      <div className="space-y-2">
+                      <Reveal preset="stagger" childSelector="> *" deps={[recentSessions]} className="space-y-2">
                         {completed.slice(0, 5).map((session: any) => (
                           <button
                             key={session._id}
@@ -759,7 +760,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                             </span>
                           </button>
                         ))}
-                      </div>
+                      </Reveal>
                     </div>
                   )}
                 </div>
@@ -891,7 +892,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   return (
     <div style={{ maxWidth: 880, margin: '0 auto', padding: '24px 24px 32px', display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 64px)' }}>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+      <Reveal preset="fadeUp" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
           <button onClick={() => onNavigate('dashboard')} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
             <TCIcon name="chevleft" size={16} />
@@ -908,7 +909,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
           </div>
         </div>
         <Chip bg="#F3F4F6" fg="var(--tc-text-2)" icon="message">{Math.min(currentIndex + 1, questions.length)}/{questions.length} câu hỏi</Chip>
-      </div>
+      </Reveal>
 
       {/* Panelist roster — one chip per question */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
