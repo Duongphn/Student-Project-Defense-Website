@@ -13,6 +13,7 @@ interface RevealProps {
   className?: string;
   style?: CSSProperties;
   as?: 'div' | 'section' | 'ul';
+  [key: `data-${string}`]: string | undefined;
 }
 
 /**
@@ -22,7 +23,7 @@ interface RevealProps {
  */
 export function Reveal({
   children, preset = 'fadeUp', childSelector, start, deps,
-  className, style, as = 'div',
+  className, style, as = 'div', ...rest
 }: RevealProps) {
   const ref = useReveal<HTMLElement>({ preset, childSelector, start, deps });
   // Cast through unknown: the ref targets HTMLElement which is the common base
@@ -32,7 +33,7 @@ export function Reveal({
   const anyRef = ref as Ref<any>;
   const Tag = as;
   return (
-    <Tag ref={anyRef} className={className} style={style}>
+    <Tag ref={anyRef} className={className} style={style} {...rest}>
       {children}
     </Tag>
   );

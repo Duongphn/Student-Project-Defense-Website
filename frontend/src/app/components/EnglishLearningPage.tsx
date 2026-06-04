@@ -504,7 +504,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         </div>
       )}
 
-      <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-3 gap-4 mb-8">
+      <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-3 gap-4 mb-8" deps={[vocabulary, phrases, learnedCount]}>
         <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <BookOpen className="w-6 h-6 text-blue-600" />
@@ -747,7 +747,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             </div>
           </div>
 
-          <Reveal preset="fadeUp" as="div">
+          <div>
             <h3 className="text-lg font-bold text-gray-800 mb-4">Chủ đề luyện tập</h3>
             <div className="grid md:grid-cols-2 gap-4">
               {practiceTopics.map((topic, index) => {
@@ -779,7 +779,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                 );
               })}
             </div>
-          </Reveal>
+          </div>
 
           <Card>
             <CardHeader>

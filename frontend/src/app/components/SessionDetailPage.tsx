@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle, AlertCircle, FileText, Eye, Loader2, Upload, History, RotateCw, Plus } from 'lucide-react';
 import { Reveal, useCountUp } from '@/app/lib/motion';
-
-function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
-  const ref = useCountUp(value, { decimals, suffix });
-  return <span ref={ref}>0</span>;
-}
 import { PageType } from '@/app/App';
 import { sessionAPI, documentAPI } from '@/services/api';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { EmptyState } from '@/app/components/EmptyState';
 import { notify } from '@/app/lib/notify';
+
+function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
+  const ref = useCountUp(value, { decimals, suffix });
+  return <span ref={ref}>0</span>;
+}
 
 interface SessionDetailPageProps {
   onNavigate: (page: PageType) => void;

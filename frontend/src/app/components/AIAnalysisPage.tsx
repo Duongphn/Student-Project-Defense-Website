@@ -1,11 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Reveal, useCountUp } from '@/app/lib/motion';
-
-function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
-  const ref = useCountUp(value, { decimals, suffix });
-  return <span ref={ref}>0</span>;
-}
 import {
   Brain, FileText, Video, TrendingUp, AlertCircle,
   CheckCircle2, Lightbulb, BarChart2, Star, RefreshCw,
@@ -21,6 +16,11 @@ import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme } from '@
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
 
+function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
+  const ref = useCountUp(value, { decimals, suffix });
+  return <span ref={ref}>0</span>;
+}
+
 interface AIAnalysisPageProps {
   onNavigate: (page: PageType) => void;
 }
@@ -32,7 +32,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
     { sk: SKILLS.rebuttal, value: hasQA ? rebuttal : 0, empty: !hasQA, hint: hasQA ? 'Từ phiên luyện Q&A của bạn' : 'Chưa luyện Q&A · điểm = 0' },
   ];
   return (
-    <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-2 gap-4 mb-6">
+    <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-2 gap-4 mb-6" deps={[present, rebuttal, hasQA]}>
       {SKILL_ORDER.map((id) => {
         const it = items[id === 'present' ? 0 : 1];
         const sk = it.sk;
