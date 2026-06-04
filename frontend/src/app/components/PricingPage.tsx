@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   Zap, Sparkles, BookOpen, Award, Users, Check, ArrowRight,
   FileText, Mic, MessageSquare, ClipboardCheck, Upload as UploadIcon,
@@ -470,15 +471,15 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
 
       {/* ─── Tier grid ─────────────────────────── */}
       <section id="tier-grid" className="mx-auto max-w-7xl px-6 pb-16">
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
+        <Reveal preset="stagger" childSelector="> *" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
           {visibleTiers.map((tier) => (
             <TierCard key={tier.id} tier={tier} isInApp={isInApp} />
           ))}
-        </div>
+        </Reveal>
       </section>
 
       {/* ─── Credit usage table ───────────────── */}
-      <section className="border-t border-gray-100 bg-gradient-to-b from-gray-50/70 to-white px-6 py-20">
+      <Reveal as="section" preset="fadeUp" className="border-t border-gray-100 bg-gradient-to-b from-gray-50/70 to-white px-6 py-20">
         <div className="mx-auto max-w-4xl">
           <div className="mb-9 text-center">
             <h2 className="m-0 mb-2 text-[30px] font-extrabold tracking-tight text-gray-900">
@@ -530,14 +531,16 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
             sẽ được hoàn lại tự động.
           </p>
         </div>
-      </section>
+      </Reveal>
 
       {/* ─── FAQ ──────────────────────────────── */}
-      <FaqSection />
+      <Reveal preset="fadeUp" style={{}}>
+        <FaqSection />
+      </Reveal>
 
       {/* ─── Bottom CTA ───────────────────────── */}
       {!isInApp && (
-        <section className="px-6 pb-20 pt-6">
+        <Reveal as="section" preset="fadeUp" className="px-6 pb-20 pt-6">
           <div className="relative mx-auto flex max-w-5xl flex-col items-center justify-between gap-6 overflow-hidden rounded-3xl bg-gradient-to-br from-blue-600 via-blue-700 to-purple-700 px-10 py-10 text-white shadow-[0_30px_60px_-20px_rgba(37,99,235,.45)] sm:flex-row sm:px-12">
             <div
               className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full"
@@ -564,7 +567,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
               </button>
             </div>
           </div>
-        </section>
+        </Reveal>
       )}
 
       <footer className="px-6 pb-9 pt-2 text-center text-xs text-gray-400">
