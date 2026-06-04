@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { motion } from "motion/react";
+import { Reveal } from '@/app/lib/motion';
 import { GoogleLogin } from "@react-oauth/google";
 import {
   Eye,
