@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle, AlertCircle, FileText, Eye, Loader2, Upload, History, RotateCw, Plus } from 'lucide-react';
+import { Reveal, useCountUp } from '@/app/lib/motion';
+
+function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
+  const ref = useCountUp(value, { decimals, suffix });
+  return <span ref={ref}>0</span>;
+}
 import { PageType } from '@/app/App';
 import { sessionAPI, documentAPI } from '@/services/api';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
@@ -185,11 +191,11 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       </div>
 
       {/* Overall banner */}
-      <div style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 26 }}>
+      <Reveal as="section" preset="fadeUp" deps={[session]} style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 26 }}>
         <div style={{ position: 'absolute', right: -90, bottom: -110, width: 260, height: 260, background: 'rgba(255,255,255,.06)', borderRadius: '50%' }} />
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 26, flexWrap: 'wrap' }}>
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
-            <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>{session.overall}</div>
+            <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}><CountUp value={session.overall} decimals={1} /></div>
             <div style={{ fontSize: 13, color: 'rgba(219,234,254,.9)', marginTop: 4, fontWeight: 600 }}>Đánh giá chung /10</div>
           </div>
           <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,.18)' }} />
@@ -197,16 +203,16 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
             <h3 style={{ fontSize: 17, fontWeight: 800, margin: '0 0 10px' }}>Mức {session.verdict}</h3>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
-                <TCIcon name="presentation" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Thuyết trình</span><strong style={{ fontSize: 14, fontWeight: 800 }}>{session.present}</strong>
+                <TCIcon name="presentation" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Thuyết trình</span><strong style={{ fontSize: 14, fontWeight: 800 }}><CountUp value={session.present} decimals={1} /></strong>
               </div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
                 <TCIcon name="message" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Phản biện</span>
-                <strong style={{ fontSize: 14, fontWeight: 800 }}>{session.hasQAPractice ? session.rebuttal : '0 · chưa luyện'}</strong>
+                <strong style={{ fontSize: 14, fontWeight: 800 }}>{session.hasQAPractice ? <CountUp value={session.rebuttal} decimals={1} /> : '0 · chưa luyện'}</strong>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </Reveal>
 
       {error && (
         <p style={{ margin: '0 0 16px', fontSize: 13, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '10px 12px' }}>{error}</p>
@@ -231,7 +237,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
           gradient="from-blue-500 to-purple-600"
         />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <Reveal preset="stagger" childSelector="> *" deps={[session]} as="div" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {files.map((f) => {
             const isBusy = busy === f.documentId;
             const open = historyOpen[f.documentId];
@@ -296,11 +302,11 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
               </div>
             );
           })}
-        </div>
+        </Reveal>
       )}
 
       {/* Skill legend */}
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 22 }}>
+      <Reveal preset="fadeUp" deps={[session]} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 22 }}>
         {SKILL_ORDER.map((id) => {
           const sk = SKILLS[id];
           return (
@@ -312,7 +318,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 13px', borderRadius: 999, background: '#F3F4F6', color: 'var(--tc-text-3)', fontSize: 12.5, fontWeight: 600 }}>
           {verdictBand(session.overall)}
         </div>
-      </div>
+      </Reveal>
     </div>
   );
 }
