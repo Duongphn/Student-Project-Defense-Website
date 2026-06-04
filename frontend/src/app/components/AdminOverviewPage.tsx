@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { adminAPI } from '@/services/api';
 import { TimePeriod } from './AdminLayout';
+import { Reveal } from '@/app/lib/motion';
 
 interface Props { period: TimePeriod }
 
@@ -53,12 +54,12 @@ export function AdminOverviewPage({ period }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {/* Stat cards */}
-      <div className="grid grid-cols-4 gap-3">
+      <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="grid grid-cols-4 gap-3">
         <StatCard label="TỔNG NGƯỜI DÙNG" value={users.total.toLocaleString()} sub={`+${users.newInPeriod} mới trong kỳ`} color="#6366f1" />
         <StatCard label="TÀI LIỆU ĐÃ UPLOAD" value={documents.total.toLocaleString()} sub={`+${documents.uploadedInPeriod} trong kỳ`} color="#22c55e" />
         <StatCard label="PHÂN TÍCH AI" value={analyses.total.toLocaleString()} sub={`${analyses.success} thành công`} color="#ec4899" />
         <StatCard label="SERVER UPTIME" value={`${system?.server?.uptimeDays ?? 0} ngày`} sub={`DB latency: ${system?.database?.latencyMs ?? 0}ms`} color="#f59e0b" />
-      </div>
+      </Reveal>
 
       {/* Charts row */}
       <div className="grid grid-cols-3 gap-3">
