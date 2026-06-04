@@ -28,8 +28,14 @@ export function useReveal<T extends HTMLElement = HTMLDivElement>(
   useGSAP(
     () => {
       const config = REVEAL_PRESETS[preset];
-      const targets = childSelector
-        ? gsap.utils.toArray<HTMLElement>(childSelector, ref.current ?? undefined)
+      // A leading combinator (`> *`, `+ x`, `~ y`) is invalid for
+      // querySelectorAll on its own; scope it explicitly with `:scope`.
+      const scopedSelector =
+        childSelector && /^\s*[>+~]/.test(childSelector)
+          ? `:scope ${childSelector.trim()}`
+          : childSelector;
+      const targets = scopedSelector
+        ? gsap.utils.toArray<HTMLElement>(scopedSelector, ref.current ?? undefined)
         : ref.current;
       if (!targets || (Array.isArray(targets) && targets.length === 0)) return;
 
