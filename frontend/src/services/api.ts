@@ -1,4 +1,8 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
+// Backend origin for static assets (avatars): API_BASE without the trailing /api.
+// In production API_BASE is '/api', so MEDIA_BASE becomes '' and avatar URLs
+// resolve as same-origin relative paths (e.g. '/uploads/avatars/..'). Intended.
+export const MEDIA_BASE = API_BASE.replace(/\/api\/?$/, '');
 
 // ── In-memory token store ──────────────────────────────────────────────────────
 // accessToken lives ONLY in module memory — never localStorage.
@@ -121,6 +125,12 @@ export const userAPI = {
   updateProfile: (body: Record<string, any>) => fetchAPI('/users/me', { method: 'PUT', body: JSON.stringify(body) }),
   changePassword: (currentPassword: string, newPassword: string) =>
     fetchAPI('/users/me/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) }),
+  uploadAvatar: (file: File) => {
+    const form = new FormData();
+    form.append('avatar', file);
+    // fetchAPI deletes Content-Type for FormData so the browser sets the boundary.
+    return fetchAPI('/users/me/avatar', { method: 'PUT', body: form });
+  },
 };
 
 // ── Feedback API ─────────────────────────────────────────────────────────────

@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { User, Mail, BookOpen, FileText, Save, Edit2, Camera, Award, Calendar, TrendingUp, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageType } from '@/app/App';
 import { useAuth, UserProfile } from '@/contexts/AuthContext';
-import { userAPI, dashboardAPI } from '@/services/api';
+import { userAPI, dashboardAPI, MEDIA_BASE } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -109,6 +109,25 @@ const buildAchievements = (stats: Stats | null, streakFallback: number) => {
 
 export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const { user, refreshUser } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+
+  const handleAvatarSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file later
+    if (!file) return;
+    setAvatarUploading(true);
+    try {
+      await userAPI.uploadAvatar(file);
+      await refreshUser();
+      toast.success('Cập nhật ảnh đại diện thành công');
+    } catch (err: any) {
+      toast.error(err?.message || 'Tải ảnh thất bại');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
   const [formData, setFormData] = useState<UserProfile>(
     user || {
       id: '',
@@ -227,14 +246,29 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                 {/* Avatar */}
                 <div className="relative mb-4">
                   <motion.div
-                    className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-3xl font-bold shadow-xl shadow-blue-200"
+                    className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-3xl font-bold shadow-xl shadow-blue-200 overflow-hidden"
                     whileHover={{ scale: 1.05 }}
                   >
-                    {initials}
+                    {user?.avatar
+                      ? <img src={`${MEDIA_BASE}${user.avatar}`} alt="Avatar" className="w-full h-full object-cover" />
+                      : initials}
                   </motion.div>
-                  <button className="absolute bottom-0 right-0 w-8 h-8 bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow">
+                  <button
+                    type="button"
+                    aria-label="Thay đổi ảnh đại diện"
+                    disabled={avatarUploading}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute bottom-0 right-0 w-8 h-8 bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow disabled:opacity-50"
+                  >
                     <Camera size={14} className="text-gray-600" />
                   </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleAvatarSelect}
+                  />
                 </div>
 
                 <h2 className="text-xl font-bold text-gray-800 mb-1">{formData.name || '—'}</h2>

@@ -1,5 +1,6 @@
 import multer from 'multer';
 import path from 'path';
+import fs from 'fs';
 import { getUploadDir } from '../utils/uploadPaths';
 import {
   ALLOWED_IMAGE_EXTENSIONS,
@@ -7,10 +8,11 @@ import {
   MAX_AVATAR_SIZE_BYTES,
 } from '../utils/constants';
 
-const uploadDir = getUploadDir();
+const avatarDir = path.join(getUploadDir(), 'avatars');
+fs.mkdirSync(avatarDir, { recursive: true });
 
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadDir),
+  destination: (_req, _file, cb) => cb(null, avatarDir),
   filename: (_req, file, cb) => {
     const suffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
     const ext = path.extname(file.originalname).toLowerCase();
