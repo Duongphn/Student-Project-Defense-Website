@@ -10,6 +10,7 @@
     "test:qa-validator": "ts-node tests/qa.validator.test.ts",
     "test:pdf": "ts-node tests/pdfExtractor.test.ts",
     "test:vocab-auth": "ts-node tests/vocabAuth.test.ts",
+    "test:duration": "ts-node tests/duration.test.ts",
     "build": "tsc",
     "start": "node dist/app.js"
   },
