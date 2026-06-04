@@ -1,5 +1,5 @@
 // frontend/src/app/lib/motion/Reveal.tsx
-import { type CSSProperties, type ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useReveal } from './useReveal';
 import { type RevealPreset } from './presets';
 
@@ -24,10 +24,15 @@ export function Reveal({
   children, preset = 'fadeUp', childSelector, start, deps,
   className, style, as = 'div',
 }: RevealProps) {
-  const ref = useReveal<HTMLDivElement>({ preset, childSelector, start, deps });
-  const Tag = as as 'div';
+  const ref = useReveal<HTMLElement>({ preset, childSelector, start, deps });
+  // Cast through unknown: the ref targets HTMLElement which is the common base
+  // of div/section/ul; JSX requires an intersection of all union members which
+  // no specific type satisfies without a runtime-safe cast.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const anyRef = ref as Ref<any>;
+  const Tag = as;
   return (
-    <Tag ref={ref} className={className} style={style}>
+    <Tag ref={anyRef} className={className} style={style}>
       {children}
     </Tag>
   );

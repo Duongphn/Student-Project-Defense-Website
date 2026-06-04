@@ -17,6 +17,7 @@ interface UseRevealOptions {
  * Returns a ref to attach to a container. On scroll into view, animates the
  * container (or its matching children) from the preset's `from` vars.
  * Respects prefers-reduced-motion: content appears instantly, no transforms.
+ * Note: `preset` and `start` are read at mount; pass `deps` to re-run on data changes.
  */
 export function useReveal<T extends HTMLElement = HTMLDivElement>(
   options: UseRevealOptions = {},
