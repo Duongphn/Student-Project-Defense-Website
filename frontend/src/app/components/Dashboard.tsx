@@ -8,6 +8,12 @@ import { EmptyState } from '@/app/components/EmptyState';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES } from '@/app/components/thesiscore/tokens';
 import { TCCard, Chip, TCProgressBar, TCIcon } from '@/app/components/thesiscore/primitives';
 import { SkillCard, SkillMini, type SkillLevel } from '@/app/components/thesiscore/skillCards';
+import { Reveal, useCountUp } from '@/app/lib/motion';
+
+function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
+  const ref = useCountUp(value, { decimals, suffix });
+  return <span ref={ref}>0</span>;
+}
 
 interface DashboardProps {
   onNavigate: (page: PageType) => void;
@@ -91,11 +97,12 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       </div>
 
       {/* Two skill cards */}
-      <div data-tour="progress-section" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16, marginBottom: 16 }}>
+      <Reveal preset="stagger" childSelector="> *" deps={[sessions]} as="div" data-tour="progress-section" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16, marginBottom: 16 }}>
         {SKILL_ORDER.map((id) => <SkillCard key={id} skill={SKILLS[id]} level={levels[id]} historyLabels={['Nay']} />)}
-      </div>
+      </Reveal>
 
       {/* Overall progress strip */}
+      <Reveal preset="fadeUp" deps={[sessions]}>
       <TCCard style={{ padding: 22 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 220 }}>
@@ -104,7 +111,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </div>
             <div>
               <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: '0 0 2px', fontWeight: 600 }}>Tiến trình luyện tập chung</p>
-              <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Điểm tổng hợp {overallNow}/10 · {verdictBand(overallNow)}</p>
+              <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Điểm tổng hợp <CountUp value={overallNow} decimals={1} />/10 · {verdictBand(overallNow)}</p>
             </div>
           </div>
           <div style={{ flex: 1, minWidth: 260 }}>
@@ -116,6 +123,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           </div>
         </div>
       </TCCard>
+      </Reveal>
 
       {/* Practice session list */}
       <div style={{ height: 32 }} />
@@ -140,7 +148,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           gradient="from-blue-500 to-purple-600"
         />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
+        <Reveal preset="stagger" childSelector="> *" deps={[sessions]} as="div" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
           {sessions.map((s) => {
             const type = SESSION_TYPES[(s.type as keyof typeof SESSION_TYPES)] || SESSION_TYPES.thesis_defense;
             return (
@@ -170,7 +178,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               </TCCard>
             );
           })}
-        </div>
+        </Reveal>
       )}
     </div>
   );
