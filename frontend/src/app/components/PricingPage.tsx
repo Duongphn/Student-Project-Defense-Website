@@ -471,11 +471,11 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
 
       {/* ─── Tier grid ─────────────────────────── */}
       <section id="tier-grid" className="mx-auto max-w-7xl px-6 pb-16">
-        <Reveal preset="stagger" childSelector="> *" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
           {visibleTiers.map((tier) => (
             <TierCard key={tier.id} tier={tier} isInApp={isInApp} />
           ))}
-        </Reveal>
+        </div>
       </section>
 
       {/* ─── Credit usage table ───────────────── */}
@@ -534,9 +534,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
       </Reveal>
 
       {/* ─── FAQ ──────────────────────────────── */}
-      <Reveal preset="fadeUp" style={{}}>
-        <FaqSection />
-      </Reveal>
+      <FaqSection />
 
       {/* ─── Bottom CTA ───────────────────────── */}
       {!isInApp && (
