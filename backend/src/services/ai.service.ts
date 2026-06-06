@@ -20,6 +20,7 @@ import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitiz
 import { SubjectContext, buildSubjectPromptBlock } from '../config/subjects.config';
 import { withRetry } from '../utils/retry';
 import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
+import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection, QA_ANSWER_RUBRIC } from '../config/rubrics.config';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 const MODEL = 'gemini-2.5-flash';
@@ -27,12 +28,6 @@ const MAX_DOC_CHARS = 150_000;
 const MAX_GRADE_DOC_CHARS = 50_000;
 
 type QuestionDifficulty = 'easy' | 'medium' | 'hard';
-
-const SECTION_WEIGHTS: Record<PresentationMode, { report: number; content: number; performance: number; qaScore: number }> = {
-  thesis_defense: { report: 40, content: 25, performance: 20, qaScore: 15 },
-  class_presentation: { report: 35, content: 25, performance: 20, qaScore: 20 },
-  competition: { report: 30, content: 25, performance: 20, qaScore: 25 },
-};
 
 // ── Helpers thuần (không có "đoán thang điểm") ────────────────────────────────
 
@@ -44,21 +39,6 @@ function toNumber(value: unknown, fallback = 0): number {
   if (value === null || value === undefined) return fallback;
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-// criterion.score: model trả 0-10 (theo spec prompt) → quy về 0-100 cho FE.
-function criterionTo100(value: unknown): number {
-  return Math.round(clamp(toNumber(value) * 10, 0, 100));
-}
-
-// section.score: model trả 0-100 thẳng → chỉ clamp.
-function sectionTo100(value: unknown): number | null {
-  if (value === null || value === undefined) return null;
-  return Math.round(clamp(toNumber(value), 0, 100));
-}
-
-function normalizeCriteria(criteria: any[] = []) {
-  return criteria.map((c) => ({ ...c, score: criterionTo100(c?.score) }));
 }
 
 function percentMetric(value?: number): string | undefined {
@@ -118,20 +98,6 @@ function buildMediaEvidence(media?: MediaAnalysisResult): string {
   );
 }
 
-// Tái phân bổ trọng số khi performance bị skip (no video).
-// Trả về overallScore 0-10 dựa trên các section còn lại.
-function computeOverallScore(
-  sections: { score: number | null; weight: number }[],
-): number {
-  const usable = sections.filter((s) => s.score !== null && Number.isFinite(s.score));
-  if (usable.length === 0) return 0;
-  const totalWeight = usable.reduce((sum, s) => sum + s.weight, 0);
-  if (totalWeight === 0) return 0;
-  // section.score là 0-100, đưa về 0-10 bằng /10.
-  const weightedSum = usable.reduce((sum, s) => sum + ((s.score as number) / 10) * s.weight, 0);
-  return Math.round(clamp(weightedSum / totalWeight, 0, 10) * 10) / 10;
-}
-
 function safeJsonParse(text: string): any {
   if (!text) throw new Error('Empty response from AI');
   // Gemini structured output trả JSON chuẩn, nhưng phòng trường hợp model
@@ -143,47 +109,45 @@ function safeJsonParse(text: string): any {
   return JSON.parse(cleaned);
 }
 
-// ── Mode-specific text ────────────────────────────────────────────────────────
-
-function getRubricByMode(mode: PresentationMode): string {
-  const rubrics: Record<PresentationMode, string> = {
-    thesis_defense: `- Report quality (40%): research problem, literature review, logical argument, methodology, data analysis, discussion/results, recommendation/conclusion, structure, referencing, academic language.
-- Presentation content (25%): academic vocabulary, clarity of explanation, logical structure, answer/content relevance, argument strength, critical thinking.
-- Presentation performance (20%): only assess from transcript/video/metrics when available; otherwise SET performance.skipped=true and performance.score=null.
-- Q&A defense (15%): if no Q&A answer is available, score 0.`,
-    class_presentation: `- Content (35%): accuracy, depth, evidence, alignment with class assignment requirements.
-- Presentation structure (25%): opening-body-closing, logical flow, transitions, time allocation.
-- Slide & visual (20%): design, layout, amount of text, charts/visuals when extractable.
-- Delivery (20%): clarity, confidence, interaction; if no video/transcript exists, SET performance.skipped=true and performance.score=null.`,
-    competition: `- Idea & solution (30%): creativity, feasibility, impact, problem-solution fit.
-- Persuasion (25%): storytelling, hook, differentiation, call-to-action.
-- Slide & demo (20%): visual impact, demo/prototype evidence when mentioned.
-- Delivery & Q&A (25%): energy, handling objections; if no video, SET performance.skipped=true and performance.score=null.`,
-  };
-  return rubrics[mode] || rubrics.thesis_defense;
+// AI trả criteria theo key (0-10) + evidence/reasoning. Map về criteria FE đọc được
+// (name/sublabel/score 0-100/level/note) và GIỮ thêm evidence/reasoning.
+function buildSectionCriteria(section: RubricSection, aiCriteria: any[] = []) {
+  const byKey = new Map<string, any>();
+  for (const c of aiCriteria) if (c?.key) byKey.set(c.key, c);
+  return section.criteria.map((rc) => {
+    const ai = byKey.get(rc.key);
+    const score10 = ai ? clamp(toNumber(ai.score), 0, 10) : 0;
+    return {
+      key: rc.key,
+      name: rc.name,
+      sublabel: rc.evidenceHint,
+      score: Math.round(score10 * 10),       // 0-100 cho FE
+      level: scoreToLevel(score10),
+      note: ai?.reasoning || (ai ? '' : 'AI không đánh giá tiêu chí này.'),
+      evidence: ai?.evidence || '',
+      reasoning: ai?.reasoning || '',
+    };
+  });
 }
 
-function getAnalysisFocus(sourceType: string, mode: PresentationMode): string {
-  const modeCtx: Record<PresentationMode, string> = {
-    thesis_defense: 'This is a thesis/project defense document. Evaluate academic rigor, methodology, results, limitations, and defense readiness.',
-    class_presentation: 'This is a class presentation document. Evaluate correctness, class-presentation structure, evidence, slide clarity.',
-    competition: 'This is a competition pitch document. Evaluate creativity, persuasiveness, feasibility, impact, demo readiness.',
-  };
-  const base = modeCtx[mode] || modeCtx.thesis_defense;
-
-  if (sourceType === 'pptx') return `${base}\nThe file is PPTX. Prioritize slide structure, flow, clarity, depth, vocabulary, speaker notes.`;
-  if (sourceType === 'pdf') return `${base}\nThe file is PDF. Prioritize argument quality, evidence, structure, results/conclusions, references.`;
-  if (sourceType === 'docx' || sourceType === 'txt') return `${base}\nThe file is outline/script. Evaluate planned speaking structure, evidence, missing slide/demo details.`;
-  if (sourceType === 'video') return `${base}\nThe file is video. Use media evidence for transcript, speech, visual presentation, eye-contact estimates.`;
-  return `${base}\nFormat may have incomplete extracted text. Only evaluate extracted text and state extraction limits.`;
+// strengths/improvements/suggestions: AI trả {point, evidence}. FE đọc trực tiếp →
+// chỉ cần lọc item rỗng, giữ nguyên cấu trúc object.
+function cleanFeedback(points: any[] = []): { point: string; evidence: string }[] {
+  return points
+    .filter((p) => p && typeof p.point === 'string' && p.point.trim())
+    .map((p) => ({ point: p.point.trim(), evidence: (p.evidence || '').trim() }));
 }
 
-const SCORING_SCALE_INSTRUCTION = `SCORING SCALE (STRICT):
-- Each criterion.score: integer 0-10. 0=missing, 3=poor, 5=acceptable, 7=good, 9=excellent, 10=outstanding.
-- Each section.score (report/content/performance): integer 0-100. Compute as weighted average of its criteria scaled to 0-100.
-- overallScore: number 0-10 (one decimal). Compute as weighted sum of section scores divided by 10.
-- qaScore: integer 0-100. AI estimate of Q&A defense readiness based on document depth.
-- DO NOT mix scales. DO NOT return scores above the stated maximum.`;
+// Mọi mode đều dùng 4 section key report/content/performance/qa nên field name
+// trong parsed JSON trùng key — đọc thẳng parsed[sec.key].
+function collectScoresByKey(rubric: ReturnType<typeof getRubric>, parsed: any): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const sec of rubric.sections) {
+    const aiSec = parsed[sec.key];
+    for (const c of (aiSec?.criteria || [])) if (c?.key) map[c.key] = clamp(toNumber(c.score), 0, 10);
+  }
+  return map;
+}
 
 // ── AIService ─────────────────────────────────────────────────────────────────
 
@@ -216,10 +180,8 @@ export class AIService {
       : '';
 
     const noVideo = !mediaAnalysis;
-    const analysisFocus = getAnalysisFocus(extracted.sourceType, presentationMode);
-    const rubric = getRubricByMode(presentationMode);
+    const rubricBlock = renderRubricForPrompt(presentationMode, subjectContext);
     const mediaEvidence = buildMediaEvidence(mediaAnalysis);
-    const subjectBlock = buildSubjectPromptBlock(subjectContext);
 
     const safeName = sanitizeForPrompt(document.name, 200);
     const safeExtractionWarnings = sanitizeListForPrompt(extracted.warnings, 200).join(' | ') || 'None';
@@ -227,13 +189,13 @@ export class AIService {
 
     const prompt = `CRITICAL SYSTEM INSTRUCTION:
 1. Use only information present in the attached document text and uploaded video media evidence.
-2. Do not invent external facts, data, terms, or theory if they are not in the document.
-3. If information is missing, explicitly say "The document does not mention this" and score accordingly.
+2. Do not invent external facts, data, terms, or theory not in the document.
+3. If information is missing, explicitly say "Tài liệu không đề cập" and score that criterion low.
 4. If extraction or media warnings exist, reflect those limits.
 5. Gaze/eye-contact fields are estimates only.
-6. ${noVideo ? 'NO VIDEO uploaded — you MUST set performance.skipped=true and performance.score=null. Still fill criteria with notes about "no video evidence" but do not invent scores.' : 'Video evidence is provided — assess performance from media metrics.'}
-
-${SCORING_SCALE_INSTRUCTION}
+6. ${noVideo ? 'NO VIDEO uploaded — still fill the performance criteria with notes about "no video evidence" but the system will skip the performance section automatically. Do NOT invent performance scores.' : 'Video evidence is provided — score performance from media metrics.'}
+7. For EVERY criterion return {key, evidence, reasoning, score 0-10}. The "key" MUST match a rubric key. Do NOT return section totals or an overall score — the system computes those.
+8. strengths/improvements/suggestions: each item is {point, evidence} grounded in the document.
 
 FILE CONTEXT:
 - File name: ${safeName}
@@ -244,12 +206,8 @@ FILE CONTEXT:
 - Media analysis warnings: ${safeMediaWarnings}
 - Presentation mode: ${presentationMode}
 
-EVALUATION FOCUS:
-${analysisFocus}
+${rubricBlock}
 
-MODE-SPECIFIC RUBRIC:
-${rubric}
-${subjectBlock}
 Document content:${truncationNote}
 """
 ${textContent}
@@ -260,7 +218,7 @@ Uploaded video media evidence:
 ${mediaEvidence}
 """
 
-Return JSON matching the provided schema exactly. All criterion scores 0-10, section scores 0-100, overallScore 0-10.`;
+Return JSON matching the provided schema exactly. All criterion scores are integers 0-10.`;
 
     const response = await withRetry(() =>
       ai.models.generateContent({
@@ -281,42 +239,49 @@ Return JSON matching the provided schema exactly. All criterion scores 0-10, sec
       throw new Error('AI analysis failed to produce valid JSON');
     }
 
-    const weights = SECTION_WEIGHTS[presentationMode] || SECTION_WEIGHTS.thesis_defense;
-    const reportScore = sectionTo100(parsed.report?.score) ?? 0;
-    const contentScore = sectionTo100(parsed.content?.score) ?? 0;
-    const performanceSkipped = noVideo || parsed.performance?.skipped === true || parsed.performance?.score === null;
-    const performanceScore = performanceSkipped ? null : sectionTo100(parsed.performance?.score);
-    const qaScore = sectionTo100(parsed.qaScore) ?? 0;
+    const rubric = getRubric(presentationMode);
+    const scoresByKey = collectScoresByKey(rubric, parsed);
+    const agg = aggregateScores(rubric, scoresByKey, { noVideo });
 
-    const overallScore = computeOverallScore([
-      { score: reportScore, weight: weights.report },
-      { score: contentScore, weight: weights.content },
-      { score: performanceScore, weight: weights.performance },
-      { score: qaScore, weight: weights.qaScore },
-    ]);
+    const sectionByKey = (k: string) => agg.sections.find((s) => s.key === k);
+    const reportSec = rubric.sections.find((s) => s.key === 'report')!;
+    const contentSec = rubric.sections.find((s) => s.key === 'content')!;
+    const perfSec = rubric.sections.find((s) => s.key === 'performance')!;
+
+    const performanceAgg = sectionByKey('performance');
+    const performanceSkipped = performanceAgg?.skipped ?? noVideo;
+
+    // qaScore (0-100) đến từ section 'qa' do AI chấm theo criteria.
+    const qaScore = agg.qaScore;
 
     return {
       presentationMode,
-      overallScore,
+      overallScore: agg.overallScore,
       report: {
-        ...parsed.report,
-        score: reportScore,
-        criteria: normalizeCriteria(parsed.report?.criteria),
+        score: sectionByKey('report')?.score ?? 0,
+        criteria: buildSectionCriteria(reportSec, parsed.report?.criteria),
+        strengths: cleanFeedback(parsed.report?.strengths),
+        improvements: cleanFeedback(parsed.report?.improvements),
+        suggestions: cleanFeedback(parsed.report?.suggestions),
       },
       content: {
-        ...parsed.content,
-        score: contentScore,
-        criteria: normalizeCriteria(parsed.content?.criteria),
+        score: sectionByKey('content')?.score ?? 0,
+        criteria: buildSectionCriteria(contentSec, parsed.content?.criteria),
+        strengths: cleanFeedback(parsed.content?.strengths),
+        suggestions: cleanFeedback(parsed.content?.suggestions),
       },
       performance: {
-        ...parsed.performance,
-        score: performanceScore,
+        score: performanceSkipped ? null : (performanceAgg?.score ?? null),
         skipped: performanceSkipped,
-        criteria: normalizeCriteria(parsed.performance?.criteria),
+        criteria: buildSectionCriteria(perfSec, parsed.performance?.criteria),
         metrics: normalizeMetrics(parsed.performance?.metrics, mediaAnalysis),
+        strengths: cleanFeedback(parsed.performance?.strengths),
+        suggestions: cleanFeedback(parsed.performance?.suggestions),
+        overallComment: parsed.performance?.overallComment || '',
         ...(mediaAnalysis ? { mediaAnalysis } : {}),
       },
       qaScore,
+      selfCheck: parsed.selfCheck || '',
       extraction: {
         sourceType: extracted.sourceType,
         pagesOrSlides: extracted.pagesOrSlides,
@@ -349,6 +314,13 @@ Return JSON matching the provided schema exactly. All criterion scores 0-10, sec
     const wantMixed = difficulty === 'mixed';
     const targetDistribution = wantMixed ? splitDifficulty(count) : null;
 
+    const wantAsker = presentationMode === 'class_presentation';
+    const askerInstruction = wantAsker
+      ? `\nEACH question must include "asker": either "Bạn cùng lớp" or "Giảng viên". Aim for a roughly even split. ` +
+        `"Bạn cùng lớp" questions are curious/clarifying (examples, "vì sao chọn cách này", real-world links). ` +
+        `"Giảng viên" questions are sharper (assumptions, limitations, rigor, data sources).`
+      : '';
+
     const rolePrompt: Record<PresentationMode, string> = {
       thesis_defense: 'You are a thesis defense committee. Ask about academic justification, methodology, results, limitations, defense readiness.',
       class_presentation: 'You are a lecturer and classmates. Ask about explanations, data sources, examples, logical flow.',
@@ -360,14 +332,14 @@ Return JSON matching the provided schema exactly. All criterion scores 0-10, sec
       : `Generate exactly ${count} questions, all with difficulty="${difficulty}".`;
 
     const weakAreasBlock = weakAreas.length
-      ? `\nWEAK AREAS detected by prior AI analysis (focus AT LEAST 60% of questions here):\n${weakAreas.map((w) => `- ${w.name} (score ${w.score}/10): ${w.note}`).join('\n')}\n`
+      ? `\nWEAK AREAS detected by prior AI analysis (focus AT LEAST 60% of questions here):\n${weakAreas.map((w) => `- ${w.key ? `[${w.key}] ` : ''}${w.name} (score ${w.score}/10): ${w.note}`).join('\n')}\n`
       : '';
 
     const subjectBlock = buildSubjectPromptBlock(subjectContext);
 
     const buildPrompt = (avoid: string[] = []) => `SYSTEM: ${rolePrompt[presentationMode] || rolePrompt.thesis_defense}
 ${difficultyInstruction}
-${weakAreasBlock}${subjectBlock}
+${weakAreasBlock}${subjectBlock}${askerInstruction}
 RULES:
 1. EVERY question must include a "quote" field with EXACT VERBATIM text from the document (≥ 8 words). Copy character-for-character.
 2. Do NOT paraphrase or summarize in the quote field.
@@ -419,8 +391,12 @@ ${textForPrompt}
       processed = rebalanceDifficulty(processed, targetDistribution);
     }
 
+    // Cân bằng asker ~50/50 cho class_presentation.
+    if (wantAsker) processed = rebalanceAskers(processed);
+
     return processed.map((q) => ({
       ...q,
+      asker: q.asker,
       userAnswer: '',
       aiScore: 0,
       criteria: [],
@@ -429,7 +405,7 @@ ${textForPrompt}
     }));
   }
 
-  // ── C. Answer grading (fix bug: bỏ googleSearch + responseSchema) ────────
+  // ── C. Answer grading (Q&A rubric + deterministic score) ─────────────────
 
   static async gradeAnswer(questionObj: any, answer: string, document?: any) {
     const fullText = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
@@ -439,11 +415,11 @@ ${textForPrompt}
     const safeQuestion = sanitizeForPrompt(questionObj?.question || '', 500);
     const safeAnswer = sanitizeForPrompt(answer, 4000);
 
-    const prompt = `You are an AI presentation examiner grading a student's answer.
+    const qaRubricBlock = QA_ANSWER_RUBRIC.map((c) =>
+      `- key="${c.key}" — ${c.label} (${c.sublabel}, weight ${c.weight}%). Anchors: ${c.anchors.map((a) => `${a.score}=${a.descriptor}`).join('  ')}`
+    ).join('\n');
 
-SCORING (STRICT):
-- Each criterion score: integer 0-100.
-- aiScore: integer 0-10 (overall, weighted average of criteria divided by 10).
+    const prompt = `You are an AI presentation examiner grading a student's answer.
 
 Student document:
 """
@@ -454,13 +430,10 @@ Document quote: "${safeQuote}"
 Question: "${safeQuestion}"
 Student answer: "${safeAnswer}"
 
-Evaluate the answer based on:
-- relevance (Độ liên quan — Đúng trọng tâm câu hỏi)
-- depth (Chiều sâu — Phân tích chi tiết, có dẫn chứng)
-- clarity (Rõ ràng — Trình bày mạch lạc, dễ hiểu)
-- evidence (Dẫn chứng — Bám tài liệu và ví dụ cụ thể)
+Score EACH criterion 0-10 against the closest anchor and return {key, evidence, reasoning, score}:
+${qaRubricBlock}
 
-Return JSON matching the provided schema. Feedback in Vietnamese.`;
+Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return an overall score — the system computes it.`;
 
     const response = await withRetry(() =>
       ai.models.generateContent({
@@ -475,24 +448,28 @@ Return JSON matching the provided schema. Feedback in Vietnamese.`;
 
     try {
       const parsed = zGradeAnswer.parse(safeJsonParse(response.text || '{}'));
-      // Đảm bảo label tiếng Việt nếu model trả thiếu.
-      const labelMap: Record<string, { label: string; sublabel: string }> = {
-        relevance: { label: 'Độ liên quan', sublabel: 'Đúng trọng tâm câu hỏi' },
-        depth: { label: 'Chiều sâu', sublabel: 'Phân tích chi tiết, có dẫn chứng' },
-        clarity: { label: 'Rõ ràng', sublabel: 'Trình bày mạch lạc, dễ hiểu' },
-        evidence: { label: 'Dẫn chứng', sublabel: 'Bám tài liệu và ví dụ cụ thể' },
-      };
-      return {
-        aiScore: Math.round(clamp(toNumber(parsed.aiScore), 0, 10) * 10) / 10,
-        criteria: parsed.criteria.map((c) => ({
-          key: c.key,
-          label: c.label || labelMap[c.key]?.label || c.key,
-          sublabel: c.sublabel || labelMap[c.key]?.sublabel || '',
-          score: Math.round(clamp(toNumber(c.score), 0, 100)),
-        })),
-        aiFeedback: parsed.aiFeedback,
-        betterAnswer: parsed.betterAnswer,
-      };
+      const byKey = new Map(parsed.criteria.map((c) => [c.key, c]));
+      const weightTotal = QA_ANSWER_RUBRIC.reduce((s, c) => s + c.weight, 0) || 1;
+
+      const criteria = QA_ANSWER_RUBRIC.map((rc) => {
+        const ai = byKey.get(rc.key);
+        const score10 = ai ? clamp(toNumber(ai.score), 0, 10) : 0;
+        return {
+          key: rc.key,
+          label: rc.label,
+          sublabel: rc.sublabel,
+          score: Math.round(score10 * 10),  // 0-100 cho FE (CriterionBar dùng /100)
+          evidence: ai?.evidence || '',
+          reasoning: ai?.reasoning || '',
+        };
+      });
+
+      // aiScore 0-10 = weighted average của criteria (0-10) theo trọng số rubric.
+      const aiScore = Math.round(
+        clamp(criteria.reduce((s, c, i) => s + (c.score / 10) * QA_ANSWER_RUBRIC[i].weight, 0) / weightTotal, 0, 10) * 10,
+      ) / 10;
+
+      return { aiScore, criteria, aiFeedback: parsed.aiFeedback, betterAnswer: parsed.betterAnswer };
     } catch (e) {
       console.error('[ai.gradeAnswer] schema validation failed', e, response.text?.slice(0, 500));
       throw new Error('AI grading failed to produce valid JSON');
@@ -550,26 +527,19 @@ Trả JSON khớp schema được cung cấp.`;
 
 // ── Internal helpers Q&A ─────────────────────────────────────────────────────
 
-function extractWeakAreas(analysis: any): { name: string; score: number; note: string }[] {
+function extractWeakAreas(analysis: any): { key: string; name: string; score: number; note: string }[] {
   if (!analysis) return [];
   const sections = ['report', 'content', 'performance'];
-  const weak: { name: string; score: number; note: string }[] = [];
-
+  const weak: { key: string; name: string; score: number; note: string }[] = [];
   for (const sec of sections) {
     const criteria = analysis[sec]?.criteria || [];
     for (const c of criteria) {
-      // criterion.score được lưu trên thang 0-100 trong AnalysisResult; quy về 0-10.
-      const score10 = Math.round(toNumber(c.score) / 10);
+      const score10 = Math.round(toNumber(c.score) / 10); // criteria stored 0-100
       if (score10 <= 5) {
-        weak.push({
-          name: c.name || 'Unnamed criterion',
-          score: score10,
-          note: c.note || c.sublabel || '',
-        });
+        weak.push({ key: c.key || '', name: c.name || 'Unnamed criterion', score: score10, note: c.note || c.sublabel || '' });
       }
     }
   }
-  // Sắp xếp điểm thấp nhất trước, lấy top 6 để tránh prompt quá dài.
   return weak.sort((a, b) => a.score - b.score).slice(0, 6);
 }
 
@@ -585,8 +555,24 @@ function splitDifficulty(count: number) {
   return { easy, medium, hard };
 }
 
+type Asker = 'Giảng viên' | 'Bạn cùng lớp';
+function normalizeAsker(value: unknown): Asker {
+  return value === 'Giảng viên' ? 'Giảng viên' : 'Bạn cùng lớp';
+}
+
+// Cân bằng ~50/50 asker bằng cách lật nhãn các câu dư (không tái sinh).
+function rebalanceAskers<T extends { asker?: Asker }>(questions: T[]): T[] {
+  const target = Math.floor(questions.length / 2);
+  let lecturers = questions.filter((q) => q.asker === 'Giảng viên').length;
+  for (const q of questions) {
+    if (lecturers > target && q.asker === 'Giảng viên') { q.asker = 'Bạn cùng lớp'; lecturers--; }
+    else if (lecturers < target && q.asker === 'Bạn cùng lớp') { q.asker = 'Giảng viên'; lecturers++; }
+  }
+  return questions;
+}
+
 function processQuestions(
-  raw: { quote?: string; question: string; difficulty: QuestionDifficulty; category: string }[],
+  raw: { quote?: string; question: string; difficulty: QuestionDifficulty; category: string; asker?: Asker }[],
   documentText: string,
   allowedCategories: readonly string[],
 ) {
@@ -607,6 +593,7 @@ function processQuestions(
       question: q.question.trim(),
       difficulty: normalizeDifficulty(q.difficulty),
       category,
+      asker: q.asker ? normalizeAsker(q.asker) : undefined,
     };
   });
 }
