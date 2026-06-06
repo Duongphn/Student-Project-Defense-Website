@@ -391,8 +391,12 @@ ${textForPrompt}
       processed = rebalanceDifficulty(processed, targetDistribution);
     }
 
-    // Cân bằng asker ~50/50 cho class_presentation.
-    if (wantAsker) processed = rebalanceAskers(processed);
+    // Cân bằng asker ~50/50 cho class_presentation. Normalize TRƯỚC khi rebalance
+    // để câu nào AI bỏ trống asker vẫn được rebalanceAskers nhìn thấy và cân.
+    if (wantAsker) {
+      processed = processed.map((q) => ({ ...q, asker: normalizeAsker(q.asker) }));
+      processed = rebalanceAskers(processed);
+    }
 
     return processed.map((q) => ({
       ...q,
