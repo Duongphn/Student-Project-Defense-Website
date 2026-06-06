@@ -178,11 +178,13 @@ Giữ nguyên cơ chế mạnh sẵn có (quote-verify, target weak-area, dedup,
 - `aggregateScores.test.ts`: tính xác định criteria→section→overall; ca skip performance (no video) tái phân bổ đúng; ca thiếu criterion → score 0.
 - Bổ sung ca cho test schema hiện có (parse output dạng mới).
 
-## Tương thích Frontend
+## Tương thích Frontend (cập nhật: FE đi theo cấu trúc mới)
 
-- Trước khi sửa: chạy `gitnexus_impact` trên `generateAnalysis`/`gradeAnswer`/`generateQuestions`; đọc cách `thesiscore`, `AIAnalysisPage`, `QASimulatorPage` tiêu thụ dữ liệu.
-- **Chỉ thêm field, không bỏ field cũ.** Nếu FE đọc `strengths: string[]`, giữ song song dạng string + thêm object `{point, evidence}` (hoặc cập nhật FE đồng bộ — quyết định sau khi xem impact).
-- `AnalysisResult` cũ trong DB: output mới là superset → không cần migration dữ liệu.
+- **Quyết định:** thay vì ép backend giả lập shape cũ, **cập nhật FE theo cấu trúc mới**. Backend phát thẳng: feedback dạng `{point, evidence}[]`, criteria có `evidence`/`reasoning`.
+- **Giữ section key `report`/`content`/`performance`/`qa` cho MỌI mode** → 3 card FE + `analysisModeCopy.tabs/weights` vẫn khớp; chỉ đổi tên hiển thị + criteria bên trong theo mode.
+- `AIAnalysisPage`: thêm normalizer `fbText`/`fbEvidence` (nhận cả `string` lẫn `{point,evidence}`) để analysis CŨ trong DB vẫn render an toàn; `PointItem` hiển thị thêm dòng "Dẫn chứng"; `ScoreBar` hiển thị `reasoning` của criterion.
+- `QASimulatorPage`: hiển thị nhãn `asker` per-question.
+- Trước khi sửa từng symbol backend: chạy `gitnexus_impact` trên `generateAnalysis`/`gradeAnswer`/`generateQuestions`.
 
 ## Tóm tắt ánh xạ mục tiêu → giải pháp
 
