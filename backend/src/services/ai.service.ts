@@ -396,7 +396,7 @@ ${textForPrompt}
 
     return processed.map((q) => ({
       ...q,
-      asker: q.asker,
+      asker: wantAsker ? normalizeAsker(q.asker) : undefined,
       userAnswer: '',
       aiScore: 0,
       criteria: [],
@@ -529,7 +529,7 @@ Trả JSON khớp schema được cung cấp.`;
 
 function extractWeakAreas(analysis: any): { key: string; name: string; score: number; note: string }[] {
   if (!analysis) return [];
-  const sections = ['report', 'content', 'performance'];
+  const sections = ['report', 'content', 'performance', 'qa'];
   const weak: { key: string; name: string; score: number; note: string }[] = [];
   for (const sec of sections) {
     const criteria = analysis[sec]?.criteria || [];

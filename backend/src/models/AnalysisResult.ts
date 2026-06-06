@@ -122,7 +122,6 @@ const criterionSchema = new Schema<ICriterion>(
   { _id: false }
 );
 
-
 const analysisResultSchema = new Schema<IAnalysisResult>(
   {
     documentId: { type: Schema.Types.ObjectId, ref: 'Document', required: true },
