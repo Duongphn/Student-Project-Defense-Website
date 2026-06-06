@@ -159,7 +159,17 @@ const analysisModeCopy = {
 } as const;
 
 // ── Helper components ────────────────────────────────────────────────────────
-function ScoreBar({ label, score, sublabel, delay = 0 }: { label: string; score: number; sublabel?: string; delay?: number }) {
+
+// Feedback item giờ là { point, evidence }. Vẫn chấp nhận string (analysis cũ trong DB).
+type FeedbackItem = string | { point?: string; evidence?: string };
+function fbText(item: FeedbackItem): string {
+  return typeof item === 'string' ? item : (item?.point || '');
+}
+function fbEvidence(item: FeedbackItem): string {
+  return typeof item === 'string' ? '' : (item?.evidence || '');
+}
+
+function ScoreBar({ label, score, sublabel, note, delay = 0 }: { label: string; score: number; sublabel?: string; note?: string; delay?: number }) {
   const color = score >= 80 ? 'from-green-400 to-green-500' : score >= 65 ? 'from-blue-400 to-blue-500' : 'from-orange-400 to-orange-500';
   return (
     <div>
@@ -178,18 +188,22 @@ function ScoreBar({ label, score, sublabel, delay = 0 }: { label: string; score:
           transition={{ duration: 0.9, delay, ease: 'easeOut' }}
         />
       </div>
+      {note ? <p className="mt-1 text-xs text-gray-500 leading-snug">{note}</p> : null}
     </div>
   );
 }
 
-function PointItem({ type, text }: { type: 'success' | 'warning'; text: string }) {
+function PointItem({ type, text, evidence }: { type: 'success' | 'warning'; text: string; evidence?: string }) {
   const Icon = type === 'success' ? CheckCircle2 : AlertCircle;
   const style = type === 'success' ? 'bg-green-50 border-green-100 text-green-700' : 'bg-orange-50 border-orange-100 text-orange-700';
   const iconStyle = type === 'success' ? 'text-green-500' : 'text-orange-500';
   return (
     <motion.li className={`flex items-start gap-3 p-3 rounded-xl border ${style}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>
       <Icon className={`w-4 h-4 ${iconStyle} flex-shrink-0 mt-0.5`} />
-      <span className="text-sm leading-relaxed">{text}</span>
+      <span className="text-sm leading-relaxed">
+        {text}
+        {evidence ? <span className="block mt-1 text-xs italic text-gray-500">Dẫn chứng: {evidence}</span> : null}
+      </span>
     </motion.li>
   );
 }
@@ -580,7 +594,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               {report?.criteria?.map((c: any, index: number) => (
-                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.07} />
+                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.07} />
               ))}
             </CardContent>
           </Card>
@@ -593,8 +607,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {report?.strengths?.length > 0 ? (
-                    report.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    report.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -609,8 +623,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {report?.improvements?.length > 0 ? (
-                    report.improvements.map((imp: string, index: number) => (
-                      <PointItem key={index} type="warning" text={imp} />
+                    report.improvements.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="warning" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -627,8 +641,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <CardContent>
               <ul className="space-y-2.5">
                 {report?.suggestions?.length > 0 ? (
-                  report.suggestions.map((sug: string, index: number) => (
-                    <SuggestionItem key={index} text={sug} index={index} />
+                  report.suggestions.map((item: FeedbackItem, index: number) => (
+                    <SuggestionItem key={index} text={fbText(item)} index={index} />
                   ))
                 ) : (
                   <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -666,7 +680,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               {content?.criteria?.map((c: any, index: number) => (
-                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.1} />
+                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
               ))}
             </CardContent>
           </Card>
@@ -705,8 +719,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {content?.strengths?.length > 0 ? (
-                    content.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    content.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -721,8 +735,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {content?.suggestions?.length > 0 ? (
-                    content.suggestions.map((sug: string, index: number) => (
-                      <SuggestionItem key={index} text={sug} index={index} />
+                    content.suggestions.map((item: FeedbackItem, index: number) => (
+                      <SuggestionItem key={index} text={fbText(item)} index={index} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -763,7 +777,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               </CardHeader>
               <CardContent className="space-y-4">
                 {performance?.criteria?.map((c: any, index: number) => (
-                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.1} />
+                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
                 ))}
               </CardContent>
             </Card>
@@ -896,8 +910,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {performance?.strengths?.length > 0 ? (
-                    performance.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    performance.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -912,8 +926,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {performance?.suggestions?.length > 0 ? (
-                    performance.suggestions.map((sug: string, index: number) => (
-                      <SuggestionItem key={index} text={sug} index={index} />
+                    performance.suggestions.map((item: FeedbackItem, index: number) => (
+                      <SuggestionItem key={index} text={fbText(item)} index={index} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
