@@ -44,6 +44,7 @@ interface Question {
   category: string;
   quote?: string;
   quoteVerified?: boolean;
+  asker?: string;
 }
 
 interface SourceDocument {
@@ -275,6 +276,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     question: q.question,
     difficulty: q.difficulty || 'medium',
     category: q.category || 'General',
+    asker: q.asker,
   }));
 
   const generateSession = async () => {
@@ -318,6 +320,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
         category: q.category || 'General',
         quote: q.quote,
         quoteVerified: q.quoteVerified,
+        asker: q.asker,
       }));
       setQuestions(qs);
 
@@ -919,7 +922,9 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
           return (
             <div key={q.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px', borderRadius: 999, background: isCurrent ? qaTheme.soft : '#F9FAFB', border: `1px solid ${isCurrent ? qaTheme.accent : 'var(--tc-border-soft)'}`, opacity: answered || isCurrent ? 1 : 0.55, transition: 'all .25s' }}>
               <div style={{ width: 22, height: 22, borderRadius: '50%', background: answered ? '#22C55E' : qaTheme.gradient, color: '#fff', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 700 }}>{i + 1}</div>
-              <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--tc-text-2)' }}>{q.category || `Câu ${i + 1}`}</span>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--tc-text-2)' }}>
+                {q.asker ? `${q.asker} · ` : ''}{q.category || `Câu ${i + 1}`}
+              </span>
             </div>
           );
         })}
