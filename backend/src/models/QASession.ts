@@ -13,6 +13,7 @@ interface IQuestion {
   question: string;
   difficulty: 'easy' | 'medium' | 'hard';
   category: string;
+  asker?: string;
   userAnswer: string;
   aiScore: number;
   criteria: IQACriterion[];
@@ -52,6 +53,7 @@ const questionSchema = new Schema<IQuestion>(
     question: { type: String, required: true },
     difficulty: { type: String, enum: ['easy', 'medium', 'hard'], required: true },
     category: { type: String, required: true },
+    asker: { type: String, enum: ['Giảng viên', 'Bạn cùng lớp'], required: false },
     userAnswer: { type: String, default: '' },
     aiScore: { type: Number, default: 0, min: 0, max: 10 },
     criteria: [qaCriterionSchema],
