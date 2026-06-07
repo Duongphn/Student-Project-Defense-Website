@@ -4,7 +4,7 @@ import { Reveal, useCountUp } from '@/app/lib/motion';
 import {
   Brain, FileText, Video, TrendingUp, AlertCircle,
   CheckCircle2, Lightbulb, BarChart2, Star, RefreshCw,
-  Info, Mic, Camera, Eye,
+  Info, Mic, Camera, Eye, MessageSquare,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -139,6 +139,7 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm điểm Luận văn (Report)',
     contentTitle: 'Tiêu chí chấm Nội dung thuyết trình',
     performanceTitle: 'Tiêu chí chấm Phong thái trình bày',
+    qaTitle: 'Tiêu chí chấm Sẵn sàng phản biện',
   },
   class_presentation: {
     tabs: ['Nội dung', 'Cấu trúc trình bày', 'Slide & Phong thái'],
@@ -147,6 +148,7 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm Nội dung',
     contentTitle: 'Tiêu chí chấm Cấu trúc trình bày',
     performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+    qaTitle: 'Tiêu chí chấm Hỏi đáp & phản biện',
   },
   competition: {
     tabs: ['Ý tưởng & Giải pháp', 'Kỹ năng thuyết phục', 'Slide & Phong thái'],
@@ -155,11 +157,22 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm Ý tưởng & Giải pháp',
     contentTitle: 'Tiêu chí chấm Kỹ năng thuyết phục',
     performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+    qaTitle: 'Tiêu chí chấm Phản biện',
   },
 } as const;
 
 // ── Helper components ────────────────────────────────────────────────────────
-function ScoreBar({ label, score, sublabel, delay = 0 }: { label: string; score: number; sublabel?: string; delay?: number }) {
+
+// Feedback item giờ là { point, evidence }. Vẫn chấp nhận string (analysis cũ trong DB).
+type FeedbackItem = string | { point?: string; evidence?: string };
+function fbText(item: FeedbackItem): string {
+  return typeof item === 'string' ? item : (item?.point || '');
+}
+function fbEvidence(item: FeedbackItem): string {
+  return typeof item === 'string' ? '' : (item?.evidence || '');
+}
+
+function ScoreBar({ label, score, sublabel, note, delay = 0 }: { label: string; score: number; sublabel?: string; note?: string; delay?: number }) {
   const color = score >= 80 ? 'from-green-400 to-green-500' : score >= 65 ? 'from-blue-400 to-blue-500' : 'from-orange-400 to-orange-500';
   return (
     <div>
@@ -178,18 +191,22 @@ function ScoreBar({ label, score, sublabel, delay = 0 }: { label: string; score:
           transition={{ duration: 0.9, delay, ease: 'easeOut' }}
         />
       </div>
+      {note ? <p className="mt-1 text-xs text-gray-500 leading-snug">{note}</p> : null}
     </div>
   );
 }
 
-function PointItem({ type, text }: { type: 'success' | 'warning'; text: string }) {
+function PointItem({ type, text, evidence }: { type: 'success' | 'warning'; text: string; evidence?: string }) {
   const Icon = type === 'success' ? CheckCircle2 : AlertCircle;
   const style = type === 'success' ? 'bg-green-50 border-green-100 text-green-700' : 'bg-orange-50 border-orange-100 text-orange-700';
   const iconStyle = type === 'success' ? 'text-green-500' : 'text-orange-500';
   return (
     <motion.li className={`flex items-start gap-3 p-3 rounded-xl border ${style}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>
       <Icon className={`w-4 h-4 ${iconStyle} flex-shrink-0 mt-0.5`} />
-      <span className="text-sm leading-relaxed">{text}</span>
+      <span className="text-sm leading-relaxed">
+        {text}
+        {evidence ? <span className="block mt-1 text-xs italic text-gray-500">Dẫn chứng: {evidence}</span> : null}
+      </span>
     </motion.li>
   );
 }
@@ -344,7 +361,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     );
   }
 
-  const { overallScore, report, content, performance, qaScore, previousScore, extraction } = analysisData;
+  const { overallScore, report, content, performance, qa, qaScore, previousScore, extraction, selfCheck } = analysisData;
   const presentScore = analysisData.presentScore ?? 0;
   const rebuttalScore = analysisData.rebuttalScore ?? 0;
   const hasQAPractice = analysisData.hasQAPractice ?? false;
@@ -540,7 +557,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       )}
 
       <Tabs defaultValue="report" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 h-12">
+        <TabsList className="grid w-full grid-cols-4 h-12">
           <TabsTrigger value="report"  className="flex items-center gap-1.5 text-xs sm:text-sm">
             <FileText className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[0]}
           </TabsTrigger>
@@ -549,6 +566,9 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           </TabsTrigger>
           <TabsTrigger value="perf"    className="flex items-center gap-1.5 text-xs sm:text-sm">
             <Video className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[2]}
+          </TabsTrigger>
+          <TabsTrigger value="qa"      className="flex items-center gap-1.5 text-xs sm:text-sm">
+            <MessageSquare className="w-4 h-4 hidden sm:block" /> Phản biện
           </TabsTrigger>
         </TabsList>
 
@@ -580,7 +600,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               {report?.criteria?.map((c: any, index: number) => (
-                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.07} />
+                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.07} />
               ))}
             </CardContent>
           </Card>
@@ -593,8 +613,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {report?.strengths?.length > 0 ? (
-                    report.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    report.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -609,8 +629,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {report?.improvements?.length > 0 ? (
-                    report.improvements.map((imp: string, index: number) => (
-                      <PointItem key={index} type="warning" text={imp} />
+                    report.improvements.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="warning" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -627,8 +647,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <CardContent>
               <ul className="space-y-2.5">
                 {report?.suggestions?.length > 0 ? (
-                  report.suggestions.map((sug: string, index: number) => (
-                    <SuggestionItem key={index} text={sug} index={index} />
+                  report.suggestions.map((item: FeedbackItem, index: number) => (
+                    <SuggestionItem key={index} text={fbText(item)} index={index} />
                   ))
                 ) : (
                   <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -666,7 +686,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               {content?.criteria?.map((c: any, index: number) => (
-                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.1} />
+                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
               ))}
             </CardContent>
           </Card>
@@ -705,8 +725,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {content?.strengths?.length > 0 ? (
-                    content.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    content.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -721,8 +741,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {content?.suggestions?.length > 0 ? (
-                    content.suggestions.map((sug: string, index: number) => (
-                      <SuggestionItem key={index} text={sug} index={index} />
+                    content.suggestions.map((item: FeedbackItem, index: number) => (
+                      <SuggestionItem key={index} text={fbText(item)} index={index} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -763,7 +783,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               </CardHeader>
               <CardContent className="space-y-4">
                 {performance?.criteria?.map((c: any, index: number) => (
-                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.1} />
+                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
                 ))}
               </CardContent>
             </Card>
@@ -896,8 +916,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {performance?.strengths?.length > 0 ? (
-                    performance.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    performance.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -912,8 +932,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {performance?.suggestions?.length > 0 ? (
-                    performance.suggestions.map((sug: string, index: number) => (
-                      <SuggestionItem key={index} text={sug} index={index} />
+                    performance.suggestions.map((item: FeedbackItem, index: number) => (
+                      <SuggestionItem key={index} text={fbText(item)} index={index} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -938,7 +958,58 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           )}
         </TabsContent>
 
+        {/* ══ 4. PHẢN BIỆN / Q&A ═══════════════════════════════════════════ */}
+        <TabsContent value="qa" className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-purple-600" />
+                {modeCopy.qaTitle}
+              </CardTitle>
+              <CardDescription>
+                AI đánh giá mức độ tài liệu sẵn sàng cho câu hỏi phản biện – trọng số {modeCopy.weights[3]}.
+                Điểm Q&A: <span className="font-semibold text-purple-600">{qaScore}/100</span>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {qa?.criteria?.length > 0 ? (
+                qa.criteria.map((c: any, index: number) => (
+                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
+                ))
+              ) : (
+                <p className="text-sm text-gray-500">
+                  Phân tích này chưa có chi tiết tiêu chí phản biện. Hãy phân tích lại tài liệu để xem breakdown.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-purple-50 to-pink-50 border-purple-100">
+            <CardContent className="pt-6">
+              <div className="flex items-start gap-3">
+                <MessageSquare className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-gray-800 mb-1">Đây là điểm phản biện ước lượng từ tài liệu.</p>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Điểm "Phản biện" thực tế đến từ việc bạn luyện Q&A. Bấm "Luyện Q&A" để AI đặt câu hỏi và chấm câu trả lời của bạn.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
       </Tabs>
+
+      {/* Self-audit của AI (kín đáo, minh bạch) */}
+      {selfCheck && (
+        <details className="mt-6 rounded-xl border border-gray-100 bg-gray-50/60 px-4 py-3">
+          <summary className="cursor-pointer text-xs font-medium text-gray-500 select-none">
+            AI tự kiểm tra (self-check)
+          </summary>
+          <p className="mt-2 text-xs text-gray-500 leading-relaxed whitespace-pre-line">{selfCheck}</p>
+        </details>
+      )}
 
       {/* Actions */}
       <div className="flex justify-between mt-6">
