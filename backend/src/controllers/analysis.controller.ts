@@ -38,7 +38,7 @@ async function processAnalysisJob(
   if (!doc) return;
 
   try {
-    const lastAnalysis = await AnalysisResult.findOne({ userId }).sort({ createdAt: -1 });
+    const lastAnalysis = await AnalysisResult.findOne({ userId, documentId: doc._id }).sort({ createdAt: -1 });
     const subjectContext = getSubjectContext(subject?.majorId, subject?.subjectId);
     const aiData = await AIService.generateAnalysis(doc, presentationMode as any, subjectContext);
 

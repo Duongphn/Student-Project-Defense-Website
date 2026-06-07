@@ -26,6 +26,8 @@ interface CriterionScore {
   label: string;
   sublabel: string;
   score: number;
+  evidence?: string;
+  reasoning?: string;
 }
 
 interface Answer {
@@ -127,6 +129,9 @@ function CriterionBar({ criterion, delay = 0 }: { criterion: CriterionScore; del
           transition={{ duration: 0.8, delay, ease: 'easeOut' }}
         />
       </div>
+      {criterion.reasoning && (
+        <p className="mt-1 text-xs text-gray-500 leading-relaxed">{criterion.reasoning}</p>
+      )}
     </div>
   );
 }

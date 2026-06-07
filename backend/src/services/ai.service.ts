@@ -247,6 +247,7 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
     const reportSec = rubric.sections.find((s) => s.key === 'report')!;
     const contentSec = rubric.sections.find((s) => s.key === 'content')!;
     const perfSec = rubric.sections.find((s) => s.key === 'performance')!;
+    const qaSec = rubric.sections.find((s) => s.key === 'qa')!;
 
     const performanceAgg = sectionByKey('performance');
     const performanceSkipped = performanceAgg?.skipped ?? noVideo;
@@ -279,6 +280,10 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
         suggestions: cleanFeedback(parsed.performance?.suggestions),
         overallComment: parsed.performance?.overallComment || '',
         ...(mediaAnalysis ? { mediaAnalysis } : {}),
+      },
+      qa: {
+        score: sectionByKey('qa')?.score ?? 0,
+        criteria: buildSectionCriteria(qaSec, parsed.qa?.criteria),
       },
       qaScore,
       selfCheck: parsed.selfCheck || '',

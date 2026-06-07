@@ -5,6 +5,8 @@ interface IQACriterion {
   label: string;
   sublabel: string;
   score: number;
+  evidence?: string;
+  reasoning?: string;
 }
 
 interface IQuestion {
@@ -42,6 +44,8 @@ const qaCriterionSchema = new Schema<IQACriterion>(
     label: { type: String, required: true },
     sublabel: { type: String, default: '' },
     score: { type: Number, required: true, min: 0, max: 100 },
+    evidence: { type: String, default: '' },
+    reasoning: { type: String, default: '' },
   },
   { _id: false }
 );

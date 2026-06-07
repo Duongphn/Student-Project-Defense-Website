@@ -4,7 +4,7 @@ import { Reveal, useCountUp } from '@/app/lib/motion';
 import {
   Brain, FileText, Video, TrendingUp, AlertCircle,
   CheckCircle2, Lightbulb, BarChart2, Star, RefreshCw,
-  Info, Mic, Camera, Eye,
+  Info, Mic, Camera, Eye, MessageSquare,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -139,6 +139,7 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm điểm Luận văn (Report)',
     contentTitle: 'Tiêu chí chấm Nội dung thuyết trình',
     performanceTitle: 'Tiêu chí chấm Phong thái trình bày',
+    qaTitle: 'Tiêu chí chấm Sẵn sàng phản biện',
   },
   class_presentation: {
     tabs: ['Nội dung', 'Cấu trúc trình bày', 'Slide & Phong thái'],
@@ -147,6 +148,7 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm Nội dung',
     contentTitle: 'Tiêu chí chấm Cấu trúc trình bày',
     performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+    qaTitle: 'Tiêu chí chấm Hỏi đáp & phản biện',
   },
   competition: {
     tabs: ['Ý tưởng & Giải pháp', 'Kỹ năng thuyết phục', 'Slide & Phong thái'],
@@ -155,6 +157,7 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm Ý tưởng & Giải pháp',
     contentTitle: 'Tiêu chí chấm Kỹ năng thuyết phục',
     performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+    qaTitle: 'Tiêu chí chấm Phản biện',
   },
 } as const;
 
@@ -358,7 +361,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     );
   }
 
-  const { overallScore, report, content, performance, qaScore, previousScore, extraction } = analysisData;
+  const { overallScore, report, content, performance, qa, qaScore, previousScore, extraction, selfCheck } = analysisData;
   const presentScore = analysisData.presentScore ?? 0;
   const rebuttalScore = analysisData.rebuttalScore ?? 0;
   const hasQAPractice = analysisData.hasQAPractice ?? false;
@@ -554,7 +557,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       )}
 
       <Tabs defaultValue="report" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 h-12">
+        <TabsList className="grid w-full grid-cols-4 h-12">
           <TabsTrigger value="report"  className="flex items-center gap-1.5 text-xs sm:text-sm">
             <FileText className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[0]}
           </TabsTrigger>
@@ -563,6 +566,9 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           </TabsTrigger>
           <TabsTrigger value="perf"    className="flex items-center gap-1.5 text-xs sm:text-sm">
             <Video className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[2]}
+          </TabsTrigger>
+          <TabsTrigger value="qa"      className="flex items-center gap-1.5 text-xs sm:text-sm">
+            <MessageSquare className="w-4 h-4 hidden sm:block" /> Phản biện
           </TabsTrigger>
         </TabsList>
 
@@ -952,7 +958,58 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           )}
         </TabsContent>
 
+        {/* ══ 4. PHẢN BIỆN / Q&A ═══════════════════════════════════════════ */}
+        <TabsContent value="qa" className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-purple-600" />
+                {modeCopy.qaTitle}
+              </CardTitle>
+              <CardDescription>
+                AI đánh giá mức độ tài liệu sẵn sàng cho câu hỏi phản biện – trọng số {modeCopy.weights[3]}.
+                Điểm Q&A: <span className="font-semibold text-purple-600">{qaScore}/100</span>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {qa?.criteria?.length > 0 ? (
+                qa.criteria.map((c: any, index: number) => (
+                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
+                ))
+              ) : (
+                <p className="text-sm text-gray-500">
+                  Phân tích này chưa có chi tiết tiêu chí phản biện. Hãy phân tích lại tài liệu để xem breakdown.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-purple-50 to-pink-50 border-purple-100">
+            <CardContent className="pt-6">
+              <div className="flex items-start gap-3">
+                <MessageSquare className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-gray-800 mb-1">Đây là điểm phản biện ước lượng từ tài liệu.</p>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Điểm "Phản biện" thực tế đến từ việc bạn luyện Q&A. Bấm "Luyện Q&A" để AI đặt câu hỏi và chấm câu trả lời của bạn.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
       </Tabs>
+
+      {/* Self-audit của AI (kín đáo, minh bạch) */}
+      {selfCheck && (
+        <details className="mt-6 rounded-xl border border-gray-100 bg-gray-50/60 px-4 py-3">
+          <summary className="cursor-pointer text-xs font-medium text-gray-500 select-none">
+            AI tự kiểm tra (self-check)
+          </summary>
+          <p className="mt-2 text-xs text-gray-500 leading-relaxed whitespace-pre-line">{selfCheck}</p>
+        </details>
+      )}
 
       {/* Actions */}
       <div className="flex justify-between mt-6">

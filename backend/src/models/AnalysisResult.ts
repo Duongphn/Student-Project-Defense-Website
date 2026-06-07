@@ -101,6 +101,10 @@ export interface IAnalysisResult extends MongoDocument {
     suggestions: (IFeedbackPoint | string)[];
     overallComment: string;
   };
+  qa?: {
+    score: number;
+    criteria: ICriterion[];
+  };
   qaScore: number;
   selfCheck?: string;
   extraction?: IExtractionSummary;
@@ -200,6 +204,10 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
       overallComment: String,
     },
 
+    qa: {
+      score: { type: Number, default: 0 },
+      criteria: [criterionSchema],
+    },
     qaScore: { type: Number, default: 0 },
     selfCheck: { type: String },
     extraction: {
