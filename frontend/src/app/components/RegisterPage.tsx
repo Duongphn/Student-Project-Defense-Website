@@ -90,7 +90,9 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
     const e: Partial<Record<keyof FormData, string>> = {};
     if (!formData.name.trim()) e.name = 'Vui lòng nhập họ tên';
     if (!formData.email.trim()) e.email = 'Vui lòng nhập email';
-    else if (!/\S+@\S+\.\S+/.test(formData.email)) e.email = 'Email không hợp lệ';
+    // Anchored (^…$) so the whole field must be one email — an unanchored regex
+    // accepts junk like "loi test@gmail.com" and lets it slip through to step 3.
+    else if (!/^\S+@\S+\.\S+$/.test(formData.email.trim())) e.email = 'Email không hợp lệ';
     if (!formData.password) e.password = 'Vui lòng nhập mật khẩu';
     else if (formData.password.length < 8) e.password = 'Mật khẩu phải có ít nhất 8 ký tự';
     if (formData.password !== formData.confirmPassword) e.confirmPassword = 'Mật khẩu xác nhận không khớp';

@@ -9,10 +9,35 @@ export const MEDIA_BASE = API_BASE.replace(/\/api\/?$/, '');
 // It's intentionally lost on page reload; AuthContext calls attemptSilentRefresh()
 // on mount to restore the session via the httpOnly refreshToken cookie.
 let _accessToken: string | null = null;
+// Expiry (epoch seconds) of _accessToken, decoded from its JWT `exp` claim.
+// 0 = unknown. Used to refresh proactively *before* a request 401s, which
+// avoids the visible "request → 401 → refresh → identical retry" duplicate.
+let _accessTokenExp = 0;
+// Refresh this many seconds before the token actually expires (covers clock
+// skew + in-flight latency).
+const TOKEN_REFRESH_SKEW_S = 30;
 
 export function getAccessToken(): string | null { return _accessToken; }
-export function setAccessToken(token: string): void { _accessToken = token; }
-export function clearAccessToken(): void { _accessToken = null; }
+export function setAccessToken(token: string): void {
+  _accessToken = token;
+  _accessTokenExp = decodeJwtExp(token);
+}
+export function clearAccessToken(): void { _accessToken = null; _accessTokenExp = 0; }
+
+function decodeJwtExp(token: string): number {
+  try {
+    const payload = token.split('.')[1];
+    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof json.exp === 'number' ? json.exp : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function isTokenNearExpiry(): boolean {
+  if (!_accessTokenExp) return false; // unknown expiry → let the 401 path handle it
+  return Date.now() >= (_accessTokenExp - TOKEN_REFRESH_SKEW_S) * 1000;
+}
 
 // ── Refresh mutex ──────────────────────────────────────────────────────────────
 // Prevents multiple parallel calls from each triggering /auth/refresh.
@@ -42,7 +67,18 @@ async function refreshAccessToken(): Promise<string> {
 
 // ── Fetch wrapper with auto-auth ───────────────────────────────────────────────
 async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
-  const token = getAccessToken();
+  let token = getAccessToken();
+  // Proactively refresh an about-to-expire token so the request doesn't 401 and
+  // get re-sent (which shows up as two identical requests in the Network tab).
+  // The 401-retry below stays as a fallback for tokens revoked early (e.g. a
+  // logout on another device bumping tokenVersion).
+  if (token && isTokenNearExpiry()) {
+    try {
+      token = await refreshAccessToken();
+    } catch {
+      token = null; // refresh failed — fall through; request will 401 and surface the error
+    }
+  }
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> || {}),

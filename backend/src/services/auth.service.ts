@@ -45,7 +45,7 @@ export class AuthService {
       presentationTopic: data.presentationTopic || data.projectTitle || '',
     });
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -64,7 +64,7 @@ export class AuthService {
 
     this.updateStreak(user);
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -113,7 +113,7 @@ export class AuthService {
 
     this.updateStreak(user);
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -172,6 +172,8 @@ export class AuthService {
     user.resetCodeAttempts = 0;
     // Thu hồi toàn bộ refresh token — buộc đăng nhập lại mọi thiết bị
     user.refreshTokens = [];
+    // Vô hiệu mọi access token đã phát hành trước khi đổi mật khẩu
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
   }
 
@@ -212,7 +214,7 @@ export class AuthService {
     }
     if (matchedIndex === -1) throw ApiError.unauthorized('Refresh token khong hop le');
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     // Thay thế entry cũ bằng entry mới (rotate per-device)
     user.refreshTokens[matchedIndex] = {
       hash: await this.hashRefreshToken(tokens.refreshToken),
@@ -227,6 +229,11 @@ export class AuthService {
   static async logout(userId: string, refreshToken?: string) {
     const user = await User.findById(userId);
     if (!user) return;
+
+    // Invalidate every access token issued before now. The current device can no
+    // longer use its (still-unexpired) access token; other devices transparently
+    // mint a fresh one on their next request via the silent-refresh flow.
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
     if (!refreshToken) {
       // Không có token → logout tất cả device
@@ -257,8 +264,8 @@ export class AuthService {
     await user.save();
   }
 
-  private static generateTokens(userId: string, isAdmin = false) {
-    const accessToken = jwt.sign({ userId, isAdmin }, env.JWT_SECRET, {
+  private static generateTokens(userId: string, isAdmin = false, tokenVersion = 0) {
+    const accessToken = jwt.sign({ userId, isAdmin, tokenVersion }, env.JWT_SECRET, {
       expiresIn: env.JWT_EXPIRES_IN,
     } as jwt.SignOptions);
 

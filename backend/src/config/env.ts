@@ -18,7 +18,7 @@ const envSchema = z.object({
       32,
       'JWT_REFRESH_SECRET phải có tối thiểu 32 ký tự và khác JWT_SECRET. Generate riêng bằng crypto.randomBytes.'
     ),
-  JWT_EXPIRES_IN: z.string().default('1d'),
+  JWT_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   UPLOAD_DIR: z.string().default('uploads'),
   MAX_FILE_SIZE: z.string().default('524288000'),
