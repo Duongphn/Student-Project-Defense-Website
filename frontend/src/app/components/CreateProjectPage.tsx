@@ -165,6 +165,7 @@ const backBtn: React.CSSProperties = { padding: '13px 24px', background: '#fff',
 function StepDetails({ typeId, theme, topic, setTopic, onBack, onNext, saving }: { typeId: PresentationMode; theme: ModeTheme; topic: string; setTopic: (v: string) => void; onBack: () => void; onNext: () => void; saving: boolean }) {
   const type = SESSION_TYPES[typeId];
   const isDefense = typeId === 'thesis_defense';
+  const [format, setFormat] = useState<'individual' | 'group'>('individual');
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
@@ -195,11 +196,23 @@ function StepDetails({ typeId, theme, topic, setTopic, onBack, onNext, saving }:
           <div style={{ gridColumn: 'span 2' }}>
             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', marginBottom: 7 }}>Hình thức</label>
             <div style={{ display: 'flex', gap: 10 }}>
-              {(['Cá nhân', 'Nhóm'] as const).map((o, j) => (
-                <label key={o} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 11, border: `1px solid ${j === 1 ? theme.accent : 'var(--tc-border-strong)'}`, borderRadius: 10, cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: 'var(--tc-text-2)', background: j === 1 ? theme.soft : '#fff' }}>
-                  {j === 0 ? <User size={15} style={{ color: theme.accent }} /> : <Users size={15} style={{ color: theme.accent }} />}{o}
-                </label>
-              ))}
+              {([
+                { value: 'individual', label: 'Cá nhân', Icon: User },
+                { value: 'group', label: 'Nhóm', Icon: Users },
+              ] as const).map(({ value, label, Icon }) => {
+                const active = format === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setFormat(value)}
+                    aria-pressed={active}
+                    style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 11, border: `1px solid ${active ? theme.accent : 'var(--tc-border-strong)'}`, borderRadius: 10, cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: active ? theme.accent : 'var(--tc-text-2)', background: active ? theme.soft : '#fff', fontFamily: 'inherit', transition: 'all .15s var(--tc-ease-out)' }}
+                  >
+                    <Icon size={15} style={{ color: theme.accent }} />{label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

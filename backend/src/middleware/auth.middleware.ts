@@ -16,7 +16,7 @@ export const authMiddleware = async (req: AuthRequest, _res: Response, next: Nex
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
+    const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string; tokenVersion?: number };
 
     const user = await User.findById(decoded.userId).select('-password -refreshTokens');
     if (!user) {
@@ -24,6 +24,10 @@ export const authMiddleware = async (req: AuthRequest, _res: Response, next: Nex
     }
     if (user.isLocked) {
       throw ApiError.forbidden('Tài khoản đã bị khoá');
+    }
+    // Reject access tokens minted before the user's last logout / password change.
+    if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+      throw ApiError.unauthorized('Phiên đăng nhập đã hết hạn');
     }
 
     req.user = user;

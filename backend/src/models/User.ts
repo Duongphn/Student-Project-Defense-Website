@@ -27,6 +27,9 @@ export interface IUser extends MongoDocument {
   isAdmin: boolean;
   isLocked: boolean;
   refreshTokens: IRefreshTokenEntry[];
+  // Bumped on logout / password reset to invalidate every access token issued
+  // before that point (stateless JWTs can't otherwise be revoked server-side).
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -62,6 +65,7 @@ const userSchema = new Schema<IUser>(
     lastActiveDate: { type: Date, default: Date.now },
     isAdmin: { type: Boolean, default: false },
     isLocked: { type: Boolean, default: false },
+    tokenVersion: { type: Number, default: 0 },
     refreshTokens: {
       type: [
         new Schema<IRefreshTokenEntry>(
