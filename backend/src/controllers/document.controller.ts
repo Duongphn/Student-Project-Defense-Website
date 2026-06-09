@@ -9,6 +9,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { FILE_TYPES } from '../utils/constants';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
 import { parsePagination } from '../utils/pagination';
+import { decodeMultipartFilename } from '../utils/decodeFilename';
 
 function getFileType(filename: string): 'ppt' | 'pdf' | 'video' | 'outline' {
   const ext = path.extname(filename).toLowerCase();
@@ -34,12 +35,15 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
     replacesDocumentId?: string;
   };
 
+  // Khôi phục tên file tiếng Việt (multer giải mã latin1 → mojibake).
+  const originalName = decodeMultipartFilename(req.file.originalname);
+
   const doc = await DocumentModel.create({
     userId: req.user._id,
     ...(sessionId ? { sessionId } : {}),
     ...(replacesDocumentId ? { replacesDocumentId } : {}),
-    name: req.file.originalname,
-    type: getFileType(req.file.originalname),
+    name: originalName,
+    type: getFileType(originalName),
     fileUrl: `/uploads/${req.file.filename}`,
     fileSize: formatFileSize(req.file.size),
     status: 'uploaded',
@@ -47,7 +51,7 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
 
   await Activity.create({
     userId: req.user._id,
-    action: `Tải lên tài liệu "${req.file.originalname}"`,
+    action: `Tải lên tài liệu "${originalName}"`,
     detail: `Loại: ${doc.type.toUpperCase()} · ${doc.fileSize}`,
     type: 'upload',
   });
