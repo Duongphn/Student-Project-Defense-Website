@@ -57,8 +57,8 @@ assert.ok(rendered.includes('key="methodology"'), 'rendered rubric must list cri
 assert.ok(rendered.includes('Phương pháp nghiên cứu'));
 assert.ok(rendered.includes('9='), 'rendered rubric must include band anchors');
 
-const withSubject = renderRubricForPrompt('thesis_defense', getSubjectContext('cntt', 'attt'));
+const withSubject = renderRubricForPrompt('thesis_defense', getSubjectContext('cntt', 'sdn302'));
 assert.ok(withSubject.includes('SUBJECT SPECIALIZATION'));
-assert.ok(withSubject.includes('mô hình đe dọa'), 'subject focus keywords must appear');
+assert.ok(withSubject.includes('MongoDB'), 'subject focus keywords must appear');
 
 console.log('rubrics.config tests passed');

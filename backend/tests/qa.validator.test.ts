@@ -8,11 +8,11 @@ assert.equal(a.success && a.data.majorId, undefined);
 
 // Có majorId/subjectId thì parse đúng.
 const b = generateQuestionsSchema.safeParse({
-  count: 3, difficulty: 'easy', documentId: 'abc', majorId: 'cntt', subjectId: 'ktpm',
+  count: 3, difficulty: 'easy', documentId: 'abc', majorId: 'cntt', subjectId: 'sdn302',
 });
 assert.equal(b.success, true);
 assert.equal(b.success && b.data.majorId, 'cntt');
-assert.equal(b.success && b.data.subjectId, 'ktpm');
+assert.equal(b.success && b.data.subjectId, 'sdn302');
 
 // majorId sai kiểu → fail.
 assert.equal(generateQuestionsSchema.safeParse({ majorId: 123 }).success, false);
