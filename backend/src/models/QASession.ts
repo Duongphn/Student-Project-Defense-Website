@@ -9,6 +9,13 @@ interface IQACriterion {
   reasoning?: string;
 }
 
+interface IDeliveryFeedback {
+  fillerWords: string;
+  pace: string;
+  lengthAssessment: string;
+  confidence: string;
+}
+
 interface IQuestion {
   quote?: string;
   quoteVerified?: boolean;
@@ -21,6 +28,9 @@ interface IQuestion {
   criteria: IQACriterion[];
   aiFeedback: string;
   betterAnswer: string;
+  transcript?: string;
+  gradingStatus?: 'pending' | 'done' | 'failed';
+  deliveryFeedback?: IDeliveryFeedback;
 }
 
 export interface IQASession extends MongoDocument {
@@ -30,6 +40,9 @@ export interface IQASession extends MongoDocument {
   majorId?: string;
   subjectId?: string;
   subjectLabel?: string;
+  sessionKind: 'typed' | 'mock_defense';
+  language?: 'vi' | 'en';
+  timePerQuestion?: number;
   questions: IQuestion[];
   averageScore: number;
   totalQuestions: number;
@@ -50,6 +63,16 @@ const qaCriterionSchema = new Schema<IQACriterion>(
   { _id: false }
 );
 
+const deliveryFeedbackSchema = new Schema<IDeliveryFeedback>(
+  {
+    fillerWords: { type: String, default: '' },
+    pace: { type: String, default: '' },
+    lengthAssessment: { type: String, default: '' },
+    confidence: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
 const questionSchema = new Schema<IQuestion>(
   {
     quote: { type: String },
@@ -63,6 +86,9 @@ const questionSchema = new Schema<IQuestion>(
     criteria: [qaCriterionSchema],
     aiFeedback: { type: String, default: '' },
     betterAnswer: { type: String, default: '' },
+    transcript: { type: String, default: '' },
+    gradingStatus: { type: String, enum: ['pending', 'done', 'failed'], required: false },
+    deliveryFeedback: { type: deliveryFeedbackSchema, required: false },
   },
   { _id: false }
 );
@@ -75,6 +101,9 @@ const qaSessionSchema = new Schema<IQASession>(
     majorId: { type: String },
     subjectId: { type: String },
     subjectLabel: { type: String },
+    sessionKind: { type: String, enum: ['typed', 'mock_defense'], default: 'typed', index: true },
+    language: { type: String, enum: ['vi', 'en'] },
+    timePerQuestion: { type: Number },
     questions: [questionSchema],
     averageScore: { type: Number, default: 0 },
     totalQuestions: { type: Number, default: 0 },
