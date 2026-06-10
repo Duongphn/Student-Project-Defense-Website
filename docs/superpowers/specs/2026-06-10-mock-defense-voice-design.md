@@ -1,7 +1,7 @@
 # Mock Defense — Phòng bảo vệ thử bằng giọng nói
 
 **Ngày:** 2026-06-10
-**Trạng thái:** Đã duyệt thiết kế, chờ viết implementation plan
+**Trạng thái:** Đã triển khai (xem plan `2026-06-10-mock-defense-voice.md`) — còn chờ E2E thủ công với mic thật trước khi merge
 
 ## Mục tiêu
 
@@ -22,7 +22,7 @@ Khác với QA Simulator hiện tại (gõ tay, xem kết quả từng câu), Mo
 
 ## Luồng người dùng
 
-1. **Thiết lập:** chọn tài liệu (trong số đã phân tích), ngôn ngữ (vi/en), số câu hỏi (5/8/10), thời gian trả lời mỗi câu (60/90/120 giây).
+1. **Thiết lập:** chọn tài liệu (trong số đã phân tích), ngôn ngữ (vi/en), số câu hỏi (3), thời gian trả lời mỗi câu (60/90/120 giây).
 2. **Trong phòng bảo vệ** (giao diện riêng toàn màn hình):
    - 3 giám khảo theo vai, tái dùng asker personas từ QA present mode.
    - Mỗi lượt: TTS đọc câu hỏi + hiển thị chữ → đếm ngược → thu âm (`MediaRecorder`, webm/opus) → bấm "Trả lời xong" hoặc hết giờ tự dừng.
