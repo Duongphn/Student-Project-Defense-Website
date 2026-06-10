@@ -17,6 +17,13 @@ function toNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+/** Render khối rubric Q&A cho prompt chấm điểm — dùng chung gradeAnswer & evaluateSpokenAnswer. */
+export function renderQaRubricBlock(): string {
+  return QA_ANSWER_RUBRIC.map((c) =>
+    `- key="${c.key}" — ${c.label} (${c.sublabel}, weight ${c.weight}%). Anchors: ${c.anchors.map((a) => `${a.score}=${a.descriptor}`).join('  ')}`
+  ).join('\n');
+}
+
 /**
  * Map criteria AI trả về (key/score 0-10) sang criteria FE đọc được
  * (label/sublabel/score 0-100) và tính aiScore 0-10 theo trọng số QA_ANSWER_RUBRIC.

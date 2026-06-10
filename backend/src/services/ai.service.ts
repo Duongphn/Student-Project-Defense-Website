@@ -22,8 +22,8 @@ import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitiz
 import { SubjectContext, buildSubjectPromptBlock } from '../config/subjects.config';
 import { withRetry } from '../utils/retry';
 import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
-import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection, QA_ANSWER_RUBRIC } from '../config/rubrics.config';
-import { buildQaCriteriaScore } from '../utils/qaGrading';
+import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection } from '../config/rubrics.config';
+import { buildQaCriteriaScore, renderQaRubricBlock } from '../utils/qaGrading';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 const MODEL = 'gemini-2.5-flash';
@@ -432,9 +432,7 @@ ${textForPrompt}
     const safeQuestion = sanitizeForPrompt(questionObj?.question || '', 500);
     const safeAnswer = sanitizeForPrompt(answer, 4000);
 
-    const qaRubricBlock = QA_ANSWER_RUBRIC.map((c) =>
-      `- key="${c.key}" — ${c.label} (${c.sublabel}, weight ${c.weight}%). Anchors: ${c.anchors.map((a) => `${a.score}=${a.descriptor}`).join('  ')}`
-    ).join('\n');
+    const qaRubricBlock = renderQaRubricBlock();
 
     const prompt = `You are an AI presentation examiner grading a student's answer.
 
@@ -488,9 +486,7 @@ Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return 
     const safeQuestion = sanitizeForPrompt(questionObj?.question || '', 500);
     const answerLanguage = language === 'vi' ? 'Vietnamese' : 'English';
 
-    const qaRubricBlock = QA_ANSWER_RUBRIC.map((c) =>
-      `- key="${c.key}" — ${c.label} (${c.sublabel}, weight ${c.weight}%). Anchors: ${c.anchors.map((a) => `${a.score}=${a.descriptor}`).join('  ')}`
-    ).join('\n');
+    const qaRubricBlock = renderQaRubricBlock();
 
     const prompt = `You are a thesis defense committee member grading a student's SPOKEN answer (audio attached).
 
