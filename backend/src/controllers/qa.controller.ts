@@ -69,6 +69,12 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
 
   const session = await QASession.findOne({ _id: sessionId, userId: req.user._id });
   if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
+
+  // Phien bao ve thu cham bang giong noi qua /qa/defense — khong nhan cau tra loi go tay.
+  if (session.sessionKind === 'mock_defense') {
+    throw ApiError.badRequest('Phien nay la buoi bao ve thu - khong ho tro tra loi go tay');
+  }
+
   if (questionIndex >= session.questions.length) throw ApiError.badRequest('Cau hoi khong hop le');
 
   const question = session.questions[questionIndex];
@@ -118,7 +124,8 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { limit, offset } = parsePagination(req);
   const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : undefined;
-  const filter: Record<string, unknown> = { userId: req.user._id };
+  // QA Simulator chi hien thi phien go tay — phien mock_defense co trang bao cao rieng.
+  const filter: Record<string, unknown> = { userId: req.user._id, sessionKind: { $ne: 'mock_defense' } };
   if (sessionId) filter.sessionId = sessionId;
 
   const sessions = await QASession.find(filter)
