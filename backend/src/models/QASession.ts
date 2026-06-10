@@ -30,6 +30,7 @@ interface IQuestion {
   betterAnswer: string;
   transcript?: string;
   gradingStatus?: 'pending' | 'grading' | 'done' | 'failed';
+  gradingClaimedAt?: Date;
   deliveryFeedback?: IDeliveryFeedback;
 }
 
@@ -88,6 +89,7 @@ const questionSchema = new Schema<IQuestion>(
     betterAnswer: { type: String, default: '' },
     transcript: { type: String, default: '' },
     gradingStatus: { type: String, enum: ['pending', 'grading', 'done', 'failed'], required: false },
+    gradingClaimedAt: { type: Date },
     deliveryFeedback: { type: deliveryFeedbackSchema, required: false },
   },
   { _id: false }

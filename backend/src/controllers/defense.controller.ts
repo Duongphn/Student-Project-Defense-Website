@@ -12,6 +12,9 @@ import { defenseAnswerSchema } from '../validators/defense.validator';
 // Spec chốt: buổi bảo vệ thử luôn có đúng 3 câu hỏi.
 const DEFENSE_QUESTION_COUNT = 3;
 
+// Claim 'grading' quá hạn này coi như chết (server crash giữa chừng) → cho phép chấm lại.
+const STALE_GRADING_MS = 3 * 60 * 1000;
+
 export const startDefense = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { documentId, sessionId, language, timePerQuestion } = req.body;
 
@@ -70,9 +73,20 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
       _id: req.params.id,
       userId: req.user._id,
       sessionKind: 'mock_defense',
-      [`questions.${questionIndex}.gradingStatus`]: { $in: ['pending', 'failed'] },
+      $or: [
+        { [`questions.${questionIndex}.gradingStatus`]: { $in: ['pending', 'failed'] } },
+        {
+          [`questions.${questionIndex}.gradingStatus`]: 'grading',
+          [`questions.${questionIndex}.gradingClaimedAt`]: { $lt: new Date(Date.now() - STALE_GRADING_MS) },
+        },
+      ],
     },
-    { $set: { [`questions.${questionIndex}.gradingStatus`]: 'grading' } },
+    {
+      $set: {
+        [`questions.${questionIndex}.gradingStatus`]: 'grading',
+        [`questions.${questionIndex}.gradingClaimedAt`]: new Date(),
+      },
+    },
     { new: true },
   );
   if (!session) {
