@@ -69,12 +69,23 @@ export function DefenseReport({ defenseId, onNavigate, onRestart }: DefenseRepor
         </div>
         <h1 className="text-2xl font-bold text-gray-900 mb-1">Kết quả buổi bảo vệ thử</h1>
         <p className="text-gray-500 text-sm mb-5">{report.documentId?.name || ''}</p>
-        <div className={`text-5xl font-bold ${scoreColor(report.averageScore)}`}>
-          {report.averageScore}<span className="text-2xl text-gray-400">/10</span>
-        </div>
-        <p className="text-sm text-gray-500 mt-2">
-          {graded.length}/{report.totalQuestions} câu được chấm · {report.excellentCount} câu xuất sắc
-        </p>
+        {graded.length === 0 ? (
+          <>
+            <p className="text-lg font-semibold text-amber-600">Chưa có câu nào được chấm</p>
+            <p className="text-sm text-gray-500 mt-2">
+              Có lỗi khi gửi hoặc xử lý âm thanh — hãy thử luyện lại.
+            </p>
+          </>
+        ) : (
+          <>
+            <div className={`text-5xl font-bold ${scoreColor(report.averageScore)}`}>
+              {report.averageScore}<span className="text-2xl text-gray-400">/10</span>
+            </div>
+            <p className="text-sm text-gray-500 mt-2">
+              {graded.length}/{report.totalQuestions} câu được chấm · {report.excellentCount} câu xuất sắc
+            </p>
+          </>
+        )}
       </motion.div>
 
       {/* Từng câu */}
