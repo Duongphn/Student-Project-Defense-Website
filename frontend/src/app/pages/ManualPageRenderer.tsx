@@ -12,6 +12,7 @@ const SessionDetailPage = lazy(() => import('@/app/components/SessionDetailPage'
 const UploadPage = lazy(() => import('@/app/components/UploadPage').then(m => ({ default: m.UploadPage })));
 const AIAnalysisPage = lazy(() => import('@/app/components/AIAnalysisPage').then(m => ({ default: m.AIAnalysisPage })));
 const QASimulatorPage = lazy(() => import('@/app/components/QASimulatorPage').then(m => ({ default: m.QASimulatorPage })));
+const MockDefensePage = lazy(() => import('@/app/components/defense/MockDefensePage').then(m => ({ default: m.MockDefensePage })));
 const EnglishLearningPage = lazy(() => import('@/app/components/EnglishLearningPage').then(m => ({ default: m.EnglishLearningPage })));
 const ProfilePage = lazy(() => import('@/app/components/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const PricingPage = lazy(() => import('@/app/components/PricingPage').then(m => ({ default: m.PricingPage })));
@@ -62,6 +63,8 @@ export function ManualPageRenderer({
         return <AIAnalysisPage onNavigate={onNavigate} />;
       case 'qa':
         return <QASimulatorPage onNavigate={onNavigate} />;
+      case 'defense':
+        return <MockDefensePage onNavigate={onNavigate} />;
       case 'english':
         return <EnglishLearningPage onNavigate={onNavigate} />;
       case 'profile':

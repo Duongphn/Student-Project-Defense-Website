@@ -121,6 +121,44 @@ export const gradeAnswerResponseSchema = {
   },
 };
 
+// ── Spoken answer (Mock Defense) responseSchema ───────────────────────────────
+
+export const spokenAnswerResponseSchema = {
+  type: Type.OBJECT,
+  required: ['transcript', 'criteria', 'aiFeedback', 'betterAnswer', 'delivery'],
+  properties: {
+    transcript: {
+      type: Type.STRING,
+      description: 'Verbatim transcript of the student audio. KEEP filler words and hesitations (ơ, à, ừm, uh, um...).',
+    },
+    criteria: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        required: ['key', 'score'],
+        properties: {
+          key: { type: Type.STRING, enum: ['relevance', 'depth', 'clarity', 'evidence'] },
+          evidence: { type: Type.STRING },
+          reasoning: { type: Type.STRING },
+          score: { type: Type.NUMBER, description: '0-10' },
+        },
+      },
+    },
+    aiFeedback: { type: Type.STRING },
+    betterAnswer: { type: Type.STRING },
+    delivery: {
+      type: Type.OBJECT,
+      required: ['fillerWords', 'pace', 'lengthAssessment', 'confidence'],
+      properties: {
+        fillerWords: { type: Type.STRING, description: 'Số lần + ví dụ từ đệm, vd "5 lần (ơ, à, ừm)". Nếu không có: "Không đáng kể".' },
+        pace: { type: Type.STRING, description: 'Nhận xét tốc độ nói (quá nhanh/chậm/vừa, ước lượng WPM).' },
+        lengthAssessment: { type: Type.STRING, description: 'Quá ngắn / vừa đủ / dài dòng — kèm lý do.' },
+        confidence: { type: Type.STRING, description: 'Mức độ tự tin cảm nhận từ giọng nói (ngập ngừng, dứt khoát...).' },
+      },
+    },
+  },
+};
+
 // ── English-from-document responseSchema ─────────────────────────────────────
 
 const geminiVocabEntrySchema = {
@@ -206,6 +244,18 @@ export const zGradeAnswer = z.object({
     .default([]),
   aiFeedback: z.string().default(''),
   betterAnswer: z.string().default(''),
+});
+
+export const zSpokenAnswer = zGradeAnswer.extend({
+  transcript: z.string().default(''),
+  delivery: z
+    .object({
+      fillerWords: z.string().default(''),
+      pace: z.string().default(''),
+      lengthAssessment: z.string().default(''),
+      confidence: z.string().default(''),
+    })
+    .default({ fillerWords: '', pace: '', lengthAssessment: '', confidence: '' }),
 });
 
 export const zEnglishSet = z.object({

@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import multer from 'multer';
 import { ApiError } from '../utils/ApiError';
 import { logger } from '../config/logger';
 import { trackError } from '../services/admin.service';
@@ -9,6 +10,20 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
     return res.status(err.statusCode).json({
       success: false,
       message: err.message,
+    });
+  }
+
+  // Multer upload errors (file size/type/etc.) → 4xx, not 500.
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        success: false,
+        message: 'File vượt quá dung lượng cho phép',
+      });
+    }
+    return res.status(400).json({
+      success: false,
+      message: `Lỗi upload file: ${err.code}`,
     });
   }
 

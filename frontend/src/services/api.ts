@@ -237,6 +237,20 @@ export const qaAPI = {
   getDocumentScore: (documentId: string) => fetchAPI(`/qa/document/${encodeURIComponent(documentId)}/score`),
 };
 
+// ── Mock Defense API ───────────────────────────────────────────────────────────
+export const defenseAPI = {
+  start: (body: { documentId: string; sessionId?: string; language: 'vi' | 'en'; timePerQuestion: 60 | 90 | 120 }) =>
+    fetchAPI('/qa/defense/start', { method: 'POST', body: JSON.stringify(body) }),
+  submitAudio: (id: string, questionIndex: number, audio: Blob) => {
+    const form = new FormData();
+    form.append('questionIndex', String(questionIndex));
+    // fetchAPI tự bỏ Content-Type cho FormData để browser set boundary.
+    form.append('audio', audio, 'answer.webm');
+    return fetchAPI(`/qa/defense/${id}/answer`, { method: 'POST', body: form });
+  },
+  getReport: (id: string) => fetchAPI(`/qa/defense/${id}/report`),
+};
+
 // ── English API ────────────────────────────────────────────────────────────────
 export const englishAPI = {
   getSpecializations: () => fetchAPI('/english/specializations'),

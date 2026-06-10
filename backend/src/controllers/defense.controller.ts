@@ -1,0 +1,179 @@
+import { Response } from 'express';
+import { QASession } from '../models/QASession';
+import { Activity } from '../models/Activity';
+import { AnalysisResult } from '../models/AnalysisResult';
+import { AIService } from '../services/ai.service';
+import { asyncHandler } from '../utils/asyncHandler';
+import { ApiError } from '../utils/ApiError';
+import { AuthRequest } from '../middleware/auth.middleware';
+import { DocumentModel } from '../models/Document';
+import { defenseAnswerSchema } from '../validators/defense.validator';
+
+// Spec chốt: buổi bảo vệ thử luôn có đúng 3 câu hỏi.
+const DEFENSE_QUESTION_COUNT = 3;
+
+// Claim 'grading' quá hạn này coi như chết (server crash giữa chừng) → cho phép chấm lại.
+const STALE_GRADING_MS = 3 * 60 * 1000;
+
+export const startDefense = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { documentId, sessionId, language, timePerQuestion } = req.body;
+
+  const doc = await DocumentModel.findOne({ _id: documentId, userId: req.user._id });
+  if (!doc) throw ApiError.notFound('Tai lieu khong ton tai');
+  if (sessionId && String(doc.sessionId || '') !== String(sessionId)) {
+    throw ApiError.badRequest('Tai lieu khong thuoc buoi luyen tap nay');
+  }
+
+  const latestAnalysis = await AnalysisResult.findOne({ userId: req.user._id, documentId: doc._id })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const questions = await AIService.generateQuestions(
+    doc,
+    DEFENSE_QUESTION_COUNT,
+    'mixed',
+    req.user.presentationMode || 'thesis_defense',
+    latestAnalysis,
+    undefined,
+    language,
+  );
+  if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi bao ve thu');
+
+  const session = await QASession.create({
+    userId: req.user._id,
+    documentId: doc._id,
+    ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
+    sessionKind: 'mock_defense',
+    language,
+    timePerQuestion,
+    questions: questions.map((q) => ({ ...q, gradingStatus: 'pending' })),
+    totalQuestions: questions.length,
+    averageScore: 0,
+    excellentCount: 0,
+  });
+
+  res.status(201).json({ success: true, data: session });
+});
+
+export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Response) => {
+  // Multipart body → field là string; validate middleware không chạy được sau multer
+  // nên parse tại đây.
+  const bodyCheck = defenseAnswerSchema.safeParse(req.body);
+  if (!bodyCheck.success) throw ApiError.badRequest('questionIndex khong hop le');
+  const { questionIndex } = bodyCheck.data;
+
+  const file = req.file;
+  if (!file) throw ApiError.badRequest('Thieu file am thanh');
+  if (!file.buffer || file.buffer.length === 0) throw ApiError.badRequest('File am thanh rong');
+
+  // Claim nguyên tử: chỉ một request được chấm một câu tại một thời điểm.
+  // pending/failed → grading; câu đã 'done' hoặc đang 'grading' sẽ không match.
+  const session = await QASession.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      userId: req.user._id,
+      sessionKind: 'mock_defense',
+      $or: [
+        { [`questions.${questionIndex}.gradingStatus`]: { $in: ['pending', 'failed'] } },
+        {
+          [`questions.${questionIndex}.gradingStatus`]: 'grading',
+          [`questions.${questionIndex}.gradingClaimedAt`]: { $lt: new Date(Date.now() - STALE_GRADING_MS) },
+        },
+      ],
+    },
+    {
+      $set: {
+        [`questions.${questionIndex}.gradingStatus`]: 'grading',
+        [`questions.${questionIndex}.gradingClaimedAt`]: new Date(),
+      },
+    },
+    { new: true },
+  );
+  if (!session) {
+    // Phân biệt 404 (không có phiên) với 400 (câu không nhận chấm: sai index/đã chấm/đang chấm).
+    const exists = await QASession.findOne({
+      _id: req.params.id,
+      userId: req.user._id,
+      sessionKind: 'mock_defense',
+    }).select('_id');
+    if (!exists) throw ApiError.notFound('Phien bao ve thu khong ton tai');
+    throw ApiError.badRequest('Cau hoi khong hop le hoac da/dang duoc cham');
+  }
+
+  const question = session.questions[questionIndex];
+
+  const doc = session.documentId
+    ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user._id })
+    : null;
+
+  let grading;
+  try {
+    grading = await AIService.evaluateSpokenAnswer(
+      file.buffer,
+      file.mimetype.split(';')[0].trim().toLowerCase(),
+      question,
+      doc,
+      session.language || 'vi',
+    );
+  } catch (err) {
+    await QASession.updateOne(
+      { _id: session._id },
+      { $set: { [`questions.${questionIndex}.gradingStatus`]: 'failed' } },
+    );
+    console.error('[defense.submitAnswer] grading failed', err);
+    throw ApiError.internal('Khong cham duoc cau tra loi. Vui long thu lai.');
+  }
+
+  // Ghi kết quả chấm nguyên tử cho đúng câu này.
+  await QASession.updateOne(
+    { _id: session._id },
+    {
+      $set: {
+        [`questions.${questionIndex}.transcript`]: grading.transcript,
+        [`questions.${questionIndex}.userAnswer`]: grading.transcript,
+        [`questions.${questionIndex}.aiScore`]: grading.aiScore,
+        [`questions.${questionIndex}.criteria`]: grading.criteria,
+        [`questions.${questionIndex}.aiFeedback`]: grading.aiFeedback,
+        [`questions.${questionIndex}.betterAnswer`]: grading.betterAnswer,
+        [`questions.${questionIndex}.deliveryFeedback`]: grading.delivery,
+        [`questions.${questionIndex}.gradingStatus`]: 'done',
+      },
+    },
+  );
+
+  // Tính lại thống kê từ bản mới nhất (tránh snapshot cũ ghi đè câu khác).
+  const fresh = await QASession.findById(session._id);
+  if (fresh) {
+    const graded = fresh.questions.filter((qq) => qq.gradingStatus === 'done');
+    fresh.averageScore = parseFloat(
+      (graded.reduce((s, qq) => s + qq.aiScore, 0) / Math.max(graded.length, 1)).toFixed(1)
+    );
+    fresh.answeredCount = graded.length;
+    fresh.excellentCount = graded.filter((qq) => qq.aiScore >= 8).length;
+    await fresh.save();
+
+    if (graded.length === fresh.totalQuestions) {
+      await Activity.create({
+        userId: req.user._id,
+        action: 'Hoan thanh buoi bao ve thu',
+        detail: `Diem: ${fresh.averageScore}/10 - ${fresh.excellentCount}/${fresh.totalQuestions} cau xuat sac`,
+        type: 'qa',
+      });
+    }
+  }
+
+  res.json({ success: true, data: { questionIndex, grading } });
+});
+
+export const getDefenseReport = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const session = await QASession.findOne({
+    _id: req.params.id,
+    userId: req.user._id,
+    sessionKind: 'mock_defense',
+  })
+    .populate('documentId', 'name type')
+    .lean();
+  if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
+
+  res.json({ success: true, data: session });
+});
