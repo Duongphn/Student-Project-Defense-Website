@@ -9,5 +9,5 @@ export const startDefenseSchema = z.object({
 
 // Route answer là multipart (multer) nên mọi field body là string → coerce.
 export const defenseAnswerSchema = z.object({
-  questionIndex: z.coerce.number().int().min(0),
+  questionIndex: z.coerce.number().int().min(0).max(2),
 });
