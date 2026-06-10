@@ -21,6 +21,7 @@ import { SubjectContext, buildSubjectPromptBlock } from '../config/subjects.conf
 import { withRetry } from '../utils/retry';
 import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
 import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection, QA_ANSWER_RUBRIC } from '../config/rubrics.config';
+import { buildQaCriteriaScore } from '../utils/qaGrading';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 const MODEL = 'gemini-2.5-flash';
@@ -457,27 +458,7 @@ Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return 
 
     try {
       const parsed = zGradeAnswer.parse(safeJsonParse(response.text || '{}'));
-      const byKey = new Map(parsed.criteria.map((c) => [c.key, c]));
-      const weightTotal = QA_ANSWER_RUBRIC.reduce((s, c) => s + c.weight, 0) || 1;
-
-      const criteria = QA_ANSWER_RUBRIC.map((rc) => {
-        const ai = byKey.get(rc.key);
-        const score10 = ai ? clamp(toNumber(ai.score), 0, 10) : 0;
-        return {
-          key: rc.key,
-          label: rc.label,
-          sublabel: rc.sublabel,
-          score: Math.round(score10 * 10),  // 0-100 cho FE (CriterionBar dùng /100)
-          evidence: ai?.evidence || '',
-          reasoning: ai?.reasoning || '',
-        };
-      });
-
-      // aiScore 0-10 = weighted average của criteria (0-10) theo trọng số rubric.
-      const aiScore = Math.round(
-        clamp(criteria.reduce((s, c, i) => s + (c.score / 10) * QA_ANSWER_RUBRIC[i].weight, 0) / weightTotal, 0, 10) * 10,
-      ) / 10;
-
+      const { aiScore, criteria } = buildQaCriteriaScore(parsed.criteria);
       return { aiScore, criteria, aiFeedback: parsed.aiFeedback, betterAnswer: parsed.betterAnswer };
     } catch (e) {
       console.error('[ai.gradeAnswer] schema validation failed', e, response.text?.slice(0, 500));
