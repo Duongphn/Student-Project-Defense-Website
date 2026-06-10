@@ -29,7 +29,7 @@ interface IQuestion {
   aiFeedback: string;
   betterAnswer: string;
   transcript?: string;
-  gradingStatus?: 'pending' | 'done' | 'failed';
+  gradingStatus?: 'pending' | 'grading' | 'done' | 'failed';
   deliveryFeedback?: IDeliveryFeedback;
 }
 
@@ -87,7 +87,7 @@ const questionSchema = new Schema<IQuestion>(
     aiFeedback: { type: String, default: '' },
     betterAnswer: { type: String, default: '' },
     transcript: { type: String, default: '' },
-    gradingStatus: { type: String, enum: ['pending', 'done', 'failed'], required: false },
+    gradingStatus: { type: String, enum: ['pending', 'grading', 'done', 'failed'], required: false },
     deliveryFeedback: { type: deliveryFeedbackSchema, required: false },
   },
   { _id: false }

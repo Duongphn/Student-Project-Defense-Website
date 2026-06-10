@@ -61,18 +61,32 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
 
   const file = req.file;
   if (!file) throw ApiError.badRequest('Thieu file am thanh');
+  if (!file.buffer || file.buffer.length === 0) throw ApiError.badRequest('File am thanh rong');
 
-  const session = await QASession.findOne({
-    _id: req.params.id,
-    userId: req.user._id,
-    sessionKind: 'mock_defense',
-  });
-  if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
-  if (questionIndex >= session.questions.length) throw ApiError.badRequest('Cau hoi khong hop le');
+  // Claim nguyên tử: chỉ một request được chấm một câu tại một thời điểm.
+  // pending/failed → grading; câu đã 'done' hoặc đang 'grading' sẽ không match.
+  const session = await QASession.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      userId: req.user._id,
+      sessionKind: 'mock_defense',
+      [`questions.${questionIndex}.gradingStatus`]: { $in: ['pending', 'failed'] },
+    },
+    { $set: { [`questions.${questionIndex}.gradingStatus`]: 'grading' } },
+    { new: true },
+  );
+  if (!session) {
+    // Phân biệt 404 (không có phiên) với 400 (câu không nhận chấm: sai index/đã chấm/đang chấm).
+    const exists = await QASession.findOne({
+      _id: req.params.id,
+      userId: req.user._id,
+      sessionKind: 'mock_defense',
+    }).select('_id');
+    if (!exists) throw ApiError.notFound('Phien bao ve thu khong ton tai');
+    throw ApiError.badRequest('Cau hoi khong hop le hoac da/dang duoc cham');
+  }
 
   const question = session.questions[questionIndex];
-  // One-shot: đã chấm xong thì không nhận lại; 'failed' được phép gửi lại (retry phía FE).
-  if (question.gradingStatus === 'done') throw ApiError.badRequest('Cau nay da duoc cham');
 
   const doc = session.documentId
     ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user._id })
@@ -88,40 +102,50 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
       session.language || 'vi',
     );
   } catch (err) {
-    session.questions[questionIndex].gradingStatus = 'failed';
-    await session.save();
+    await QASession.updateOne(
+      { _id: session._id },
+      { $set: { [`questions.${questionIndex}.gradingStatus`]: 'failed' } },
+    );
     console.error('[defense.submitAnswer] grading failed', err);
     throw ApiError.internal('Khong cham duoc cau tra loi. Vui long thu lai.');
   }
 
-  const q = session.questions[questionIndex];
-  q.transcript = grading.transcript;
-  // userAnswer = transcript để các filter "đã trả lời" hiện có (qaFilters, dashboard)
-  // hoạt động thống nhất với phiên gõ tay.
-  q.userAnswer = grading.transcript;
-  q.aiScore = grading.aiScore;
-  q.criteria = grading.criteria;
-  q.aiFeedback = grading.aiFeedback;
-  q.betterAnswer = grading.betterAnswer;
-  q.deliveryFeedback = grading.delivery;
-  q.gradingStatus = 'done';
-
-  const graded = session.questions.filter((qq) => qq.gradingStatus === 'done');
-  session.averageScore = parseFloat(
-    (graded.reduce((s, qq) => s + qq.aiScore, 0) / graded.length).toFixed(1)
+  // Ghi kết quả chấm nguyên tử cho đúng câu này.
+  await QASession.updateOne(
+    { _id: session._id },
+    {
+      $set: {
+        [`questions.${questionIndex}.transcript`]: grading.transcript,
+        [`questions.${questionIndex}.userAnswer`]: grading.transcript,
+        [`questions.${questionIndex}.aiScore`]: grading.aiScore,
+        [`questions.${questionIndex}.criteria`]: grading.criteria,
+        [`questions.${questionIndex}.aiFeedback`]: grading.aiFeedback,
+        [`questions.${questionIndex}.betterAnswer`]: grading.betterAnswer,
+        [`questions.${questionIndex}.deliveryFeedback`]: grading.delivery,
+        [`questions.${questionIndex}.gradingStatus`]: 'done',
+      },
+    },
   );
-  session.answeredCount = graded.length;
-  session.excellentCount = graded.filter((qq) => qq.aiScore >= 8).length;
 
-  await session.save();
+  // Tính lại thống kê từ bản mới nhất (tránh snapshot cũ ghi đè câu khác).
+  const fresh = await QASession.findById(session._id);
+  if (fresh) {
+    const graded = fresh.questions.filter((qq) => qq.gradingStatus === 'done');
+    fresh.averageScore = parseFloat(
+      (graded.reduce((s, qq) => s + qq.aiScore, 0) / Math.max(graded.length, 1)).toFixed(1)
+    );
+    fresh.answeredCount = graded.length;
+    fresh.excellentCount = graded.filter((qq) => qq.aiScore >= 8).length;
+    await fresh.save();
 
-  if (graded.length === session.totalQuestions) {
-    await Activity.create({
-      userId: req.user._id,
-      action: 'Hoan thanh buoi bao ve thu',
-      detail: `Diem: ${session.averageScore}/10 - ${session.excellentCount}/${session.totalQuestions} cau xuat sac`,
-      type: 'qa',
-    });
+    if (graded.length === fresh.totalQuestions) {
+      await Activity.create({
+        userId: req.user._id,
+        action: 'Hoan thanh buoi bao ve thu',
+        detail: `Diem: ${fresh.averageScore}/10 - ${fresh.excellentCount}/${fresh.totalQuestions} cau xuat sac`,
+        type: 'qa',
+      });
+    }
   }
 
   res.json({ success: true, data: { questionIndex, grading } });

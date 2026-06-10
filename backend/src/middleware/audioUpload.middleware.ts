@@ -1,4 +1,5 @@
 import multer from 'multer';
+import { ApiError } from '../utils/ApiError';
 
 // Thu âm Mock Defense: file nhỏ (≤ ~2 phút opus ≈ 1-2MB) → giữ trong memory,
 // gửi thẳng cho Gemini dạng base64, KHÔNG ghi xuống đĩa (spec: không lưu audio).
@@ -16,7 +17,7 @@ export const audioUpload = multer({
     if (ALLOWED_AUDIO_MIMETYPES.includes(base)) {
       cb(null, true);
     } else {
-      cb(new Error(`Không hỗ trợ định dạng âm thanh ${file.mimetype}`));
+      cb(ApiError.badRequest(`Không hỗ trợ định dạng âm thanh ${file.mimetype}`));
     }
   },
 });
