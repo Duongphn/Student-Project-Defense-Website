@@ -8,12 +8,14 @@ import {
   buildQuestionListSchema,
   englishSetResponseSchema,
   gradeAnswerResponseSchema,
+  spokenAnswerResponseSchema,
   QA_CATEGORIES,
   PresentationMode,
   zAnalysis,
   zEnglishSet,
   zGradeAnswer,
   zQuestionList,
+  zSpokenAnswer,
 } from './ai.schemas';
 import { VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
 import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitize';
@@ -307,6 +309,7 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
     presentationMode: PresentationMode = 'thesis_defense',
     latestAnalysis?: any,
     subjectContext?: SubjectContext,
+    forcedLanguage?: 'vi' | 'en',
   ) {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
     const fullText = extracted.plainText || 'No content.';
@@ -343,6 +346,10 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
 
     const subjectBlock = buildSubjectPromptBlock(subjectContext);
 
+    const languageRule = forcedLanguage
+      ? `4. Write EVERY question in ${forcedLanguage === 'vi' ? 'Vietnamese' : 'English'}, regardless of the document language.`
+      : '4. Each question must be in Vietnamese if the document is Vietnamese, English if English. Match document language.';
+
     const buildPrompt = (avoid: string[] = []) => `SYSTEM: ${rolePrompt[presentationMode] || rolePrompt.thesis_defense}
 ${difficultyInstruction}
 ${weakAreasBlock}${subjectBlock}${askerInstruction}
@@ -350,7 +357,7 @@ RULES:
 1. EVERY question must include a "quote" field with EXACT VERBATIM text from the document (≥ 8 words). Copy character-for-character.
 2. Do NOT paraphrase or summarize in the quote field.
 3. Do not ask generic theory. Ask about limits, assumptions, data, choices, feasibility, or specific claims in the document.
-4. Each question must be in Vietnamese if the document is Vietnamese, English if English. Match document language.
+${languageRule}
 5. category MUST be one of: ${categoriesEnum.join(', ')}.
 ${avoid.length ? `6. AVOID these topics already covered: ${avoid.map((s) => `"${sanitizeForPrompt(s, 80)}"`).join(', ')}.` : ''}
 
@@ -463,6 +470,80 @@ Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return 
     } catch (e) {
       console.error('[ai.gradeAnswer] schema validation failed', e, response.text?.slice(0, 500));
       throw new Error('AI grading failed to produce valid JSON');
+    }
+  }
+
+  // ── C2. Spoken answer grading (Mock Defense): audio → transcript + content + delivery ──
+
+  static async evaluateSpokenAnswer(
+    audio: Buffer,
+    mimeType: string,
+    questionObj: any,
+    document: any | null,
+    language: 'vi' | 'en',
+  ) {
+    const fullText = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
+    const textContent = fullText.substring(0, MAX_GRADE_DOC_CHARS);
+
+    const safeQuestion = sanitizeForPrompt(questionObj?.question || '', 500);
+    const answerLanguage = language === 'vi' ? 'Vietnamese' : 'English';
+
+    const qaRubricBlock = QA_ANSWER_RUBRIC.map((c) =>
+      `- key="${c.key}" — ${c.label} (${c.sublabel}, weight ${c.weight}%). Anchors: ${c.anchors.map((a) => `${a.score}=${a.descriptor}`).join('  ')}`
+    ).join('\n');
+
+    const prompt = `You are a thesis defense committee member grading a student's SPOKEN answer (audio attached).
+
+Student document (context):
+"""
+${textContent}
+"""
+
+Question asked: "${safeQuestion}"
+The student was asked to answer in ${answerLanguage}.
+
+TASKS:
+1. "transcript": transcribe the audio VERBATIM. KEEP filler words and hesitations (ơ, à, ừm, uh, um...) — do NOT clean them up.
+2. Score EACH criterion 0-10 on the CONTENT of the answer against the closest anchor, return {key, evidence, reasoning, score}:
+${qaRubricBlock}
+3. "delivery": judge HOW the student spoke based on the audio itself:
+   - fillerWords: how many filler words/hesitations, with examples.
+   - pace: too fast / too slow / good, estimate words-per-minute.
+   - lengthAssessment: too short / adequate / rambling.
+   - confidence: hesitant or assured, based on voice.
+4. "aiFeedback": overall feedback on the answer. "betterAnswer": a model answer in ${answerLanguage}.
+
+If the audio is silent or inaudible, return transcript="" and score all criteria 0.
+Write aiFeedback and all delivery comments in Vietnamese. Do NOT return an overall score — the system computes it.`;
+
+    const response = await withRetry(() =>
+      ai.models.generateContent({
+        model: MODEL,
+        contents: [
+          { inlineData: { mimeType, data: audio.toString('base64') } },
+          { text: prompt },
+        ],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: spokenAnswerResponseSchema as any,
+        },
+      }),
+    );
+
+    try {
+      const parsed = zSpokenAnswer.parse(safeJsonParse(response.text || '{}'));
+      const { aiScore, criteria } = buildQaCriteriaScore(parsed.criteria);
+      return {
+        transcript: parsed.transcript,
+        aiScore,
+        criteria,
+        aiFeedback: parsed.aiFeedback,
+        betterAnswer: parsed.betterAnswer,
+        delivery: parsed.delivery,
+      };
+    } catch (e) {
+      console.error('[ai.evaluateSpokenAnswer] schema validation failed', e, response.text?.slice(0, 500));
+      throw new Error('AI spoken grading failed to produce valid JSON');
     }
   }
 
