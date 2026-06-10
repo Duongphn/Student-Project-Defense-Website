@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 
 /**
  * Bọc MediaRecorder: start() xin mic + bắt đầu thu, stop() trả về Blob audio.
@@ -10,7 +10,19 @@ export function useAudioRecorder() {
   const streamRef = useRef<MediaStream | null>(null);
   const [isRecording, setIsRecording] = useState(false);
 
+  // Unmount giữa lúc đang thu → tắt mic để không giữ stream (đèn mic) sau khi rời trang.
+  useEffect(() => () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
   const start = useCallback(async () => {
+    // Đang thu rồi thì bỏ qua — tránh ghi đè recorder/stream cũ gây rò mic.
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') return;
+
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     streamRef.current = stream;
     const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
