@@ -22,7 +22,7 @@ const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
 };
 
 export const getStats = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
 
   // Q&A chỉ tính session ĐÃ TRẢ LỜI XONG (mọi câu hỏi đều có userAnswer).
   // Session vừa gen xong, chưa trả lời câu nào -> KHÔNG đếm và KHÔNG tham gia tính điểm.
@@ -68,13 +68,13 @@ export const getStats = asyncHandler(async (req: AuthRequest, res: Response) => 
       qaGeneratedCount: qaTotalGenerated, // số session đã gen (kể cả chưa trả lời) — debug/insight
       vocabCount,
       totalVocab: vocabularyData.length,
-      streak: req.user.streak || 0,
+      streak: req.user!.streak || 0,
     },
   });
 });
 
 export const getScoreHistory = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const analyses = await AnalysisResult.find({ userId: req.user._id })
+  const analyses = await AnalysisResult.find({ userId: req.user!._id })
     .sort({ createdAt: 1 })
     .select('overallScore createdAt')
     .lean();
@@ -89,8 +89,8 @@ export const getScoreHistory = asyncHandler(async (req: AuthRequest, res: Respon
 });
 
 export const getSkills = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
-  const mode = req.user.presentationMode || 'thesis_defense';
+  const userId = req.user!._id;
+  const mode = req.user!.presentationMode || 'thesis_defense';
 
   const [latestAnalysis, latestCompletedQA, vocabProgress] = await Promise.all([
     AnalysisResult.findOne({ userId }).sort({ createdAt: -1 }).lean(),
@@ -133,7 +133,7 @@ export const getActivities = asyncHandler(async (req: AuthRequest, res: Response
   const { offset } = parsePagination(req);
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 10;
 
-  const activities = await Activity.find({ userId: req.user._id })
+  const activities = await Activity.find({ userId: req.user!._id })
     .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)

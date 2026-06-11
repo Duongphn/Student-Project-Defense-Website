@@ -26,7 +26,7 @@ import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, Rubric
 import { buildQaCriteriaScore, renderQaRubricBlock } from '../utils/qaGrading';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-const MODEL = 'gemini-2.5-flash';
+const MODEL = env.MEDIA_ANALYSIS_MODEL;
 const MAX_DOC_CHARS = 150_000;
 const MAX_GRADE_DOC_CHARS = 50_000;
 

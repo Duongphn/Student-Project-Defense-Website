@@ -18,13 +18,13 @@ const STALE_GRADING_MS = 3 * 60 * 1000;
 export const startDefense = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { documentId, sessionId, language, timePerQuestion } = req.body;
 
-  const doc = await DocumentModel.findOne({ _id: documentId, userId: req.user._id });
+  const doc = await DocumentModel.findOne({ _id: documentId, userId: req.user!._id });
   if (!doc) throw ApiError.notFound('Tai lieu khong ton tai');
   if (sessionId && String(doc.sessionId || '') !== String(sessionId)) {
     throw ApiError.badRequest('Tai lieu khong thuoc buoi luyen tap nay');
   }
 
-  const latestAnalysis = await AnalysisResult.findOne({ userId: req.user._id, documentId: doc._id })
+  const latestAnalysis = await AnalysisResult.findOne({ userId: req.user!._id, documentId: doc._id })
     .sort({ createdAt: -1 })
     .lean();
 
@@ -32,7 +32,7 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
     doc,
     DEFENSE_QUESTION_COUNT,
     'mixed',
-    req.user.presentationMode || 'thesis_defense',
+    req.user!.presentationMode || 'thesis_defense',
     latestAnalysis,
     undefined,
     language,
@@ -40,7 +40,7 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
   if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi bao ve thu');
 
   const session = await QASession.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     documentId: doc._id,
     ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
     sessionKind: 'mock_defense',
@@ -71,7 +71,7 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
   const session = await QASession.findOneAndUpdate(
     {
       _id: req.params.id,
-      userId: req.user._id,
+      userId: req.user!._id,
       sessionKind: 'mock_defense',
       $or: [
         { [`questions.${questionIndex}.gradingStatus`]: { $in: ['pending', 'failed'] } },
@@ -93,7 +93,7 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
     // Phân biệt 404 (không có phiên) với 400 (câu không nhận chấm: sai index/đã chấm/đang chấm).
     const exists = await QASession.findOne({
       _id: req.params.id,
-      userId: req.user._id,
+      userId: req.user!._id,
       sessionKind: 'mock_defense',
     }).select('_id');
     if (!exists) throw ApiError.notFound('Phien bao ve thu khong ton tai');
@@ -103,7 +103,7 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
   const question = session.questions[questionIndex];
 
   const doc = session.documentId
-    ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user._id })
+    ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user!._id })
     : null;
 
   let grading;
@@ -154,7 +154,7 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
 
     if (graded.length === fresh.totalQuestions) {
       await Activity.create({
-        userId: req.user._id,
+        userId: req.user!._id,
         action: 'Hoan thanh buoi bao ve thu',
         detail: `Diem: ${fresh.averageScore}/10 - ${fresh.excellentCount}/${fresh.totalQuestions} cau xuat sac`,
         type: 'qa',
@@ -168,7 +168,7 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
 export const getDefenseReport = asyncHandler(async (req: AuthRequest, res: Response) => {
   const session = await QASession.findOne({
     _id: req.params.id,
-    userId: req.user._id,
+    userId: req.user!._id,
     sessionKind: 'mock_defense',
   })
     .populate('documentId', 'name type')

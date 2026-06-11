@@ -43,7 +43,7 @@ export const lockUser = async (req: AuthRequest, res: Response, next: NextFuncti
   try {
     const { locked } = req.body;
     if (typeof locked !== 'boolean') return next(ApiError.badRequest('locked phải là boolean'));
-    const adminId = String(req.user._id);
+    const adminId = String(req.user!._id);
     const data = await AdminService.setUserLock(String(req.params.id), locked, adminId);
     if (!data) return next(ApiError.notFound('Người dùng không tồn tại'));
     res.json({ success: true, data });

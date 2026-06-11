@@ -230,25 +230,22 @@ export class AuthService {
     const user = await User.findById(userId);
     if (!user) return;
 
-    // Invalidate every access token issued before now. The current device can no
-    // longer use its (still-unexpired) access token; other devices transparently
-    // mint a fresh one on their next request via the silent-refresh flow.
+    // Bump tokenVersion to invalidate any outstanding access tokens for this user
+    // (stateless JWTs can't otherwise be revoked before they expire).
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
-    if (!refreshToken) {
-      // Không có token → logout tất cả device
-      user.refreshTokens = [];
-      await user.save();
-      return;
+    if (refreshToken) {
+      // Cookie present → remove only the matching entry so other devices are unaffected.
+      const remaining: typeof user.refreshTokens = [];
+      for (const entry of user.refreshTokens) {
+        const match = await bcrypt.compare(refreshToken, entry.hash);
+        if (!match) remaining.push(entry);
+      }
+      user.refreshTokens = remaining;
     }
+    // No cookie → access token is already invalidated by the tokenVersion bump above.
+    // We leave other devices' refresh tokens intact so they are not silently logged out.
 
-    // Có token → chỉ xóa entry tương ứng
-    const remaining: typeof user.refreshTokens = [];
-    for (const entry of user.refreshTokens) {
-      const match = await bcrypt.compare(refreshToken, entry.hash);
-      if (!match) remaining.push(entry);
-    }
-    user.refreshTokens = remaining;
     await user.save();
   }
 

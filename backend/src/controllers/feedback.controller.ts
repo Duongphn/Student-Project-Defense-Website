@@ -6,9 +6,9 @@ import { FeedbackService } from '../services/feedback.service';
 export const createFeedback = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { type, content } = req.body;
   const feedback = await FeedbackService.create({
-    userId: String(req.user._id),
-    userName: req.user.name || '',
-    userEmail: req.user.email || '',
+    userId: String(req.user!._id),
+    userName: req.user!.name || '',
+    userEmail: req.user!.email || '',
     type,
     content,
   });

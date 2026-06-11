@@ -91,7 +91,7 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   const doc = await DocumentModel.findOneAndUpdate(
     {
       _id: req.params.id,
-      userId: req.user._id,
+      userId: req.user!._id,
       $or: [
         { status: { $ne: 'analyzing' } },
         { analysisStartedAt: { $lt: stuckCutoff } },
@@ -102,19 +102,19 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   );
   if (!doc) {
     // Doc không tồn tại HOẶC đang được phân tích (chưa quá timeout)
-    const existing = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id });
+    const existing = await DocumentModel.findOne({ _id: req.params.id, userId: req.user!._id });
     if (!existing) throw ApiError.notFound('Tai lieu khong ton tai');
     throw ApiError.conflict('Tai lieu dang duoc phan tich');
   }
 
-  const presentationMode = req.user.presentationMode || 'thesis_defense';
+  const presentationMode = req.user!.presentationMode || 'thesis_defense';
   const { majorId, subjectId } = req.body || {};
   const subjectLabel = getSubjectLabel(majorId, subjectId);
 
   // Fire-and-forget. HTTP request trả về ngay; FE polling status qua GET /:id.
   // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing'.
   // Khi scale lớn cần queue persistent (BullMQ + Redis).
-  void processAnalysisJob(String(doc._id), String(req.user._id), presentationMode, {
+  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, {
     majorId,
     subjectId,
     subjectLabel,
@@ -128,7 +128,7 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
 });
 
 export const getLatestAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const filter: Record<string, any> = { userId: req.user._id };
+  const filter: Record<string, any> = { userId: req.user!._id };
   if (typeof req.query.documentId === 'string') {
     filter.documentId = req.query.documentId;
   }
@@ -141,7 +141,7 @@ export const getLatestAnalysis = asyncHandler(async (req: AuthRequest, res: Resp
   let rebuttalScore = 0;
   let hasQAPractice = false;
   if (analysis.documentId) {
-    const completed = await QASession.find(completedQAFilter(req.user._id, analysis.documentId))
+    const completed = await QASession.find(completedQAFilter(req.user!._id, analysis.documentId))
       .select('averageScore')
       .lean();
     if (completed.length > 0) {
@@ -156,7 +156,7 @@ export const getLatestAnalysis = asyncHandler(async (req: AuthRequest, res: Resp
 // Overall evaluation aggregating ALL documents: average present across analyzed docs,
 // average rebuttal across docs with completed Q&A, plus a per-document breakdown.
 export const getOverallAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
 
   // Latest analysis per documentId (dedupe newest-first).
   const analyses = await AnalysisResult.find({ userId }).sort({ createdAt: -1 }).lean();
@@ -214,14 +214,14 @@ export const getOverallAnalysis = asyncHandler(async (req: AuthRequest, res: Res
 });
 
 export const getAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const analysis = await AnalysisResult.findOne({ _id: req.params.id, userId: req.user._id }).lean();
+  const analysis = await AnalysisResult.findOne({ _id: req.params.id, userId: req.user!._id }).lean();
   if (!analysis) throw ApiError.notFound('Ket qua phan tich khong ton tai');
 
   res.json({ success: true, data: analysis });
 });
 
 export const getDocumentAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const analysis = await AnalysisResult.findOne({ documentId: req.params.id, userId: req.user._id })
+  const analysis = await AnalysisResult.findOne({ documentId: req.params.id, userId: req.user!._id })
     .sort({ createdAt: -1 })
     .lean();
   if (!analysis) throw ApiError.notFound('Tai lieu chua co ket qua phan tich');
