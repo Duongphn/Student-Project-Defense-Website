@@ -2,10 +2,10 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
-import { User } from '../models/User';
+import { User, IUser } from '../models/User';
 
 export interface AuthRequest extends Request {
-  user?: any;
+  user?: IUser;
 }
 
 export const authMiddleware = async (req: AuthRequest, _res: Response, next: NextFunction) => {

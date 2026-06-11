@@ -39,7 +39,7 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
   const originalName = decodeMultipartFilename(req.file.originalname);
 
   const doc = await DocumentModel.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     ...(sessionId ? { sessionId } : {}),
     ...(replacesDocumentId ? { replacesDocumentId } : {}),
     name: originalName,
@@ -50,7 +50,7 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
   });
 
   await Activity.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     action: `Tải lên tài liệu "${originalName}"`,
     detail: `Loại: ${doc.type.toUpperCase()} · ${doc.fileSize}`,
     type: 'upload',
@@ -61,7 +61,7 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
 
 export const getDocuments = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { limit, offset } = parsePagination(req);
-  const docs = await DocumentModel.find({ userId: req.user._id })
+  const docs = await DocumentModel.find({ userId: req.user!._id })
     .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)
@@ -71,27 +71,27 @@ export const getDocuments = asyncHandler(async (req: AuthRequest, res: Response)
 });
 
 export const getDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id });
+  const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user!._id });
   if (!doc) throw ApiError.notFound('Tài liệu không tồn tại');
 
   res.json({ success: true, data: doc });
 });
 
 export const deleteDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const doc = await DocumentModel.findOneAndDelete({ _id: req.params.id, userId: req.user._id });
+  const doc = await DocumentModel.findOneAndDelete({ _id: req.params.id, userId: req.user!._id });
   if (!doc) throw ApiError.notFound('Tài liệu không tồn tại');
 
-  // Delete physical file
+  // Delete physical file (async to avoid blocking the event loop)
   const filePath = resolveUploadedFilePath(doc.fileUrl);
   if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
+    await fs.promises.unlink(filePath);
   }
 
   res.json({ success: true, message: 'Xóa tài liệu thành công' });
 });
 
 export const downloadDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id });
+  const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user!._id });
   if (!doc) throw ApiError.notFound('Tài liệu không tồn tại');
 
   let filePath: string;

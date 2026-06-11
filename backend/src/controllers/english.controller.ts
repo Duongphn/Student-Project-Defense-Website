@@ -117,14 +117,14 @@ export const getVocabulary = asyncHandler(async (req: AuthRequest, res: Response
 export const createVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
   const item = await VocabularyItem.create({
     ...req.body,
-    createdBy: req.user._id,
+    createdBy: req.user!._id,
   });
 
   res.status(201).json({ success: true, data: item });
 });
 
 export const updateVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const filter = buildVocabMutationFilter(req.params.id as string, req.user);
+  const filter = buildVocabMutationFilter(req.params.id as string, req.user!);
   const item = await VocabularyItem.findOneAndUpdate(filter, req.body, {
     new: true,
     runValidators: true,
@@ -137,7 +137,7 @@ export const updateVocabulary = asyncHandler(async (req: AuthRequest, res: Respo
 });
 
 export const deleteVocabulary = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const filter = buildVocabMutationFilter(req.params.id as string, req.user);
+  const filter = buildVocabMutationFilter(req.params.id as string, req.user!);
   const item = await VocabularyItem.findOneAndDelete(filter);
   if (!item) {
     return res.status(404).json({ success: false, message: 'Vocabulary item not found' });
@@ -155,11 +155,11 @@ export const getPhrases = asyncHandler(async (req: AuthRequest, res: Response) =
 export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
   const specializationId = normalizeSpecialization(req.query.specialization, GENERAL_SPECIALIZATION_ID);
   const totalWords = await getTotalWordsForSpecialization(specializationId);
-  let progress = await VocabularyProgress.findOne({ userId: req.user._id });
+  let progress = await VocabularyProgress.findOne({ userId: req.user!._id });
 
   if (!progress) {
     progress = await VocabularyProgress.create({
-      userId: req.user._id,
+      userId: req.user!._id,
       learnedWords: [],
       learnedWordsBySpecialization: new Map(),
       totalWords,
@@ -186,11 +186,11 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
   const specializationId = normalizeSpecialization(req.body.specialization, GENERAL_SPECIALIZATION_ID);
   const totalWords = await getTotalWordsForSpecialization(specializationId);
 
-  let progress = await VocabularyProgress.findOne({ userId: req.user._id });
+  let progress = await VocabularyProgress.findOne({ userId: req.user!._id });
 
   if (!progress) {
     progress = await VocabularyProgress.create({
-      userId: req.user._id,
+      userId: req.user!._id,
       learnedWords: [],
       learnedWordsBySpecialization: new Map(),
       totalWords,
@@ -222,7 +222,7 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
     const uniqueLearnedCount = countUniqueLearnedWords(progress);
     if (learned && uniqueLearnedCount > 0 && uniqueLearnedCount % 10 === 0) {
       await Activity.create({
-        userId: req.user._id,
+        userId: req.user!._id,
         action: `Học được ${uniqueLearnedCount} từ vựng tiếng Anh`,
         detail: `${isDocKey(specializationId) ? 'Tiến độ học từ tài liệu' : 'Tiến độ chuyên ngành'}: ${totalWords > 0 ? Math.round((updatedWords.length / totalWords) * 100) : 0}%`,
         type: 'english',
@@ -253,7 +253,7 @@ export const getDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: 
   }
 
   const document = await DocumentModel.findById(documentId);
-  if (!document || String(document.userId) !== String(req.user._id)) {
+  if (!document || String(document.userId) !== String(req.user!._id)) {
     return res.status(404).json({ success: false, message: 'Document not found' });
   }
 
@@ -274,7 +274,7 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
   }
 
   const document = await DocumentModel.findById(documentId);
-  if (!document || String(document.userId) !== String(req.user._id)) {
+  if (!document || String(document.userId) !== String(req.user!._id)) {
     return res.status(404).json({ success: false, message: 'Document not found' });
   }
 
@@ -308,12 +308,12 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
   // Upsert the result — use $set to avoid full-document replacement stripping createdAt
   const set = await DocumentEnglishSet.findOneAndUpdate(
     { documentId },
-    { $set: { userId: req.user._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
+    { $set: { userId: req.user!._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
   await Activity.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     action: `Sinh từ vựng tiếng Anh từ tài liệu "${document.name}"`,
     detail: `${vocabulary.length} từ vựng · ${phrases.length} mẫu câu`,
     type: 'english',

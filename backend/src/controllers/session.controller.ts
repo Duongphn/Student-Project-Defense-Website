@@ -88,13 +88,13 @@ function summarize(files: ReturnType<typeof buildFiles>, reb?: { avg: number; co
 export const createSession = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { type, title } = req.body || {};
   const session = await PracticeSession.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     type: type === 'class_presentation' ? 'class_presentation' : 'thesis_defense',
     title: (title && String(title).trim()) || 'Buổi luyện tập',
   });
 
   await Activity.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     action: `Tao buoi luyen tap "${session.title}"`,
     detail: session.type === 'thesis_defense' ? 'Bao ve do an' : 'Thuyet trinh tren lop',
     type: 'upload',
@@ -104,7 +104,7 @@ export const createSession = asyncHandler(async (req: AuthRequest, res: Response
 });
 
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
   const sessions = await PracticeSession.find({ userId }).sort({ updatedAt: -1 }).lean();
   if (sessions.length === 0) {
     res.json({ success: true, data: [] });
@@ -147,7 +147,7 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
 });
 
 export const getSessionDetail = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
   const session = await PracticeSession.findOne({ _id: req.params.id, userId }).lean();
   if (!session) throw ApiError.notFound('Buoi luyen tap khong ton tai');
 
@@ -187,7 +187,7 @@ export const getSessionDetail = asyncHandler(async (req: AuthRequest, res: Respo
 });
 
 export const deleteSession = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
   const session = await PracticeSession.findOne({ _id: req.params.id, userId });
   if (!session) throw ApiError.notFound('Buoi luyen tap khong ton tai');
 

@@ -21,7 +21,7 @@ export const updateProfile = asyncHandler(async (req: AuthRequest, res: Response
     }
   }
 
-  const user = await User.findByIdAndUpdate(req.user._id, updates, {
+  const user = await User.findByIdAndUpdate(req.user!._id, updates, {
     new: true,
     runValidators: true,
   }).select('-password -refreshTokens');
@@ -32,7 +32,7 @@ export const updateProfile = asyncHandler(async (req: AuthRequest, res: Response
 export const changePassword = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { currentPassword, newPassword } = req.body;
 
-  const user = await User.findById(req.user._id);
+  const user = await User.findById(req.user!._id);
   if (!user) throw ApiError.notFound('Người dùng không tồn tại');
   if (!user.password) {
     throw ApiError.badRequest('Tài khoản Google chưa có mật khẩu. Dùng "Quên mật khẩu" để tạo mật khẩu.');
@@ -50,11 +50,11 @@ export const changePassword = asyncHandler(async (req: AuthRequest, res: Respons
 export const uploadAvatar = asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!req.file) throw ApiError.badRequest('Vui lòng chọn ảnh');
 
-  const current = await User.findById(req.user._id).select('avatar');
+  const current = await User.findById(req.user!._id).select('avatar');
   const avatarUrl = `/uploads/avatars/${req.file.filename}`;
 
   const user = await User.findByIdAndUpdate(
-    req.user._id,
+    req.user!._id,
     { avatar: avatarUrl },
     { new: true }
   ).select('-password -refreshTokens');

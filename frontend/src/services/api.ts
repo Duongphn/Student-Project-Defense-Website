@@ -99,9 +99,18 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
     }
   }
 
-  const data = await res.json();
+  let data: any;
+  try {
+    data = await res.json();
+  } catch {
+    // Non-JSON body (e.g. 502 from a proxy). Construct a clean error instead of
+    // letting SyntaxError surface with no status information.
+    const err = new Error(`Server error (${res.status})`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   if (!res.ok) {
-    const err = new Error(data.message || 'API Error') as Error & { status?: number };
+    const err = new Error(data?.message || 'API Error') as Error & { status?: number };
     err.status = res.status;
     throw err;
   }
