@@ -32,6 +32,7 @@
   "description": "ThesisCore Backend API - Student Project Defense Platform",
   "dependencies": {
     "@google/genai": "^1.52.0",
+    "@payos/node": "^1.0.10",
     "@sentry/node": "^10.53.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
