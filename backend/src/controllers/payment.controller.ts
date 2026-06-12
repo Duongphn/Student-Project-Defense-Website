@@ -112,7 +112,10 @@ export const webhook = asyncHandler(async (req: Request, res: Response) => {
   try {
     data = payosService.verifyWebhook(req.body);
   } catch {
-    logger.warn({ body: req.body }, 'PayOS webhook signature verification failed');
+    logger.warn(
+      { orderCode: (req.body as any)?.data?.orderCode, hasSignature: !!(req.body as any)?.signature },
+      'PayOS webhook signature verification failed'
+    );
     throw ApiError.badRequest('Chữ ký không hợp lệ');
   }
 
