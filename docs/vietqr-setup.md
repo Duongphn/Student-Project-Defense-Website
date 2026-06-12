@@ -30,19 +30,26 @@ nhưng phải dùng nút "Tôi đã chuyển khoản" để đối soát chủ �
 
 ## 3. Khai báo callback trên dashboard VietQR
 
-VietQR gọi vào backend theo flow 2 bước (chuẩn `api.vietqr.vn`):
+VietQR gọi vào backend theo format `{URL kết nối}/{URL Path}/...` với URL Path mặc định `vqr`:
 
-1. **Get Token** — `POST https://<backend>/api/payments/vietqr/token`, Basic auth
+1. **Get Token** — `POST https://<backend>/vqr/api/token_generate`, Basic auth
    bằng cặp `VIETQR_CALLBACK_USERNAME/PASSWORD`. Backend trả Bearer token (hạn 5 phút).
-2. **Transaction Sync** — `POST https://<backend>/api/payments/vietqr/bank/api/transaction-sync`,
+2. **Transaction Sync** — `POST https://<backend>/vqr/bank/api/transaction-sync`,
    header `Authorization: Bearer <token>`. Backend so khớp `orderId` + `amount` với đơn,
    cộng credits (idempotent — gọi lặp không cộng đôi).
 
-Trên dashboard VietQR khai:
+Form "Khai báo thông tin đại lý" trên dashboard VietQR điền như sau:
 
-- **URL/host callback:** `https://<backend-domain>` với basepath `/api/payments/vietqr`
-  (token endpoint: `/api/payments/vietqr/token`; sync: `/api/payments/vietqr/bank/api/transaction-sync`)
-- **Username/password:** đúng giá trị `VIETQR_CALLBACK_USERNAME` / `VIETQR_CALLBACK_PASSWORD`
+| Trường | Giá trị |
+|---|---|
+| Merchant Name | VIẾT HOA, ≤10 ký tự, không khoảng trắng (vd `THESISCORE`) |
+| Địa chỉ kết nối | chọn **URL** |
+| URL kết nối | `https://<backend-domain>` (dev: URL ngrok, **không** kèm path) |
+| URL Path | để mặc định `vqr` |
+| Username/Password khách hàng cung cấp | đúng giá trị `VIETQR_CALLBACK_USERNAME` / `VIETQR_CALLBACK_PASSWORD` trong `.env` |
+
+Backend phải đang chạy và truy cập được từ internet TRƯỚC khi bấm
+"Test Get Token của khách hàng" — nút này gọi thẳng vào `/vqr/api/token_generate`.
 
 ## 4. Test ở local (chưa có domain public)
 
@@ -62,7 +69,7 @@ User bấm "Mua gói" → POST /api/payments/checkout
   → modal hiện QR, poll GET /orders/:orderCode mỗi 3s, hết hạn sau 15 phút
 
 User quét QR chuyển khoản
-VietQR → POST /vietqr/token (Basic) → POST /vietqr/bank/api/transaction-sync (Bearer)
+VietQR → POST /vqr/api/token_generate (Basic) → POST /vqr/bank/api/transaction-sync (Bearer)
   → settlePaidOrder: pending → paid (atomic) + cộng credits ($inc)
 Frontend poll thấy paid → màn hình thành công + số dư mới
 ```
