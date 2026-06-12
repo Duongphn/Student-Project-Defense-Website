@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import QRCode from 'react-qr-code';
-import { X, ExternalLink, RefreshCw, CheckCircle2, Clock, AlertTriangle, Zap } from 'lucide-react';
+import { X, RefreshCw, CheckCircle2, Clock, AlertTriangle, Zap } from 'lucide-react';
 import { paymentAPI, type CheckoutResult, type PaymentOrderStatus } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -143,15 +143,9 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
                 <Clock size={12} /> Đơn hết hạn sau {mm}:{ss}
               </p>
               <div className="flex flex-col gap-2">
-                <a
-                  href={state.order.checkoutUrl} target="_blank" rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-3 text-[13.5px] font-semibold text-white shadow-lg shadow-blue-200/50 hover:shadow-xl hover:shadow-blue-300/50 transition-all"
-                >
-                  Mở trang thanh toán PayOS <ExternalLink size={14} />
-                </a>
                 <button
                   onClick={handleSync} disabled={state.syncing}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-3 text-[13.5px] font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-3 text-[13.5px] font-semibold text-white shadow-lg shadow-blue-200/50 hover:shadow-xl hover:shadow-blue-300/50 disabled:opacity-50 transition-all"
                 >
                   <RefreshCw size={14} className={state.syncing ? 'animate-spin' : ''} />
                   Tôi đã chuyển khoản

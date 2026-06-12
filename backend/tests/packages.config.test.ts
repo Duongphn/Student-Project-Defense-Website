@@ -19,9 +19,7 @@ assert.equal(pkg!.amount, 39000);
 assert.equal(getPackage('starter'), null); // gói free không mua được
 assert.equal(getPackage('hacker'), null);
 
-// PayOS giới hạn description 25 ký tự
-for (const id of Object.keys(CREDIT_PACKAGES)) {
-  assert.ok(`NAP CREDIT ${id}`.length <= 25, `description cho ${id} quá 25 ký tự`);
-}
+// VietQR giới hạn content 23 ký tự — content là `DH<orderCode>` với orderCode 13 chữ số
+assert.ok(`DH${9_999_999_999_999}`.length <= 23, 'content chuyển khoản quá 23 ký tự');
 
 console.log('packages.config tests passed');

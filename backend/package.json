@@ -20,6 +20,7 @@
     "test:packages": "ts-node tests/packages.config.test.ts",
     "test:payment": "ts-node tests/payment.service.test.ts",
     "test:payment-validator": "ts-node tests/payment.validator.test.ts",
+    "test:vietqr": "ts-node tests/vietqr.callback.test.ts",
     "build": "tsc",
     "start": "node dist/app.js"
   },
@@ -33,7 +34,6 @@
   "description": "ThesisCore Backend API - Student Project Defense Platform",
   "dependencies": {
     "@google/genai": "^1.52.0",
-    "@payos/node": "^1.0.10",
     "@sentry/node": "^10.53.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",

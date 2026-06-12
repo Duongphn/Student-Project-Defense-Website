@@ -33,10 +33,17 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().optional(),
   SENTRY_DSN: z.string().optional(),
-  // PayOS (thanh toán VietQR) — optional: thiếu key thì API thanh toán trả 503.
-  PAYOS_CLIENT_ID: z.string().optional(),
-  PAYOS_API_KEY: z.string().optional(),
-  PAYOS_CHECKSUM_KEY: z.string().optional(),
+  // VietQR.vn (thanh toán chuyển khoản VietQR) — optional: thiếu key thì API thanh toán trả 503.
+  VIETQR_API_BASE: z.string().default('https://api.vietqr.org'), // dev: https://dev.vietqr.org
+  VIETQR_USERNAME: z.string().optional(),
+  VIETQR_PASSWORD: z.string().optional(),
+  VIETQR_BANK_CODE: z.string().optional(),
+  VIETQR_BANK_ACCOUNT: z.string().optional(),
+  VIETQR_USER_BANK_NAME: z.string().optional(),
+  // Cặp Basic auth mình tự đặt + khai trên dashboard VietQR để họ gọi callback vào mình.
+  VIETQR_CALLBACK_USERNAME: z.string().optional(),
+  VIETQR_CALLBACK_PASSWORD: z.string().optional(),
+  VIETQR_CALLBACK_TOKEN_SECRET: z.string().optional(),
   NODE_ENV: z.string().default('development'),
   LOG_LEVEL: z.string().default('info'),
 });

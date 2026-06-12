@@ -7,7 +7,7 @@ import { logger } from '../config/logger';
 
 export type SettleResult = 'awarded' | 'already-settled' | 'not-found' | 'amount-mismatch' | 'not-pending';
 
-// orderCode PayOS: number, phải là safe integer và unique.
+// orderCode (orderId gửi sang VietQR): number, phải là safe integer và unique.
 // epoch-seconds (10 chữ số) * 1000 + random 3 chữ số = 13 chữ số, an toàn.
 function generateOrderCode(): number {
   return Math.floor(Date.now() / 1000) * 1000 + crypto.randomInt(1000);
@@ -39,7 +39,7 @@ export async function createPendingOrder(userId: string, packageId: string): Pro
 /**
  * Chuyển đơn pending → paid và cộng credits. IDEMPOTENT:
  * findOneAndUpdate với điều kiện status:'pending' đảm bảo chỉ một caller
- * (webhook hoặc sync) "thắng" và cộng credits đúng một lần.
+ * (callback hoặc sync) "thắng" và cộng credits đúng một lần.
  */
 export async function settlePaidOrder(
   orderCode: number,
@@ -71,7 +71,7 @@ export async function settlePaidOrder(
       $set: {
         status: 'paid',
         paidAt: new Date(),
-        ...(payment.reference ? { payosTransactionId: payment.reference } : {}),
+        ...(payment.reference ? { gatewayTransactionId: payment.reference } : {}),
       },
     },
     { new: true }
@@ -91,7 +91,7 @@ export async function settlePaidOrder(
   // $inc credits dưới đây, credits sẽ bị mất và lần retry sau sẽ trả về
   // 'already-settled' (vì đơn đã paid) mà không cộng lại credits.
   // Không dùng transaction vì môi trường dev local chạy mongod standalone (không có replica set).
-  // Log 'awarded' bên dưới + dashboard PayOS giúp đối soát tay trường hợp này.
+  // Log 'awarded' bên dưới + dashboard VietQR giúp đối soát tay trường hợp này.
   await User.updateOne({ _id: updated.userId }, { $inc: { credits: updated.credits } });
   logger.info(
     { orderCode, userId: String(updated.userId), credits: updated.credits },
