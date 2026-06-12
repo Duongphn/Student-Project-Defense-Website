@@ -17,6 +17,7 @@
     "test:aggregate": "ts-node tests/aggregateScores.test.ts",
     "test:decode-filename": "ts-node tests/decodeFilename.test.ts",
     "test:qa-grading": "ts-node tests/qaGrading.test.ts",
+    "test:packages": "ts-node tests/packages.config.test.ts",
     "build": "tsc",
     "start": "node dist/app.js"
   },
