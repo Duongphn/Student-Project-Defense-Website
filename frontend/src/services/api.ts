@@ -110,8 +110,15 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
     throw err;
   }
   if (!res.ok) {
-    const err = new Error(data?.message || 'API Error') as Error & { status?: number };
+    const err = new Error(data?.message || 'API Error') as Error & {
+      status?: number;
+      fieldErrors?: Record<string, string[]>;
+    };
     err.status = res.status;
+    // Zod validation responses carry per-field messages in `errors`
+    // (see backend validate.middleware) — expose them so forms can map
+    // each message back to its input instead of showing the generic text.
+    if (data?.errors && typeof data.errors === 'object') err.fieldErrors = data.errors;
     throw err;
   }
   return data.data;
