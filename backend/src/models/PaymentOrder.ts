@@ -1,5 +1,5 @@
-import mongoose, { Schema, Document as MongoDocument, Types } from 'mongoose';
-import { CreditPackageId } from '../config/packages.config';
+import mongoose, { Schema, Document as MongoDocument } from 'mongoose';
+import { CREDIT_PACKAGES, CreditPackageId } from '../config/packages.config';
 
 export type PaymentOrderStatus = 'pending' | 'paid' | 'cancelled' | 'expired';
 
@@ -7,7 +7,7 @@ export type PaymentOrderStatus = 'pending' | 'paid' | 'cancelled' | 'expired';
 export const ORDER_PENDING_TTL_MS = 15 * 60 * 1000;
 
 export interface IPaymentOrder extends MongoDocument {
-  userId: Types.ObjectId;
+  userId: mongoose.Types.ObjectId;
   orderCode: number; // PayOS yêu cầu number, unique
   packageId: CreditPackageId;
   amount: number; // VND — snapshot từ config lúc tạo đơn
@@ -25,7 +25,7 @@ const paymentOrderSchema = new Schema<IPaymentOrder>(
     orderCode: { type: Number, required: true, unique: true },
     packageId: {
       type: String,
-      enum: ['fast', 'standard', 'student-pro', 'group'],
+      enum: Object.keys(CREDIT_PACKAGES),
       required: true,
     },
     amount: { type: Number, required: true },
