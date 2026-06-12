@@ -81,6 +81,22 @@ async function main() {
   const untouched = await expireStaleOrder(paidOrder!);
   assert.equal(untouched.status, 'paid');
 
+  // ── settlePaidOrder trên đơn đã expired → 'not-pending', không cộng credits ──
+  const order5 = await createPendingOrder(String(user._id), 'fast');
+  await PaymentOrder.collection.updateOne(
+    { orderCode: order5.orderCode },
+    { $set: { createdAt: new Date(Date.now() - ORDER_PENDING_TTL_MS - 1000) } }
+  );
+  const staleOrder5 = await PaymentOrder.findOne({ orderCode: order5.orderCode });
+  const expiredOrder5 = await expireStaleOrder(staleOrder5!);
+  assert.equal(expiredOrder5.status, 'expired');
+
+  const creditsBefore = (await User.findById(user._id))!.credits;
+  const r5 = await settlePaidOrder(order5.orderCode, { amount: order5.amount, reference: 'FT555' });
+  assert.equal(r5, 'not-pending');
+  const u5 = await User.findById(user._id);
+  assert.equal(u5!.credits, creditsBefore, 'credits không thay đổi khi settle đơn không pending');
+
   await mongoose.disconnect();
   console.log('payment.service tests passed');
 }
