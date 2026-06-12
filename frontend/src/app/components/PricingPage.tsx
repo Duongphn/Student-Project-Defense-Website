@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { PageType } from '@/app/App';
 import type { UserProfile } from '@/contexts/AuthContext';
+import { PaymentModal } from './PaymentModal';
 
 interface PricingPageProps {
   onNavigate: (page: PageType) => void;
@@ -303,11 +304,21 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
   // Guests see landing mode with Starter Pack banner + tier.
   const [view, setView] = useState<'landing' | 'topup'>(isLoggedIn ? 'topup' : 'landing');
   const isInApp = view === 'topup';
+  const [buyTier, setBuyTier] = useState<Tier | null>(null);
 
   const visibleTiers = useMemo(
     () => tiers.filter((t) => (isInApp ? !t.starterOnly : true)),
     [isInApp],
   );
+
+  const handleBuy = (tier: Tier) => {
+    if (tier.starterOnly) return;
+    if (!isLoggedIn) {
+      onNavigate('login');
+      return;
+    }
+    setBuyTier(tier);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#FAFAFE] via-white to-white">
@@ -473,7 +484,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
       <section id="tier-grid" className="mx-auto max-w-7xl px-6 pb-16">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
           {visibleTiers.map((tier) => (
-            <TierCard key={tier.id} tier={tier} isInApp={isInApp} />
+            <TierCard key={tier.id} tier={tier} isInApp={isInApp} onBuy={handleBuy} />
           ))}
         </div>
       </section>
@@ -571,12 +582,28 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
       <footer className="px-6 pb-9 pt-2 text-center text-xs text-gray-400">
         © 2026 ThesisCore · Giá đã bao gồm VAT · Hỗ trợ: support@thesiscore.vn
       </footer>
+
+      {buyTier && (
+        <PaymentModal
+          packageId={buyTier.id}
+          packageName={buyTier.name}
+          onClose={() => setBuyTier(null)}
+        />
+      )}
     </div>
   );
 }
 
 // ─── Tier card ────────────────────────────────────────────────────────────────
-function TierCard({ tier, isInApp: _isInApp }: { tier: Tier; isInApp: boolean }) {
+function TierCard({
+  tier,
+  isInApp: _isInApp,
+  onBuy,
+}: {
+  tier: Tier;
+  isInApp: boolean;
+  onBuy: (tier: Tier) => void;
+}) {
   const s = tierStyles[tier.id];
   const isGroup = tier.big;
   const isStarter = tier.starterOnly;
@@ -756,6 +783,7 @@ function TierCard({ tier, isInApp: _isInApp }: { tier: Tier; isInApp: boolean })
       {/* CTA */}
       <button
         disabled={isStarter}
+        onClick={() => onBuy(tier)}
         className={`relative inline-flex w-full items-center justify-center gap-2 rounded-xl font-bold transition active:scale-[0.98] ${
           isGroup ? 'px-5 py-4 text-[15px]' : 'px-4 py-3 text-[13.5px]'
         } ${s.ctaClass} ${
