@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import QRCode from 'react-qr-code';
 import { X, ExternalLink, RefreshCw, CheckCircle2, Clock, AlertTriangle, Zap } from 'lucide-react';
 import { paymentAPI, type CheckoutResult, type PaymentOrderStatus } from '@/services/api';
@@ -23,8 +23,16 @@ type ModalState =
 export function PaymentModal({ packageId, packageName, onClose }: PaymentModalProps) {
   const [state, setState] = useState<ModalState>({ phase: 'loading' });
   const [secondsLeft, setSecondsLeft] = useState(0);
-  const orderRef = useRef<CheckoutResult | null>(null);
   const { refreshUser } = useAuth();
+
+  // Đóng modal bằng phím Escape
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  }, [onClose]);
 
   // Tạo đơn khi mở modal
   useEffect(() => {
@@ -33,7 +41,6 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
       .checkout(packageId)
       .then((order) => {
         if (cancelled) return;
-        orderRef.current = order;
         setState({ phase: 'qr', order, status: 'pending', syncing: false });
       })
       .catch((err: any) => {
@@ -47,9 +54,12 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
     if (state.phase !== 'qr' || state.status !== 'pending') return;
     const order = state.order;
 
+    const computeSecondsLeft = () =>
+      Math.max(0, Math.floor((new Date(order.expiredAt).getTime() - Date.now()) / 1000));
+
+    setSecondsLeft(computeSecondsLeft());
     const tick = setInterval(() => {
-      const left = Math.max(0, Math.floor((new Date(order.expiredAt).getTime() - Date.now()) / 1000));
-      setSecondsLeft(left);
+      setSecondsLeft(computeSecondsLeft());
     }, 1000);
 
     const poll = setInterval(async () => {
@@ -70,17 +80,17 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
   // Nút "Tôi đã chuyển khoản" — đối soát chủ động (fallback khi webhook chưa tới)
   const handleSync = async () => {
     if (state.phase !== 'qr') return;
-    setState({ ...state, syncing: true });
+    setState((s) => (s.phase === 'qr' ? { ...s, syncing: true } : s));
     try {
       const info = await paymentAPI.syncOrder(state.order.orderCode);
       if (info.status === 'paid') {
         await refreshUser();
         setState({ phase: 'paid', credits: state.order.credits });
       } else {
-        setState({ ...state, status: info.status, syncing: false });
+        setState((s) => (s.phase === 'qr' ? { ...s, status: info.status, syncing: false } : s));
       }
     } catch {
-      setState({ ...state, syncing: false });
+      setState((s) => (s.phase === 'qr' ? { ...s, syncing: false } : s));
     }
   };
 
@@ -88,21 +98,19 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
   const ss = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <AnimatePresence>
+    <motion.div
+      className="fixed inset-0 z-[100] grid place-items-center bg-slate-900/70 backdrop-blur-sm p-4"
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
       <motion.div
-        className="fixed inset-0 z-[100] grid place-items-center bg-slate-900/70 backdrop-blur-sm p-4"
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-        onClick={onClose}
-        role="dialog"
-        aria-modal="true"
+        className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl overflow-hidden"
+        initial={{ opacity: 0, scale: 0.92, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+        onClick={(e) => e.stopPropagation()}
       >
-        <motion.div
-          className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl overflow-hidden"
-          initial={{ opacity: 0, scale: 0.92, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.92, y: 20 }}
-          transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-          onClick={(e) => e.stopPropagation()}
-        >
           <button
             onClick={onClose}
             className="absolute right-4 top-4 z-10 p-2 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
@@ -181,8 +189,7 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
               </div>
             </div>
           )}
-        </motion.div>
       </motion.div>
-    </AnimatePresence>
+    </motion.div>
   );
 }
