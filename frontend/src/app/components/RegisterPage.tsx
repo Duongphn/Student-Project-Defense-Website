@@ -80,6 +80,7 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
   const [isLoading, setIsLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
+  const [submitError, setSubmitError] = useState('');
 
   const update = (key: keyof FormData, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -89,12 +90,18 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
   const validateStep1 = () => {
     const e: Partial<Record<keyof FormData, string>> = {};
     if (!formData.name.trim()) e.name = 'Vui lòng nhập họ tên';
+    else if (formData.name.trim().length < 2) e.name = 'Tên tối thiểu 2 ký tự';
     if (!formData.email.trim()) e.email = 'Vui lòng nhập email';
     // Anchored (^…$) so the whole field must be one email — an unanchored regex
     // accepts junk like "loi test@gmail.com" and lets it slip through to step 3.
     else if (!/^\S+@\S+\.\S+$/.test(formData.email.trim())) e.email = 'Email không hợp lệ';
     if (!formData.password) e.password = 'Vui lòng nhập mật khẩu';
     else if (formData.password.length < 8) e.password = 'Mật khẩu phải có ít nhất 8 ký tự';
+    // Mirror the backend registerSchema rules — otherwise the password only
+    // fails server-side at step 3, where the step-1 error message is invisible.
+    else if (!/[A-Z]/.test(formData.password)) e.password = 'Mật khẩu phải có ít nhất 1 chữ hoa';
+    else if (!/[a-z]/.test(formData.password)) e.password = 'Mật khẩu phải có ít nhất 1 chữ thường';
+    else if (!/[0-9]/.test(formData.password)) e.password = 'Mật khẩu phải có ít nhất 1 chữ số';
     if (formData.password !== formData.confirmPassword) e.confirmPassword = 'Mật khẩu xác nhận không khớp';
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -116,6 +123,7 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
   const handleSubmit = async () => {
     setIsLoading(true);
     setErrors({});
+    setSubmitError('');
     try {
       const topic = formData.presentationTopic || formData.projectTitle;
       await register({
@@ -137,7 +145,21 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
       onRegisterSuccess();
     } catch (err: any) {
       setIsLoading(false);
-      setErrors({ email: err.message || 'Đăng ký thất bại' });
+      // Server-side Zod errors come per-field — map them back to their inputs
+      // and jump to the step that renders them; a step-1 field error set while
+      // the user is on step 3 is otherwise invisible (looks like a silent hang).
+      const fieldErrors = err?.fieldErrors as Record<string, string[]> | undefined;
+      if (fieldErrors) {
+        const mapped: Partial<Record<keyof FormData, string>> = {};
+        for (const key of Object.keys(fieldErrors) as (keyof FormData)[]) {
+          if (fieldErrors[key]?.[0]) mapped[key] = fieldErrors[key][0];
+        }
+        setErrors(mapped);
+        if (mapped.name || mapped.email || mapped.password) setStep(1);
+        else if (mapped.university || mapped.major) setStep(2);
+      }
+      setSubmitError(err?.message || 'Đăng ký thất bại');
+      notify.error(err, 'Đăng ký thất bại');
     }
   };
 
@@ -221,7 +243,7 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
                     <label className="block text-sm font-medium text-gray-700 mb-2">Mật khẩu *</label>
                     <div className="relative">
                       <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-                      <input type={showPassword ? 'text' : 'password'} value={formData.password} onChange={(e) => update('password', e.target.value)} placeholder="Tối thiểu 8 ký tự" className={`${fieldClass('password')} pl-11 pr-11`} />
+                      <input type={showPassword ? 'text' : 'password'} value={formData.password} onChange={(e) => update('password', e.target.value)} placeholder="≥8 ký tự, gồm chữ hoa, chữ thường và số" className={`${fieldClass('password')} pl-11 pr-11`} />
                       <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                         {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                       </button>
@@ -332,6 +354,12 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
                 </motion.div>
               )}
             </AnimatePresence>
+
+            {!done && submitError && (
+              <p className="mt-6 text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-4 py-3">
+                {submitError}
+              </p>
+            )}
 
             {!done && (
               <div className="flex items-center justify-between mt-8 pt-6 border-t border-gray-100">
