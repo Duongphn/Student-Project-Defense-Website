@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { parseOffice } from 'officeparser';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
+import { logger } from '../config/logger';
 // pdf-parse v2 exports a PDFParse class (not a callable function like v1).
 const { PDFParse } = require('pdf-parse');
 
@@ -174,7 +175,7 @@ export class DocumentTextExtractor {
         warnings,
       };
     } catch (err) {
-      console.error('Error parsing PDF', err);
+      logger.error({ err }, 'Error parsing PDF');
       return {
         plainText: '',
         sourceType: 'pdf',
@@ -218,7 +219,7 @@ export class DocumentTextExtractor {
         warnings,
       };
     } catch (err) {
-      console.error('Error parsing PPTX', err);
+      logger.error({ err }, 'Error parsing PPTX');
       return {
         plainText: '',
         sourceType: 'pptx',
@@ -238,7 +239,7 @@ export class DocumentTextExtractor {
         warnings: isTextTooShort(plainText) ? ['Dàn ý có rất ít text để phân tích.'] : [],
       };
     } catch (err) {
-      console.error('Error parsing TXT', err);
+      logger.error({ err }, 'Error parsing TXT');
       return {
         plainText: '',
         sourceType: 'txt',
@@ -272,7 +273,7 @@ export class DocumentTextExtractor {
         warnings: isTextTooShort(plainText) ? ['Dàn ý có rất ít text để phân tích.'] : [],
       };
     } catch (err) {
-      console.error('Error parsing outline document', err);
+      logger.error({ err }, 'Error parsing outline document');
       return {
         plainText: '',
         sourceType,

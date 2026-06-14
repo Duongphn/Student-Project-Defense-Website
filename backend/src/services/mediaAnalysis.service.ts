@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { MediaAnalysisResult } from '../types/mediaAnalysis';
 import { createUnavailableMediaAnalysis, normalizeMediaAnalysisPayload } from './mediaAnalysis.normalizer';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
+import { logger } from '../config/logger';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
@@ -265,11 +266,11 @@ export class MediaAnalysisService {
         try {
           await ai.files.delete({ name: uploadedFile.name });
         } catch (deleteError: any) {
-          console.error('Failed to delete uploaded video from AI provider:', deleteError);
+          logger.error({ err: deleteError }, 'Failed to delete uploaded video from AI provider');
         }
       }
     } catch (error: any) {
-      console.error('Media analysis failed:', error);
+      logger.error({ err: error }, 'Media analysis failed');
       return createUnavailableMediaAnalysis([
         `Media analysis could not be completed: ${error?.message || 'Unknown error'}`,
       ]);

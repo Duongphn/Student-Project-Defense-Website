@@ -306,11 +306,23 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
   }
 
   // Upsert the result — use $set to avoid full-document replacement stripping createdAt
-  const set = await DocumentEnglishSet.findOneAndUpdate(
-    { documentId },
-    { $set: { userId: req.user!._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+  let set;
+  try {
+    set = await DocumentEnglishSet.findOneAndUpdate(
+      { documentId },
+      { $set: { userId: req.user!._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  } catch (err: any) {
+    // Concurrent force-calls can both miss the existing doc and race the upsert against
+    // the unique documentId index. On duplicate-key, the other call already created it —
+    // re-read and return that instead of surfacing E11000 as a 500.
+    if (err?.code === 11000) {
+      const existingSet = await DocumentEnglishSet.findOne({ documentId });
+      if (existingSet) return res.json({ success: true, data: existingSet });
+    }
+    throw err;
+  }
 
   await Activity.create({
     userId: req.user!._id,
