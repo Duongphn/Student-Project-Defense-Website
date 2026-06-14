@@ -290,6 +290,7 @@ export class AuthService {
       presentationTopic: user.presentationTopic || user.projectTitle || '',
       avatar: user.avatar,
       streak: user.streak,
+      credits: user.credits,
       isAdmin: user.isAdmin || false,
     };
   }

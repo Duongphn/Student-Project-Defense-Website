@@ -23,6 +23,7 @@ export interface IUser extends MongoDocument {
   presentationTopic: string;
   avatar?: string;
   streak: number;
+  credits: number;
   lastActiveDate: Date;
   isAdmin: boolean;
   isLocked: boolean;
@@ -62,6 +63,10 @@ const userSchema = new Schema<IUser>(
     presentationTopic: { type: String, default: '' },
     avatar: { type: String, default: '' },
     streak: { type: Number, default: 0 },
+    // Gói "Trải nghiệm" miễn phí: user mới có 10 credits.
+    // User cũ thiếu trường này sẽ nhận default khi hydrate; $inc trên field
+    // chưa tồn tại trong DB cũng hoạt động đúng (Mongo coi như 0).
+    credits: { type: Number, default: 10 },
     lastActiveDate: { type: Date, default: Date.now },
     isAdmin: { type: Boolean, default: false },
     isLocked: { type: Boolean, default: false },

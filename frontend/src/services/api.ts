@@ -191,6 +191,35 @@ export const feedbackAPI = {
     fetchAPI('/feedback', { method: 'POST', body: JSON.stringify({ type, content }) }),
 };
 
+// ── Payment API ──────────────────────────────────────────────────────────────
+export type PaymentOrderStatus = 'pending' | 'paid' | 'cancelled' | 'expired';
+
+export interface PaymentOrderInfo {
+  orderCode: number;
+  packageId: string;
+  amount: number;
+  credits: number;
+  status: PaymentOrderStatus;
+  paidAt: string | null;
+  createdAt: string;
+  expiredAt: string;
+}
+
+export interface CheckoutResult extends PaymentOrderInfo {
+  qrCode: string; // chuỗi EMV VietQR — render bằng <QRCode value={...}/>
+  qrLink: string | null; // link ảnh QR do VietQR host (nếu có)
+}
+
+export const paymentAPI = {
+  checkout: (packageId: string): Promise<CheckoutResult> =>
+    fetchAPI('/payments/checkout', { method: 'POST', body: JSON.stringify({ packageId }) }),
+  getOrder: (orderCode: number): Promise<PaymentOrderInfo> =>
+    fetchAPI(`/payments/orders/${orderCode}`),
+  syncOrder: (orderCode: number): Promise<PaymentOrderInfo> =>
+    fetchAPI(`/payments/orders/${orderCode}/sync`, { method: 'POST' }),
+  listOrders: (): Promise<PaymentOrderInfo[]> => fetchAPI('/payments/orders'),
+};
+
 // ── Subjects API ─────────────────────────────────────────────────────────────
 export type SubjectOption = { id: string; label: string };
 export type MajorOption = { id: string; label: string; subjects: SubjectOption[] };

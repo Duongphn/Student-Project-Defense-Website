@@ -27,6 +27,7 @@ import dashboardRoutes from './routes/dashboard.routes';
 import adminRoutes from './routes/admin.routes';
 import feedbackRoutes from './routes/feedback.routes';
 import subjectsRoutes from './routes/subjects.routes';
+import paymentRoutes, { vietqrCallbackRouter } from './routes/payment.routes';
 
 const app = express();
 
@@ -88,6 +89,9 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/subjects', subjectsRoutes);
+app.use('/api/payments', paymentRoutes);
+// Callback VietQR.vn gọi vào theo format {host}/vqr/... (URL Path mặc định trên dashboard).
+app.use('/vqr', vietqrCallbackRouter);
 
 // 404 handler
 app.use((_req, res) => {
