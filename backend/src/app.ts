@@ -31,6 +31,12 @@ import paymentRoutes from './routes/payment.routes';
 
 const app = express();
 
+// Behind Render's reverse proxy (TLS terminated upstream). Trust exactly 1 hop
+// so express-rate-limit keys on the real client IP (req.ip) instead of bucketing
+// every user under the proxy IP. Numeric 1 (not `true`) to avoid the spoofable
+// trust-all bypass.
+app.set('trust proxy', 1);
+
 // Request ID phải set trước mọi middleware khác để header luôn xuất hiện
 // kể cả khi rate-limit/helmet/error handler short-circuit response.
 app.use(requestIdMiddleware);
@@ -54,8 +60,8 @@ app.use(
 // Middleware
 app.use(cors(corsOptions));
 app.use(cookieParser());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
 // Serve ONLY uploaded avatars statically (NOT the whole upload root — documents
 // there are auth-protected via their download route). helmet's
