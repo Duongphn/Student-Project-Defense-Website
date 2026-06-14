@@ -50,6 +50,7 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
     latestAnalysis,
     subjectContext,
   );
+  if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi luyen Q&A');
 
   const session = await QASession.create({
     userId: req.user!._id,

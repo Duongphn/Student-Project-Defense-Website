@@ -117,11 +117,12 @@ export const getSkills = asyncHandler(async (req: AuthRequest, res: Response) =>
 
   // `hasData=false` -> chưa có dữ liệu để chấm điểm tiêu chí này (frontend sẽ hiện "Chưa đánh giá").
   const skills = [
-    { name: names[0], score: latestAnalysis?.report?.score || 0, max: 10, hasData: hasAnalysisData },
-    { name: names[1], score: latestAnalysis?.content?.score || 0, max: 10, hasData: hasAnalysisData },
+    // Section scores (report/content/performance) được lưu thang 0-100 -> chia 10 về 0-10 cho khớp `max: 10`.
+    { name: names[0], score: (latestAnalysis?.report?.score || 0) / 10, max: 10, hasData: hasAnalysisData },
+    { name: names[1], score: (latestAnalysis?.content?.score || 0) / 10, max: 10, hasData: hasAnalysisData },
     { name: names[2], score: englishScore, max: 10, hasData: hasEnglishData },
     { name: names[3], score: latestCompletedQA?.averageScore || 0, max: 10, hasData: hasQAData },
-    { name: names[4], score: latestAnalysis?.performance?.score || 0, max: 10, hasData: hasAnalysisData },
+    { name: names[4], score: (latestAnalysis?.performance?.score || 0) / 10, max: 10, hasData: hasAnalysisData },
   ];
 
   res.json({ success: true, data: skills });
