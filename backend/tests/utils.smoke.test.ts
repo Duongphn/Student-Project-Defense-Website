@@ -25,6 +25,19 @@ async function main() {
   assert(verifyQuote(doc, 'phương pháp phân tích định lượng để khảo sát ảnh hưởng của mạng xã hội'), 'matches verbatim quote');
   assert(!verifyQuote(doc, 'chúng tôi đã thực hiện thử nghiệm RCT trên 5000 người tham gia ngẫu nhiên hoàn toàn'), 'rejects fabricated quote');
   assert(verifyQuote('  hello   world  ', 'hello world'), 'normalizes whitespace');
+  // Long quote that is verbatim (> MIN_OVERLAP) must still verify.
+  assert(
+    verifyQuote(doc, 'chúng tôi sử dụng phương pháp phân tích định lượng để khảo sát ảnh hưởng của mạng xã hội tới sinh viên đại học'),
+    'verifies a legitimate long verbatim quote',
+  );
+  // A long quote where one real 60-char window is wrapped in fabricated text must NOT verify.
+  const realWindow = 'phương pháp phân tích định lượng để khảo sát ảnh hưởng của mạng xã hội'; // > 60 chars, present in doc
+  const fabricatedTail =
+    ' và chúng tôi đã chứng minh được giả thuyết hoàn toàn sai lệch với thực tế nghiên cứu trước đây';
+  assert(
+    !verifyQuote(doc, realWindow + fabricatedTail),
+    'rejects mostly-fabricated quote wrapping a real 60-char window',
+  );
 
   console.log('questionSimilarity:');
   const simDup = questionSimilarity(
