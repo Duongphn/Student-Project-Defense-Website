@@ -347,7 +347,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                               <CheckCircle className="w-4 h-4" />
                               Đã phân tích
                             </div>
-                            {file.score && (
+                            {file.score != null && (
                               <span className={`text-sm font-bold px-2 py-0.5 rounded-lg ${file.score >= 80 ? 'bg-green-50 text-green-700' : file.score >= 65 ? 'bg-yellow-50 text-yellow-700' : 'bg-red-50 text-red-600'}`}>
                                 {file.score}/100
                               </span>
