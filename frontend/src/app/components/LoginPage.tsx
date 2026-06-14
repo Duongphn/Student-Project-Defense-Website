@@ -314,16 +314,7 @@ export function LoginPage({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 accent-blue-600 rounded"
-                  />
-                  <span className="text-sm text-gray-600">
-                    Ghi nhớ đăng nhập
-                  </span>
-                </label>
+              <div className="flex items-center justify-end">
                 <button
                   type="button"
                   onClick={() => onNavigate("forgot-password")}

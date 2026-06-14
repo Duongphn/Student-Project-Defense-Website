@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env';
+import { logger } from '../config/logger';
 import { DocumentTextExtractor, ExtractedDocumentContent } from './documentTextExtractor.service';
 import { MediaAnalysisService } from './mediaAnalysis.service';
 import { MediaAnalysisResult } from '../types/mediaAnalysis';
@@ -238,7 +239,7 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
     try {
       parsed = zAnalysis.parse(safeJsonParse(response.text || ''));
     } catch (e) {
-      console.error('[ai.generateAnalysis] schema validation failed', e, response.text?.slice(0, 500));
+      logger.error({ err: e, responseText: response.text?.slice(0, 500) }, '[ai.generateAnalysis] schema validation failed');
       throw new Error('AI analysis failed to produce valid JSON');
     }
 
@@ -379,7 +380,7 @@ ${textForPrompt}
       try {
         return zQuestionList.parse(safeJsonParse(resp.text || '[]'));
       } catch (e) {
-        console.error('[ai.generateQuestions] schema validation failed', e, resp.text?.slice(0, 500));
+        logger.error({ err: e, responseText: resp.text?.slice(0, 500) }, '[ai.generateQuestions] schema validation failed');
         return [];
       }
     };
@@ -466,7 +467,7 @@ Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return 
       const { aiScore, criteria } = buildQaCriteriaScore(parsed.criteria);
       return { aiScore, criteria, aiFeedback: parsed.aiFeedback, betterAnswer: parsed.betterAnswer };
     } catch (e) {
-      console.error('[ai.gradeAnswer] schema validation failed', e, response.text?.slice(0, 500));
+      logger.error({ err: e, responseText: response.text?.slice(0, 500) }, '[ai.gradeAnswer] schema validation failed');
       throw new Error('AI grading failed to produce valid JSON');
     }
   }
@@ -538,7 +539,7 @@ Write aiFeedback and all delivery comments in Vietnamese. Do NOT return an overa
         delivery: parsed.delivery,
       };
     } catch (e) {
-      console.error('[ai.evaluateSpokenAnswer] schema validation failed', e, response.text?.slice(0, 500));
+      logger.error({ err: e, responseText: response.text?.slice(0, 500) }, '[ai.evaluateSpokenAnswer] schema validation failed');
       throw new Error('AI spoken grading failed to produce valid JSON');
     }
   }
@@ -586,7 +587,7 @@ Trả JSON khớp schema được cung cấp.`;
     try {
       return zEnglishSet.parse(safeJsonParse(response.text || '{}'));
     } catch (e) {
-      console.error('[ai.generateEnglishFromDocument] schema validation failed', e, response.text?.slice(0, 500));
+      logger.error({ err: e, responseText: response.text?.slice(0, 500) }, '[ai.generateEnglishFromDocument] schema validation failed');
       throw new Error('AI English generation failed to produce valid JSON');
     }
   }

@@ -85,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Logout request failed (network/server error). The access token is cleared
       // in memory but the refresh token cookie may still be active on the server.
       // On a shared device the user should close the browser to be safe.
-      console.warn('Logout request failed — close the browser tab to ensure the session is fully terminated.');
+      if (import.meta.env.DEV) console.warn('Logout request failed — close the browser tab to ensure the session is fully terminated.');
     }
     setUser(null);
   };

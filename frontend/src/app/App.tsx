@@ -10,6 +10,7 @@ import { WelcomeModal } from '@/app/components/WelcomeModal';
 import { OnboardingTour } from '@/app/components/OnboardingTour';
 import { BackToTop } from '@/app/components/BackToTop';
 import { FeedbackButton } from '@/app/components/FeedbackButton';
+import { ErrorBoundary } from '@/app/components/ErrorBoundary';
 import { Toaster } from '@/app/components/ui/sonner';
 import { ScrollTrigger } from '@/app/lib/motion';
 
@@ -177,15 +178,17 @@ function AppContent() {
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
           >
-            <ManualPageRenderer
-              page={visiblePage}
-              requestedPage={requestedPage}
-              isLoggedIn={isLoggedIn}
-              user={user}
-              onNavigate={navigate}
-              onLoginSuccess={handleLoginSuccess}
-              onRegisterSuccess={handleRegisterSuccess}
-            />
+            <ErrorBoundary key={visiblePage}>
+              <ManualPageRenderer
+                page={visiblePage}
+                requestedPage={requestedPage}
+                isLoggedIn={isLoggedIn}
+                user={user}
+                onNavigate={navigate}
+                onLoginSuccess={handleLoginSuccess}
+                onRegisterSuccess={handleRegisterSuccess}
+              />
+            </ErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </main>

@@ -10,6 +10,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 import { completedQAFilter } from '../utils/qaFilters';
 import { presentScoreFromAnalysis, verdictBand } from '../utils/scoreUtils';
+import { logger } from '../config/logger';
 
 // Average rebuttal (0-10) per documentId across completed Q&A sessions for a user.
 async function rebuttalByDocument(userId: any): Promise<Map<string, { avg: number; count: number }>> {
@@ -65,8 +66,10 @@ async function processAnalysisJob(
       type: 'analysis',
     });
   } catch (error) {
-    console.error('[analyze] Job failed', { docId, error });
-    await DocumentModel.findByIdAndUpdate(docId, { status: 'error', analysisStartedAt: undefined }).catch(() => {});
+    logger.error({ err: error, documentId: docId }, '[analyze] Job failed');
+    await DocumentModel.findByIdAndUpdate(docId, { status: 'error', analysisStartedAt: undefined }).catch((err) => {
+      logger.error({ err, documentId: docId }, '[analyze] Failed to mark document as error after job failure');
+    });
   }
 }
 
@@ -79,7 +82,7 @@ export async function reapStuckAnalyses(): Promise<number> {
     { status: 'error', analysisStartedAt: null },
   );
   if (result.modifiedCount > 0) {
-    console.warn(`[analyze] Reaped ${result.modifiedCount} stuck analyzing jobs`);
+    logger.warn(`[analyze] Reaped ${result.modifiedCount} stuck analyzing jobs`);
   }
   return result.modifiedCount;
 }

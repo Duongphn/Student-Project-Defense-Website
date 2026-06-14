@@ -78,9 +78,17 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   const [subject, setSubject] = useState<SubjectSelection>({});
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Mounted guard: poll loop can run up to ~5 min, so bail out if user navigates away.
+  const mountedRef = useRef(true);
 
   useEffect(() => {
     loadDocuments();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   const loadDocuments = async () => {
@@ -98,7 +106,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         }))
       );
     } catch (error) {
-      console.error('Failed to load documents:', error);
+      if (import.meta.env.DEV) console.error('Failed to load documents:', error);
     }
   };
 
@@ -121,7 +129,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       setFiles((prev) => [newFile, ...prev]);
       notify.success('Tải lên thành công');
     } catch (error) {
-      console.error('Upload failed:', error);
+      if (import.meta.env.DEV) console.error('Upload failed:', error);
       notify.error(error, 'Tải lên thất bại. Vui lòng thử lại.');
     }
   };
@@ -134,6 +142,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     maxAttempts = 150
   ): Promise<'done' | 'error'> => {
     for (let i = 0; i < maxAttempts; i++) {
+      if (!mountedRef.current) throw new Error('unmounted');
       try {
         const doc: any = await documentAPI.get(id);
         if (doc?.status === 'done') return 'done';
@@ -142,6 +151,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         /* retry */
       }
       await new Promise((r) => setTimeout(r, intervalMs));
+      if (!mountedRef.current) throw new Error('unmounted');
     }
     throw new Error('Phan tich qua thoi gian cho. Thu lai sau.');
   };
@@ -168,7 +178,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       await loadDocuments();
       notify.success('Phân tích hoàn tất');
     } catch (analyzeError) {
-      console.error('Analysis error:', analyzeError);
+      // Component unmounted mid-poll — skip state updates and surfacing.
+      if (!mountedRef.current) return;
+      if (import.meta.env.DEV) console.error('Analysis error:', analyzeError);
       const fallback = currentFile?.type === 'video'
         ? 'Không thể hoàn tất phân tích video/audio. Vui lòng thử video ngắn hơn, rõ tiếng hơn hoặc kiểm tra cấu hình AI.'
         : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
@@ -177,7 +189,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
       notify.error(analyzeError, fallback);
     } finally {
-      setActiveAnalysisId(null);
+      if (mountedRef.current) setActiveAnalysisId(null);
     }
   };
 
@@ -195,7 +207,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       setFiles((prev) => prev.filter((f) => f.id !== id));
       notify.success('Đã xóa tài liệu');
     } catch (error) {
-      console.error('Delete failed:', error);
+      if (import.meta.env.DEV) console.error('Delete failed:', error);
       notify.error(error, 'Không thể xóa tài liệu. Vui lòng thử lại.');
     }
   };
@@ -347,7 +359,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                               <CheckCircle className="w-4 h-4" />
                               Đã phân tích
                             </div>
-                            {file.score && (
+                            {file.score != null && (
                               <span className={`text-sm font-bold px-2 py-0.5 rounded-lg ${file.score >= 80 ? 'bg-green-50 text-green-700' : file.score >= 65 ? 'bg-yellow-50 text-yellow-700' : 'bg-red-50 text-red-600'}`}>
                                 {file.score}/100
                               </span>

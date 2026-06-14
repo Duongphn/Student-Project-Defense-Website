@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { MediaAnalysisResult } from '../types/mediaAnalysis';
 import { createUnavailableMediaAnalysis, normalizeMediaAnalysisPayload } from './mediaAnalysis.normalizer';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
+import { logger } from '../config/logger';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
@@ -235,33 +236,41 @@ export class MediaAnalysisService {
         throw new Error('AI provider did not return an uploaded file name');
       }
 
-      const activeFile = await waitForActiveFile(uploadedFile.name, timeoutMs);
-      if (!activeFile.uri) {
-        throw new Error('AI provider did not return a usable uploaded file URI');
-      }
+      try {
+        const activeFile = await waitForActiveFile(uploadedFile.name, timeoutMs);
+        if (!activeFile.uri) {
+          throw new Error('AI provider did not return a usable uploaded file URI');
+        }
 
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model: env.MEDIA_ANALYSIS_MODEL,
-          contents: [
-            {
-              fileData: {
-                fileUri: activeFile.uri,
-                mimeType: activeFile.mimeType || mimeType,
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: env.MEDIA_ANALYSIS_MODEL,
+            contents: [
+              {
+                fileData: {
+                  fileUri: activeFile.uri,
+                  mimeType: activeFile.mimeType || mimeType,
+                },
               },
-            },
-            { text: buildPrompt(document.name || path.basename(filePath)) },
-          ],
-          config: { responseMimeType: 'application/json' },
-        }),
-        timeoutMs,
-        'Video media analysis'
-      );
+              { text: buildPrompt(document.name || path.basename(filePath)) },
+            ],
+            config: { responseMimeType: 'application/json' },
+          }),
+          timeoutMs,
+          'Video media analysis'
+        );
 
-      const rawText = response.text || '{}';
-      return normalizeMediaAnalysisPayload(JSON.parse(rawText));
+        const rawText = response.text || '{}';
+        return normalizeMediaAnalysisPayload(JSON.parse(rawText));
+      } finally {
+        try {
+          await ai.files.delete({ name: uploadedFile.name });
+        } catch (deleteError: any) {
+          logger.error({ err: deleteError }, 'Failed to delete uploaded video from AI provider');
+        }
+      }
     } catch (error: any) {
-      console.error('Media analysis failed:', error);
+      logger.error({ err: error }, 'Media analysis failed');
       return createUnavailableMediaAnalysis([
         `Media analysis could not be completed: ${error?.message || 'Unknown error'}`,
       ]);

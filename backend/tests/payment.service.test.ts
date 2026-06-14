@@ -56,6 +56,25 @@ async function main() {
   const o2 = await PaymentOrder.findOne({ orderCode: order2.orderCode });
   assert.equal(o2!.status, 'pending');
 
+  // ── crash-recovery: đơn paid nhưng creditsAwarded=false (crash trước $inc) ──
+  // Mô phỏng bản cũ crash giữa claim và $inc: status=paid, creditsAwarded=false.
+  const order6 = await createPendingOrder(String(user._id), 'fast');
+  await PaymentOrder.collection.updateOne(
+    { orderCode: order6.orderCode },
+    { $set: { status: 'paid', creditsAwarded: false } }
+  );
+  const creditsBeforeRecovery = (await User.findById(user._id))!.credits;
+  // retry phải cộng bù credits (không trả 'already-settled') vì credits chưa được cộng.
+  const r6 = await settlePaidOrder(order6.orderCode, { amount: order6.amount, reference: 'FT666' });
+  assert.equal(r6, 'awarded', 'đơn paid-nhưng-chưa-cộng-credits phải cộng bù khi retry');
+  const u6 = await User.findById(user._id);
+  assert.equal(u6!.credits, creditsBeforeRecovery + order6.credits, 'credits được cộng bù sau crash');
+  // gọi lại lần nữa → idempotent, không cộng đôi.
+  const r6b = await settlePaidOrder(order6.orderCode, { amount: order6.amount, reference: 'FT666' });
+  assert.equal(r6b, 'already-settled');
+  const u6b = await User.findById(user._id);
+  assert.equal(u6b!.credits, creditsBeforeRecovery + order6.credits, 'không cộng đôi sau recovery');
+
   // ── orderCode không tồn tại ──
   const r4 = await settlePaidOrder(424242, { amount: 39000, reference: 'FTX' });
   assert.equal(r4, 'not-found');

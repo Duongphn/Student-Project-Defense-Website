@@ -3,6 +3,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { ApiError } from '../utils/ApiError';
 import { logger } from '../config/logger';
+import { Sentry } from '../config/sentry';
 import { PaymentOrder, IPaymentOrder, ORDER_PENDING_TTL_MS } from '../models/PaymentOrder';
 import { createPendingOrder, settlePaidOrder, expireStaleOrder } from '../services/payment.service';
 import * as payosService from '../services/payos.service';
@@ -129,6 +130,18 @@ export const webhook = asyncHandler(async (req: Request, res: Response) => {
     logger.warn({ orderCode: data.orderCode }, 'Webhook cho orderCode không tồn tại');
   } else if (result === 'not-pending') {
     logger.warn({ orderCode: data.orderCode }, 'Webhook cho đơn đã hết hạn/huỷ — cần đối soát tay');
+  } else if (result === 'amount-mismatch') {
+    // Số tiền webhook lệch đơn → KHÔNG cộng credits, đơn giữ pending.
+    // Retry không sửa được số tiền sai nên vẫn trả 200 cho PayOS, NHƯNG phải
+    // loud để đối soát tay (tiền đã vào nhưng user chưa được credit).
+    logger.error(
+      { orderCode: data.orderCode, receivedAmount: data.amount },
+      'Webhook amount-mismatch — đơn giữ pending, cần đối soát tay (tiền có thể đã vào)'
+    );
+    Sentry.captureMessage(
+      `PayOS webhook amount-mismatch for order ${data.orderCode} (received ${data.amount})`,
+      'error'
+    );
   }
 
   res.json({ success: true });

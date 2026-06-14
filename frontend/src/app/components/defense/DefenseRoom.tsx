@@ -58,18 +58,26 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, currentIndex]);
 
-  // Đếm ngược khi đang trả lời.
+  // Đếm ngược khi đang trả lời. Câu mới bắt đầu trả lời → mở khoá stoppingRef
+  // tại đây (không reset đồng bộ cuối finishAnswer) để tick cũ không lọt vào lần nữa.
   useEffect(() => {
     if (stage !== 'answering') return;
-    const t = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
+    stoppingRef.current = false;
+    const t = setInterval(() => {
+      setSecondsLeft((s) => {
+        // Chạm 0 → dừng ngay đồng hồ rồi gửi, tick không thể đẩy xuống âm/bắn lại.
+        if (s <= 1) {
+          clearInterval(t);
+          void finishAnswer();
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
     return () => clearInterval(t);
-  }, [stage]);
-
-  // Hết giờ → tự dừng và gửi phần đã thu.
-  useEffect(() => {
-    if (stage === 'answering' && secondsLeft <= 0) void finishAnswer();
+    // finishAnswer ổn định theo stage/currentIndex; chỉ chạy lại khi đổi câu/stage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secondsLeft, stage]);
+  }, [stage, currentIndex]);
 
   const goNext = (idx: number) => {
     if (idx + 1 < questions.length) {
@@ -102,8 +110,9 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
     })();
     uploadsRef.current.push(upload);
 
+    // stoppingRef được mở khoá lại khi câu kế bước vào giai đoạn 'answering'
+    // (xem effect đếm ngược) — không reset đồng bộ ở đây để tránh tick cũ re-enter.
     goNext(idx);
-    stoppingRef.current = false;
   };
 
   const minutes = Math.floor(Math.max(secondsLeft, 0) / 60);

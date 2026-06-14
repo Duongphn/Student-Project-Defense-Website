@@ -37,9 +37,25 @@ export async function createPendingOrder(userId: string, packageId: string): Pro
 }
 
 /**
- * Chuyển đơn pending → paid và cộng credits. IDEMPOTENT:
- * findOneAndUpdate với điều kiện status:'pending' đảm bảo chỉ một caller
- * (webhook hoặc sync) "thắng" và cộng credits đúng một lần.
+ * Chuyển đơn pending → paid và cộng credits. IDEMPOTENT + crash-recoverable
+ * KHÔNG dùng transaction (mongod standalone, không replica set).
+ *
+ * Cơ chế: một `findOneAndUpdate` nguyên tử claim đơn với guard
+ * `creditsAwarded: { $ne: true }`. Đúng MỘT caller (webhook/sync song song hoặc
+ * retry sau crash) "thắng" claim đó, đồng thời set `status:'paid'` +
+ * `creditsAwarded:true`; người thắng có NGHĨA VỤ chạy `$inc credits` ngay sau đó.
+ *
+ * Vì claim được guard bằng `creditsAwarded` (không phải bằng `status`), một đơn
+ * đã `paid` nhưng `creditsAwarded:false` (do crash ở lần trước) VẪN claim được ở
+ * lần retry → credits được cộng bù. Đây là điểm khác biệt so với bản cũ
+ * (guard bằng status:'pending' → mất credits vĩnh viễn nếu crash sau khi paid).
+ *
+ * Cửa sổ rủi ro còn lại (residual window): nếu process crash SAU khi claim
+ * (đã set creditsAwarded:true) nhưng TRƯỚC khi `$inc credits` hoàn tất, thì lần
+ * retry sẽ trả 'already-settled' (vì creditsAwarded đã true) và KHÔNG cộng bù.
+ * Cửa sổ này nhỏ (một network round-trip $inc) và được làm loud bằng log
+ * 'awarded'/'already-settled' + dashboard PayOS để đối soát tay. Đổi lại,
+ * không bao giờ cộng đôi credits dù webhook/sync gọi lặp.
  */
 export async function settlePaidOrder(
   orderCode: number,
@@ -47,7 +63,6 @@ export async function settlePaidOrder(
 ): Promise<SettleResult> {
   const order = await PaymentOrder.findOne({ orderCode });
   if (!order) return 'not-found';
-  if (order.status === 'paid') return 'already-settled';
   if (order.status === 'cancelled' || order.status === 'expired') {
     logger.warn(
       { orderCode, status: order.status },
@@ -55,6 +70,8 @@ export async function settlePaidOrder(
     );
     return 'not-pending';
   }
+  // Đơn đã paid VÀ đã cộng credits xong → idempotent no-op.
+  if (order.status === 'paid' && order.creditsAwarded) return 'already-settled';
 
   // Số tiền webhook phải khớp đơn — lệch thì giữ pending để đối soát tay.
   if (payment.amount !== order.amount) {
@@ -65,21 +82,25 @@ export async function settlePaidOrder(
     return 'amount-mismatch';
   }
 
+  // Claim nguyên tử guard bằng creditsAwarded (KHÔNG phải status) để retry sau
+  // crash vẫn claim lại được đơn đã paid-nhưng-chưa-cộng-credits.
   const updated = await PaymentOrder.findOneAndUpdate(
-    { orderCode, status: 'pending' },
+    { orderCode, creditsAwarded: { $ne: true }, status: { $in: ['pending', 'paid'] } },
     {
       $set: {
         status: 'paid',
-        paidAt: new Date(),
+        creditsAwarded: true,
+        paidAt: order.paidAt ?? new Date(),
         ...(payment.reference ? { payosTransactionId: payment.reference } : {}),
       },
     },
     { new: true }
   );
   if (!updated) {
-    // Thua race với webhook/sync song song, hoặc đơn đã chuyển sang cancelled/expired.
+    // Thua claim: hoặc caller song song đã thắng (đơn paid + creditsAwarded),
+    // hoặc đơn vừa chuyển sang cancelled/expired bởi path khác.
     const current = await PaymentOrder.findOne({ orderCode });
-    if (current?.status === 'paid') return 'already-settled';
+    if (current?.status === 'paid' && current.creditsAwarded) return 'already-settled';
     logger.warn(
       { orderCode, status: current?.status },
       'Webhook settle thua race và đơn không ở trạng thái paid — cần đối soát tay'
@@ -87,11 +108,8 @@ export async function settlePaidOrder(
     return 'not-pending';
   }
 
-  // Rủi ro đã biết: nếu process crash giữa lúc claim đơn (pending→paid) và bước
-  // $inc credits dưới đây, credits sẽ bị mất và lần retry sau sẽ trả về
-  // 'already-settled' (vì đơn đã paid) mà không cộng lại credits.
-  // Không dùng transaction vì môi trường dev local chạy mongod standalone (không có replica set).
-  // Log 'awarded' bên dưới + dashboard PayOS giúp đối soát tay trường hợp này.
+  // Người thắng claim PHẢI cộng credits. (Residual window: crash ngay tại đây
+  // làm mất credits của đúng đơn này — xem doc-comment ở trên.)
   await User.updateOne({ _id: updated.userId }, { $inc: { credits: updated.credits } });
   logger.info(
     { orderCode, userId: String(updated.userId), credits: updated.credits },
