@@ -13,6 +13,7 @@ export interface IPaymentOrder extends MongoDocument {
   amount: number; // VND — snapshot từ config lúc tạo đơn
   credits: number; // snapshot từ config lúc tạo đơn
   status: PaymentOrderStatus;
+  creditsAwarded: boolean; // true sau khi $inc credits cho user thành công (idempotent guard)
   paidAt?: Date;
   payosTransactionId?: string; // `reference` từ webhook, để đối soát
   createdAt: Date;
@@ -36,6 +37,7 @@ const paymentOrderSchema = new Schema<IPaymentOrder>(
       default: 'pending',
       index: true,
     },
+    creditsAwarded: { type: Boolean, default: false },
     paidAt: { type: Date },
     payosTransactionId: { type: String },
   },
