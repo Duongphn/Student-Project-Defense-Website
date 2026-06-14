@@ -38,7 +38,7 @@ async function main() {
   assert.equal(u1!.credits, 25, '10 ban đầu + 15 từ gói fast');
   const o1 = await PaymentOrder.findOne({ orderCode: order.orderCode });
   assert.equal(o1!.status, 'paid');
-  assert.equal(o1!.gatewayTransactionId, 'FT123');
+  assert.equal(o1!.payosTransactionId, 'FT123');
   assert.ok(o1!.paidAt);
 
   // ── idempotent: webhook lặp lại không cộng đôi ──

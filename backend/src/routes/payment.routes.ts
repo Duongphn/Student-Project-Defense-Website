@@ -14,13 +14,7 @@ router.post('/checkout', authMiddleware, checkoutLimiter, validate(checkoutSchem
 router.get('/orders', authMiddleware, paymentController.listOrders);
 router.get('/orders/:orderCode', authMiddleware, paymentController.getOrder);
 router.post('/orders/:orderCode/sync', authMiddleware, syncLimiter, paymentController.syncOrder);
-export default router;
+// Webhook: public, không auth — bảo vệ bằng verify chữ ký checksum.
+router.post('/webhook', paymentController.webhook);
 
-// Callback VietQR.vn: public — bảo vệ bằng Basic auth (token) + Bearer JWT (sync).
-// Router riêng, mount tại /vqr trong app.ts vì dashboard VietQR khai báo theo format
-// {URL kết nối}/{URL Path}/api/token_generate và .../bank/api/transaction-sync
-// với URL Path mặc định là "vqr".
-const callbackLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
-export const vietqrCallbackRouter = Router();
-vietqrCallbackRouter.post('/api/token_generate', callbackLimiter, paymentController.vietqrToken);
-vietqrCallbackRouter.post('/bank/api/transaction-sync', callbackLimiter, paymentController.vietqrTransactionSync);
+export default router;

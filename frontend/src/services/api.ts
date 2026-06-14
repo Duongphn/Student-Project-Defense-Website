@@ -206,8 +206,8 @@ export interface PaymentOrderInfo {
 }
 
 export interface CheckoutResult extends PaymentOrderInfo {
+  checkoutUrl: string;
   qrCode: string; // chuỗi EMV VietQR — render bằng <QRCode value={...}/>
-  qrLink: string | null; // link ảnh QR do VietQR host (nếu có)
 }
 
 export const paymentAPI = {

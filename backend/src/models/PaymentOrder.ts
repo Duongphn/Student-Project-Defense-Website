@@ -8,13 +8,13 @@ export const ORDER_PENDING_TTL_MS = 15 * 60 * 1000;
 
 export interface IPaymentOrder extends MongoDocument {
   userId: mongoose.Types.ObjectId;
-  orderCode: number; // orderId gửi sang VietQR (dạng số, unique)
+  orderCode: number; // PayOS yêu cầu number, unique
   packageId: CreditPackageId;
   amount: number; // VND — snapshot từ config lúc tạo đơn
   credits: number; // snapshot từ config lúc tạo đơn
   status: PaymentOrderStatus;
   paidAt?: Date;
-  gatewayTransactionId?: string; // mã giao dịch từ callback/đối soát, để đối soát tay
+  payosTransactionId?: string; // `reference` từ webhook, để đối soát
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,7 +37,7 @@ const paymentOrderSchema = new Schema<IPaymentOrder>(
       index: true,
     },
     paidAt: { type: Date },
-    gatewayTransactionId: { type: String },
+    payosTransactionId: { type: String },
   },
   { timestamps: true }
 );
