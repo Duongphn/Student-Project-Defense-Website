@@ -180,10 +180,15 @@ export class AdminService {
     if (userId === requestingAdminId) {
       throw new Error('Admin không thể tự khoá tài khoản của mình');
     }
+    // Khi khoá: thu hồi mọi refresh token và bump tokenVersion để vô hiệu hoá
+    // toàn bộ access token đã phát hành — mirror cách resetPassword/logout revoke.
+    const update: any = locked
+      ? { $set: { isLocked: true, refreshTokens: [] }, $inc: { tokenVersion: 1 } }
+      : { $set: { isLocked: false } };
     // Exclude admins: locking another admin is not allowed. No match → null.
     const user = await User.findOneAndUpdate(
       { _id: userId, isAdmin: { $ne: true } },
-      { isLocked: locked },
+      update,
       { new: true }
     ).select('_id name email isLocked');
     if (!user) return null;

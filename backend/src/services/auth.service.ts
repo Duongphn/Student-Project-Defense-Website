@@ -203,6 +203,10 @@ export class AuthService {
     if (!user || user.refreshTokens.length === 0) {
       throw ApiError.unauthorized('Refresh token khong hop le');
     }
+    // Tài khoản bị khoá không được phép cấp access token mới — mirror authMiddleware.
+    if (user.isLocked) {
+      throw ApiError.forbidden('Tài khoản đã bị khoá');
+    }
 
     // Tìm entry khớp với token được gửi lên
     let matchedIndex = -1;
