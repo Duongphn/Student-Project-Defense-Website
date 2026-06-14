@@ -235,31 +235,39 @@ export class MediaAnalysisService {
         throw new Error('AI provider did not return an uploaded file name');
       }
 
-      const activeFile = await waitForActiveFile(uploadedFile.name, timeoutMs);
-      if (!activeFile.uri) {
-        throw new Error('AI provider did not return a usable uploaded file URI');
-      }
+      try {
+        const activeFile = await waitForActiveFile(uploadedFile.name, timeoutMs);
+        if (!activeFile.uri) {
+          throw new Error('AI provider did not return a usable uploaded file URI');
+        }
 
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model: env.MEDIA_ANALYSIS_MODEL,
-          contents: [
-            {
-              fileData: {
-                fileUri: activeFile.uri,
-                mimeType: activeFile.mimeType || mimeType,
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: env.MEDIA_ANALYSIS_MODEL,
+            contents: [
+              {
+                fileData: {
+                  fileUri: activeFile.uri,
+                  mimeType: activeFile.mimeType || mimeType,
+                },
               },
-            },
-            { text: buildPrompt(document.name || path.basename(filePath)) },
-          ],
-          config: { responseMimeType: 'application/json' },
-        }),
-        timeoutMs,
-        'Video media analysis'
-      );
+              { text: buildPrompt(document.name || path.basename(filePath)) },
+            ],
+            config: { responseMimeType: 'application/json' },
+          }),
+          timeoutMs,
+          'Video media analysis'
+        );
 
-      const rawText = response.text || '{}';
-      return normalizeMediaAnalysisPayload(JSON.parse(rawText));
+        const rawText = response.text || '{}';
+        return normalizeMediaAnalysisPayload(JSON.parse(rawText));
+      } finally {
+        try {
+          await ai.files.delete({ name: uploadedFile.name });
+        } catch (deleteError: any) {
+          console.error('Failed to delete uploaded video from AI provider:', deleteError);
+        }
+      }
     } catch (error: any) {
       console.error('Media analysis failed:', error);
       return createUnavailableMediaAnalysis([
