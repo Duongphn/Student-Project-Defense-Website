@@ -127,8 +127,9 @@ Unit test cho `credit.service`:
   - Nếu cần đóng hẳn lỗ này: chuyển analyze sang **reserve tại thời điểm claim doc** (gộp guard
     credit vào `findOneAndUpdate` claim) + **hoàn trả ở nhánh `catch`**. Đây là đánh đổi với quyết
     định "không reserve/refund" nên cần xác nhận lại với chủ dự án trước khi làm.
-- **Số dư sau analyze chỉ cập nhật ở lần load profile kế tiếp** (job nền không có response 202 để
-  đính `creditsRemaining`). 3 endpoint còn lại cập nhật tức thì.
+- **Số dư sau analyze:** job nền không có response 202 để đính `creditsRemaining`, nên các trang
+  phân tích (UploadPage, CreateProjectPage, SessionDetailPage) gọi `refreshUser()` ngay khi polling
+  thấy trạng thái `done` → số dư cập nhật tức thì, đồng nhất với 3 endpoint đồng bộ.
 
 ## Ngoài phạm vi (YAGNI)
 - Lịch sử giao dịch credit / sổ cái chi tiết.
