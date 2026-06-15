@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authAPI, userAPI, clearAccessToken } from '@/services/api';
+import { authAPI, userAPI, clearAccessToken, setCreditsListener } from '@/services/api';
 
 export interface UserProfile {
   id: string;
@@ -57,6 +57,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
     restore();
+  }, []);
+
+  // Cập nhật số dư credit khi tác vụ AI trả creditsRemaining.
+  useEffect(() => {
+    setCreditsListener((credits: number) => {
+      setUser((prev) => (prev ? { ...prev, credits } : prev));
+    });
+    return () => setCreditsListener(null);
   }, []);
 
   const login = async (email: string, password: string): Promise<UserProfile> => {
