@@ -115,6 +115,21 @@ Unit test cho `credit.service`:
 - `charge`: trừ đúng số; admin → không đổi; guard `$gte` chặn khi `credits < cost` (trả số dư cũ).
 - (Nếu khả thi) mô phỏng đua: hai charge đồng thời với số dư chỉ đủ một → tổng trừ không vượt số dư.
 
+## Hạn chế đã biết (chấp nhận, hệ quả của quyết định "chỉ trừ khi thành công")
+
+- **Phân tích tài liệu chạy nền (async):** pre-check là đồng bộ tại thời điểm request, còn
+  `charge` xảy ra trong job nền sau khi AI xong. Một user bắn **nhiều request analyze trên các
+  tài liệu KHÁC nhau cùng lúc** có thể vượt qua pre-check N lần với cùng số dư, rồi mỗi job đều
+  gọi AI; khi charge, guard `$gte` chỉ cho một số job trừ thành công, các job thua sẽ phục vụ kết
+  quả **mà không trừ**. Số dư KHÔNG bao giờ âm, nhưng user có thể nhận vài lượt phân tích "miễn
+  phí" (giá trị lạm dụng thấp: bị chặn bởi số tài liệu đã upload + mức đồng thời). Cửa sổ này hẹp
+  hơn nhiều ở 3 endpoint đồng bộ (pre-check và charge trong cùng request).
+  - Nếu cần đóng hẳn lỗ này: chuyển analyze sang **reserve tại thời điểm claim doc** (gộp guard
+    credit vào `findOneAndUpdate` claim) + **hoàn trả ở nhánh `catch`**. Đây là đánh đổi với quyết
+    định "không reserve/refund" nên cần xác nhận lại với chủ dự án trước khi làm.
+- **Số dư sau analyze chỉ cập nhật ở lần load profile kế tiếp** (job nền không có response 202 để
+  đính `creditsRemaining`). 3 endpoint còn lại cập nhật tức thì.
+
 ## Ngoài phạm vi (YAGNI)
 - Lịch sử giao dịch credit / sổ cái chi tiết.
 - Hết hạn credit theo gói (FAQ có nhắc nhưng chưa có cơ chế — không làm lần này).
