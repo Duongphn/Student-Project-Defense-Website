@@ -11,6 +11,8 @@ import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 import { completedQAFilter } from '../utils/qaFilters';
 import { presentScoreFromAnalysis, verdictBand } from '../utils/scoreUtils';
 import { logger } from '../config/logger';
+import { CREDIT_COSTS } from '../config/credits.config';
+import * as creditService from '../services/credit.service';
 
 // Average rebuttal (0-10) per documentId across completed Q&A sessions for a user.
 async function rebuttalByDocument(userId: any): Promise<Map<string, { avg: number; count: number }>> {
@@ -33,6 +35,7 @@ async function processAnalysisJob(
   docId: string,
   userId: string,
   presentationMode: string,
+  isAdmin: boolean,
   subject?: { majorId?: string; subjectId?: string; subjectLabel?: string },
 ) {
   const doc = await DocumentModel.findById(docId);
@@ -58,6 +61,9 @@ async function processAnalysisJob(
     doc.analysisResult = analysis._id as any;
     doc.analysisStartedAt = undefined;
     await doc.save();
+
+    // Chỉ trừ credit khi phân tích thành công (đã lưu doc).
+    await creditService.charge(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
 
     await Activity.create({
       userId,
@@ -88,6 +94,9 @@ export async function reapStuckAnalyses(): Promise<number> {
 }
 
 export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
+  // Chặn sớm nếu không đủ credit — tránh claim doc & tốn lượt AI.
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.ANALYZE_DOCUMENT);
+
   // Atomic claim: cho phép start nếu doc KHÔNG ở 'analyzing', HOẶC analyzing đã quá lâu
   // (job cũ coi như chết). Tránh race khi user click 2 lần hoặc 2 tab cùng request.
   const stuckCutoff = new Date(Date.now() - STUCK_TIMEOUT_MS);
@@ -117,7 +126,7 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   // Fire-and-forget. HTTP request trả về ngay; FE polling status qua GET /:id.
   // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing'.
   // Khi scale lớn cần queue persistent (BullMQ + Redis).
-  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, {
+  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, !!req.user!.isAdmin, {
     majorId,
     subjectId,
     subjectLabel,
