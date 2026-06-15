@@ -237,6 +237,7 @@ interface WizardFile {
 // Step 3: upload + analyze documents inline (no page jump). Files are attached to the
 // practice session (sessionId). Mirrors UploadPage logic (upload → analyze → poll).
 function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme; sessionId: string | null; onBack: () => void; onNavigate: (page: PageType) => void }) {
+  const { refreshUser } = useAuth();
   const [files, setFiles] = useState<WizardFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -283,6 +284,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
       localStorage.setItem('analysisDocumentId', id);
       const fresh: any = await documentAPI.get(id);
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: fresh.status, score: fresh.score } : f)));
+      await refreshUser?.(); // phân tích chạy nền nên 202 không có creditsRemaining → đồng bộ số dư khi xong
       notify.success('Phân tích hoàn tất');
     } catch (e) {
       const fallback = target?.type === 'video'

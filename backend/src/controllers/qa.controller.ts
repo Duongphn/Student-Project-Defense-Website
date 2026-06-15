@@ -10,6 +10,8 @@ import { DocumentModel } from '../models/Document';
 import { parsePagination } from '../utils/pagination';
 import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 import { completedQAFilter } from '../utils/qaFilters';
+import { CREDIT_COSTS } from '../config/credits.config';
+import * as creditService from '../services/credit.service';
 
 async function findUserDocument(userId: string, documentId?: string) {
   if (documentId) {
@@ -33,6 +35,8 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
   if (sessionId && String(doc.sessionId || '') !== String(sessionId)) {
     throw ApiError.badRequest('Tai lieu khong thuoc buoi luyen tap nay');
   }
+
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.GENERATE_QA);
 
   // Lấy AnalysisResult mới nhất của doc này (nếu có) để target các điểm yếu.
   const latestAnalysis = await AnalysisResult.findOne({ userId: req.user!._id, documentId: doc._id })
@@ -63,7 +67,12 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
     ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
   });
 
-  res.status(201).json({ success: true, data: session });
+  const creditsRemaining = await creditService.charge(
+    req.user!._id,
+    CREDIT_COSTS.GENERATE_QA,
+    !!req.user!.isAdmin
+  );
+  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining } });
 });
 
 export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response) => {

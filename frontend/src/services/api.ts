@@ -65,6 +65,13 @@ async function refreshAccessToken(): Promise<string> {
   return refreshPromise;
 }
 
+// Bridge cập nhật số dư credit: backend trả `creditsRemaining` trong `data` của
+// các tác vụ AI có tính phí. AuthContext đăng ký listener để cập nhật user.credits.
+let creditsListener: ((credits: number) => void) | null = null;
+export function setCreditsListener(fn: ((credits: number) => void) | null) {
+  creditsListener = fn;
+}
+
 // ── Fetch wrapper with auto-auth ───────────────────────────────────────────────
 async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
   let token = getAccessToken();
@@ -120,6 +127,9 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
     // each message back to its input instead of showing the generic text.
     if (data?.errors && typeof data.errors === 'object') err.fieldErrors = data.errors;
     throw err;
+  }
+  if (data?.data && typeof data.data.creditsRemaining === 'number') {
+    creditsListener?.(data.data.creditsRemaining);
   }
   return data.data;
 }

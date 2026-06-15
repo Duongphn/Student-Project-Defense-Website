@@ -8,6 +8,8 @@ import { ApiError } from '../utils/ApiError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { DocumentModel } from '../models/Document';
 import { defenseAnswerSchema } from '../validators/defense.validator';
+import { CREDIT_COSTS } from '../config/credits.config';
+import * as creditService from '../services/credit.service';
 
 // Spec chốt: buổi bảo vệ thử luôn có đúng 3 câu hỏi.
 const DEFENSE_QUESTION_COUNT = 3;
@@ -23,6 +25,8 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
   if (sessionId && String(doc.sessionId || '') !== String(sessionId)) {
     throw ApiError.badRequest('Tai lieu khong thuoc buoi luyen tap nay');
   }
+
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.START_DEFENSE);
 
   const latestAnalysis = await AnalysisResult.findOne({ userId: req.user!._id, documentId: doc._id })
     .sort({ createdAt: -1 })
@@ -52,7 +56,12 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
     excellentCount: 0,
   });
 
-  res.status(201).json({ success: true, data: session });
+  const creditsRemaining = await creditService.charge(
+    req.user!._id,
+    CREDIT_COSTS.START_DEFENSE,
+    !!req.user!.isAdmin
+  );
+  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining } });
 });
 
 export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Response) => {

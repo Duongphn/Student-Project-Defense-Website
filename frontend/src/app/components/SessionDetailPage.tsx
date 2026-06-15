@@ -3,6 +3,7 @@ import { CheckCircle, AlertCircle, FileText, Eye, Loader2, Upload, History, Rota
 import { Reveal, useCountUp } from '@/app/lib/motion';
 import { PageType } from '@/app/App';
 import { sessionAPI, documentAPI } from '@/services/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { EmptyState } from '@/app/components/EmptyState';
@@ -44,6 +45,7 @@ const pollStatus = async (id: string, intervalMs = 2000, maxAttempts = 150): Pro
 // Session-centric evaluation: the buổi luyện tập aggregates multiple files into an
 // overall verdict. Each file can be re-uploaded (edited) to re-score, keeping history.
 export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
+  const { refreshUser } = useAuth();
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null); // documentId currently uploading/analyzing
@@ -77,6 +79,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const final = await pollStatus(docId);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      await refreshUser(); // phân tích chạy nền nên 202 không có creditsRemaining → đồng bộ số dư khi xong
       notify.success('Phân tích hoàn tất');
     } catch (e: any) {
       setError(e?.message || 'Phân tích thất bại');
@@ -97,6 +100,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const final = await pollStatus(up._id);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      await refreshUser();
       notify.success('Đã thêm và phân tích tài liệu');
     } catch (e: any) {
       setError(e?.message || 'Tải lên / phân tích thất bại');
@@ -117,6 +121,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const final = await pollStatus(up._id);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      await refreshUser();
       notify.success('Đã thay thế và phân tích tài liệu');
     } catch (e: any) {
       setError(e?.message || 'Tải lại / phân tích thất bại');

@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/EmptyState';
 import { documentAPI } from '@/services/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 import { notify } from '@/app/lib/notify';
 
@@ -71,6 +72,7 @@ const fileTypeConfig = {
 };
 
 export function UploadPage({ onNavigate }: UploadPageProps) {
+  const { refreshUser } = useAuth();
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
@@ -176,6 +178,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       }
       localStorage.setItem('analysisDocumentId', id);
       await loadDocuments();
+      await refreshUser(); // phân tích chạy nền nên 202 không có creditsRemaining → đồng bộ số dư khi xong
       notify.success('Phân tích hoàn tất');
     } catch (analyzeError) {
       // Component unmounted mid-poll — skip state updates and surfacing.

@@ -17,6 +17,8 @@ import {
 import { DocumentEnglishSet, VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
 import { DocumentModel } from '../models/Document';
 import { AIService } from '../services/ai.service';
+import { CREDIT_COSTS } from '../config/credits.config';
+import * as creditService from '../services/credit.service';
 
 const DOC_KEY_PREFIX = 'doc:';
 
@@ -284,6 +286,9 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
     return res.json({ success: true, data: existing });
   }
 
+  // Sắp gọi AI sinh mới → chặn sớm nếu không đủ credit.
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.GENERATE_ENGLISH_SET);
+
   // Videos have no extractable text; reject before hitting AI
   if (document.type === 'video') {
     return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
@@ -331,5 +336,10 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
     type: 'english',
   });
 
-  res.json({ success: true, data: set });
+  const creditsRemaining = await creditService.charge(
+    req.user!._id,
+    CREDIT_COSTS.GENERATE_ENGLISH_SET,
+    !!req.user!.isAdmin
+  );
+  res.json({ success: true, data: { ...set.toObject(), creditsRemaining } });
 });

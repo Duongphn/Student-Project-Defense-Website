@@ -20,6 +20,8 @@
     "test:packages": "ts-node tests/packages.config.test.ts",
     "test:payment": "ts-node tests/payment.service.test.ts",
     "test:payment-validator": "ts-node tests/payment.validator.test.ts",
+    "test:credits-config": "ts-node tests/credits.config.test.ts",
+    "test:credit-service": "ts-node tests/credit.service.test.ts",
     "build": "tsc",
     "start": "node dist/app.js"
   },
