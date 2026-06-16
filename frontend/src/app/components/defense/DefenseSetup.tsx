@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Mic, FileText, Clock, Globe, AlertTriangle } from 'lucide-react';
+import { Mic, FileText, Clock, Globe, AlertTriangle, GraduationCap } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { defenseAPI, sessionAPI } from '@/services/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/EmptyState';
+import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 import { notify } from '@/app/lib/notify';
 
 export interface DefenseConfig {
@@ -33,6 +34,7 @@ export function DefenseSetup({ onNavigate, onStarted }: DefenseSetupProps) {
   const [selectedDocumentId, setSelectedDocumentId] = useState('');
   const [language, setLanguage] = useState<'vi' | 'en'>('vi');
   const [timePerQuestion, setTimePerQuestion] = useState<60 | 90 | 120>(90);
+  const [subject, setSubject] = useState<SubjectSelection>({});
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
@@ -90,6 +92,8 @@ export function DefenseSetup({ onNavigate, onStarted }: DefenseSetupProps) {
         sessionId: currentSessionId || undefined,
         language,
         timePerQuestion,
+        majorId: subject.majorId,
+        subjectId: subject.subjectId,
       });
       onStarted(session, { language, timePerQuestion });
     } catch (e) {
@@ -151,6 +155,16 @@ export function DefenseSetup({ onNavigate, onStarted }: DefenseSetupProps) {
                   <option key={doc._id} value={doc._id}>{doc.name}</option>
                 ))}
               </select>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-1.5 text-sm font-medium text-gray-700 mb-1.5">
+                <GraduationCap size={14} /> Mã môn (tùy chọn)
+              </label>
+              <SubjectSelector value={subject} onChange={setSubject} disabled={starting} />
+              <p className="mt-1.5 text-xs text-gray-400">
+                Chọn ngành và mã môn để hội đồng ảo hỏi sát chuyên môn hơn. Bỏ trống nếu muốn câu hỏi chung.
+              </p>
             </div>
 
             <div>

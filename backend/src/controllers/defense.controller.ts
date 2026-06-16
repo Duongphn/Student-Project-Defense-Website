@@ -10,6 +10,7 @@ import { DocumentModel } from '../models/Document';
 import { defenseAnswerSchema } from '../validators/defense.validator';
 import { CREDIT_COSTS } from '../config/credits.config';
 import * as creditService from '../services/credit.service';
+import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 
 // Spec chốt: buổi bảo vệ thử luôn có đúng 3 câu hỏi.
 const DEFENSE_QUESTION_COUNT = 3;
@@ -18,7 +19,7 @@ const DEFENSE_QUESTION_COUNT = 3;
 const STALE_GRADING_MS = 3 * 60 * 1000;
 
 export const startDefense = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { documentId, sessionId, language, timePerQuestion } = req.body;
+  const { documentId, sessionId, language, timePerQuestion, majorId, subjectId } = req.body;
 
   const doc = await DocumentModel.findOne({ _id: documentId, userId: req.user!._id });
   if (!doc) throw ApiError.notFound('Tai lieu khong ton tai');
@@ -32,13 +33,16 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
     .sort({ createdAt: -1 })
     .lean();
 
+  const subjectContext = getSubjectContext(majorId, subjectId);
+  const subjectLabel = getSubjectLabel(majorId, subjectId);
+
   const questions = await AIService.generateQuestions(
     doc,
     DEFENSE_QUESTION_COUNT,
     'mixed',
     req.user!.presentationMode || 'thesis_defense',
     latestAnalysis,
-    undefined,
+    subjectContext,
     language,
   );
   if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi bao ve thu');
@@ -50,6 +54,7 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
     sessionKind: 'mock_defense',
     language,
     timePerQuestion,
+    ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
     questions: questions.map((q) => ({ ...q, gradingStatus: 'pending' })),
     totalQuestions: questions.length,
     averageScore: 0,

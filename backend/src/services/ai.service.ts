@@ -25,6 +25,7 @@ import { withRetry } from '../utils/retry';
 import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
 import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection } from '../config/rubrics.config';
 import { buildQaCriteriaScore, renderQaRubricBlock } from '../utils/qaGrading';
+import { ApiError } from '../utils/ApiError';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 const MODEL = env.MEDIA_ANALYSIS_MODEL;
@@ -313,7 +314,15 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
     forcedLanguage?: 'vi' | 'en',
   ) {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
-    const fullText = extracted.plainText || 'No content.';
+    // Không có text thật → chặn TRƯỚC khi gọi AI (tránh sinh câu "no content" và
+    // tránh trừ credit cho tài liệu không đọc được). Báo lý do cụ thể cho người dùng.
+    if (!extracted.plainText) {
+      const reason = extracted.warnings[0] || 'Không trích xuất được nội dung văn bản từ tài liệu.';
+      throw ApiError.badRequest(
+        `${reason} Hãy dùng file có chữ chọn được (PDF/PPTX/TXT) — PDF scan hoặc ảnh, .ppt cũ sẽ không đọc được.`,
+      );
+    }
+    const fullText = extracted.plainText;
     const textForVerify = fullText; // dùng full text để verify quote, không cắt.
     const textForPrompt = fullText.substring(0, MAX_DOC_CHARS);
 

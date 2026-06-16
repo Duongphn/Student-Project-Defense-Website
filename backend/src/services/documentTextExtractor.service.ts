@@ -104,7 +104,10 @@ export class DocumentTextExtractor {
     }
 
     const result = await this.extractImpl(filePath, ext, type);
-    if (cacheKey) cacheSet(cacheKey, result);
+    // Chỉ cache khi trích xuất được text thật. Cache cả kết quả rỗng/lỗi sẽ khiến
+    // một lần parse hỏng tạm thời (PPTX/PDF lớn) "dính" suốt CACHE_TTL_MS, làm
+    // analysis/Q&A/defense trả "No content." một cách ngẫu nhiên.
+    if (cacheKey && result.plainText) cacheSet(cacheKey, result);
     return result;
   }
 

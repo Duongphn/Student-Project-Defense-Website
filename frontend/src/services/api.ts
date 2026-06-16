@@ -294,7 +294,7 @@ export const qaAPI = {
 
 // ── Mock Defense API ───────────────────────────────────────────────────────────
 export const defenseAPI = {
-  start: (body: { documentId: string; sessionId?: string; language: 'vi' | 'en'; timePerQuestion: 60 | 90 | 120 }) =>
+  start: (body: { documentId: string; sessionId?: string; language: 'vi' | 'en'; timePerQuestion: 60 | 90 | 120; majorId?: string; subjectId?: string }) =>
     fetchAPI('/qa/defense/start', { method: 'POST', body: JSON.stringify(body) }),
   submitAudio: (id: string, questionIndex: number, audio: Blob) => {
     const form = new FormData();
