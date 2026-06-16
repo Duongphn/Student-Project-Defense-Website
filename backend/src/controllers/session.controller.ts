@@ -14,7 +14,6 @@ import { resolveUploadedFilePath } from '../utils/uploadPaths';
 import { buildCombinedReport } from '../utils/sessionAggregate';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
-const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((s, x) => s + x, 0) / xs.length) : 0);
 
 // Latest full AnalysisResult per documentId (newest first) for the given docs.
 async function latestAnalysisByDoc(userId: any, docIds: any[]) {
