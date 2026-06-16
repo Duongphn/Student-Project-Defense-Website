@@ -16,6 +16,7 @@
     "test:duration": "ts-node tests/duration.test.ts",
     "test:rubrics": "ts-node tests/rubrics.config.test.ts",
     "test:aggregate": "ts-node tests/aggregateScores.test.ts",
+    "test:session-aggregate": "ts-node tests/sessionAggregate.test.ts",
     "test:decode-filename": "ts-node tests/decodeFilename.test.ts",
     "test:qa-grading": "ts-node tests/qaGrading.test.ts",
     "test:packages": "ts-node tests/packages.config.test.ts",

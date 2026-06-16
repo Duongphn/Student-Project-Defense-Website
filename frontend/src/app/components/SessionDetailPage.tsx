@@ -30,6 +30,33 @@ interface SessionFile {
   versions: Array<{ documentId: string; name: string; present: number; score: number | null; analyzedAt: string | null }>;
 }
 
+interface CombinedFeedback {
+  point: string;
+  evidence?: string;
+}
+
+interface CombinedSection {
+  score: number | null;
+  skipped?: boolean;
+  criteria?: Array<{ name: string; score: number; level?: string; note?: string }>;
+  strengths?: Array<CombinedFeedback | string>;
+  improvements?: Array<CombinedFeedback | string>;
+  suggestions?: Array<CombinedFeedback | string>;
+  overallComment?: string;
+}
+
+interface CombinedReport {
+  present: number;
+  report: CombinedSection | null;
+  content: CombinedSection | null;
+  performance: CombinedSection | null;
+  sources: {
+    report?: { documentId: string; name: string };
+    content?: { documentId: string; name: string };
+    performance?: { documentId: string; name: string };
+  };
+}
+
 const pollStatus = async (id: string, intervalMs = 2000, maxAttempts = 150): Promise<'done' | 'error'> => {
   for (let i = 0; i < maxAttempts; i++) {
     try {
@@ -219,6 +246,10 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
         </div>
       </Reveal>
 
+      {session.combined && (
+        <CombinedReportCard combined={session.combined as CombinedReport} />
+      )}
+
       {error && (
         <p style={{ margin: '0 0 16px', fontSize: 13, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '10px 12px' }}>{error}</p>
       )}
@@ -337,5 +368,64 @@ const btnSoft = (theme: { accent: string; soft: string }): React.CSSProperties =
 const btnGhost = (disabled: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: 'var(--tc-text-2)', background: '#fff', border: '1px solid var(--tc-border-strong)', borderRadius: 9, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: 'inherit',
 });
+
+function ptext(p: CombinedFeedback | string): string {
+  return typeof p === 'string' ? p : p.point;
+}
+
+function CombinedSectionBlock({
+  title,
+  source,
+  section,
+  emptyHint,
+}: {
+  title: string;
+  source?: { name: string };
+  section: CombinedSection | null;
+  emptyHint: string;
+}) {
+  const available = section && typeof section.score === 'number' && !section.skipped;
+  return (
+    <div style={{ background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 14, padding: 16, flex: 1, minWidth: 240 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+        <strong style={{ fontSize: 14, fontWeight: 800 }}>{title}</strong>
+        {available
+          ? <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--tc-text-1)' }}>{section!.score}/100</span>
+          : <span style={{ fontSize: 12, color: 'var(--tc-text-4)', fontWeight: 600 }}>—</span>}
+      </div>
+      {available ? (
+        <>
+          <p style={{ fontSize: 11.5, color: 'var(--tc-text-4)', margin: '0 0 10px' }}>
+            {source ? `Lấy từ: ${source.name}` : ''}
+          </p>
+          {(section!.strengths || []).slice(0, 2).map((s, i) => (
+            <p key={`s${i}`} style={{ fontSize: 12.5, color: '#16A34A', margin: '0 0 4px' }}>＋ {ptext(s)}</p>
+          ))}
+          {(section!.improvements || section!.suggestions || []).slice(0, 2).map((s, i) => (
+            <p key={`i${i}`} style={{ fontSize: 12.5, color: 'var(--tc-text-3)', margin: '0 0 4px' }}>→ {ptext(s)}</p>
+          ))}
+        </>
+      ) : (
+        <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: 0 }}>{emptyHint}</p>
+      )}
+    </div>
+  );
+}
+
+function CombinedReportCard({ combined }: { combined: CombinedReport }) {
+  return (
+    <section style={{ borderRadius: 18, padding: 20, background: '#fff', border: '1px solid var(--tc-border-soft)', boxShadow: 'var(--tc-shadow-card)', marginBottom: 26 }}>
+      <h2 style={{ fontSize: 17, fontWeight: 800, margin: '0 0 4px' }}>Báo cáo tổng hợp buổi</h2>
+      <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: '0 0 14px' }}>
+        Ghép nội dung từ tài liệu và phần trình bày từ video trong buổi này.
+      </p>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <CombinedSectionBlock title="Báo cáo" source={combined.sources.report} section={combined.report} emptyHint="Chưa có tài liệu để chấm." />
+        <CombinedSectionBlock title="Nội dung" source={combined.sources.content} section={combined.content} emptyHint="Chưa có tài liệu để chấm nội dung." />
+        <CombinedSectionBlock title="Trình bày" source={combined.sources.performance} section={combined.performance} emptyHint="Chưa có video để chấm phần trình bày." />
+      </div>
+    </section>
+  );
+}
 
 export default SessionDetailPage;
