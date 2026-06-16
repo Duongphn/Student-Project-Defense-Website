@@ -14,7 +14,7 @@ import {
   specializations,
   vocabularyData,
 } from '../seed/vocabulary.seed';
-import { DocumentEnglishSet, VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
+import { DocumentEnglishSet } from '../models/DocumentEnglishSet';
 import { DocumentModel } from '../models/Document';
 import { AIService } from '../services/ai.service';
 import { CREDIT_COSTS } from '../config/credits.config';
@@ -289,26 +289,25 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
   // Sắp gọi AI sinh mới → chặn sớm nếu không đủ credit.
   creditService.assertSufficient(req.user!, CREDIT_COSTS.GENERATE_ENGLISH_SET);
 
-  // Videos have no extractable text; reject before hitting AI
-  if (document.type === 'video') {
-    return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
-  }
+  // Extract once so we can tell the user WHY a file is rejected (old .ppt, PDF scan,
+  // slide toàn ảnh...) thay vì báo "không đủ nội dung chữ" chung chung — đây là điểm
+  // gây nhầm "file nhiều chữ nhưng vẫn báo quá ít từ". Lỗi I/O thật → asyncHandler (500).
+  const extracted = await AIService.extractDocumentContent(document.fileUrl, document.type);
+  const text = extracted.plainText.trim();
 
-  // Extract text from the document file — let genuine I/O errors propagate to asyncHandler (→ 500)
-  const text = await AIService.extractTextFromFile(document.fileUrl, document.type);
+  if (text.length < 200) {
+    const reason = extracted.warnings[0]
+      || (document.type === 'video'
+        ? 'Video không có nội dung chữ để trích xuất.'
+        : 'Tài liệu hầu như không có chữ chọn được — có thể slide toàn ảnh, PDF scan, hoặc file .ppt cũ.');
+    return res.status(422).json({
+      success: false,
+      message: `Tài liệu này không đủ nội dung chữ để sinh từ vựng (chỉ trích xuất được ${text.length} ký tự). ${reason}`,
+    });
+  }
 
   // Generate vocabulary and phrases from document text
-  let vocabulary: VocabEntry[];
-  let phrases: PhraseEntry[];
-  try {
-    ({ vocabulary, phrases } = await AIService.generateEnglishFromDocument(text));
-  } catch (err: any) {
-    const msg: string = err?.message || '';
-    if (msg.includes('không đủ nội dung chữ')) {
-      return res.status(422).json({ success: false, message: 'Tài liệu này không đủ nội dung chữ để sinh từ vựng' });
-    }
-    throw err;
-  }
+  const { vocabulary, phrases } = await AIService.generateEnglishFromDocument(text);
 
   // Upsert the result — use $set to avoid full-document replacement stripping createdAt
   let set;

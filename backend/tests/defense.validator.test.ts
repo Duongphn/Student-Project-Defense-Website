@@ -9,6 +9,15 @@ assert.equal(a.success, true);
 const b = startDefenseSchema.safeParse({ documentId: 'doc1', sessionId: 's1', language: 'en', timePerQuestion: 60 });
 assert.equal(b.success, true);
 
+// start: majorId/subjectId optional — chấp nhận khi có.
+const s = startDefenseSchema.safeParse({ documentId: 'doc1', language: 'vi', timePerQuestion: 90, majorId: 'cntt', subjectId: 'dbi202' });
+assert.equal(s.success, true);
+assert.equal(s.success && s.data.majorId, 'cntt');
+assert.equal(s.success && s.data.subjectId, 'dbi202');
+
+// start: bỏ trống mã môn vẫn hợp lệ (tùy chọn).
+assert.equal(startDefenseSchema.safeParse({ documentId: 'doc1', language: 'vi', timePerQuestion: 90 }).success, true);
+
 // start: thiếu documentId → fail.
 assert.equal(startDefenseSchema.safeParse({ language: 'vi', timePerQuestion: 90 }).success, false);
 

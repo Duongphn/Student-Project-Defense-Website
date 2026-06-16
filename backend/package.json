@@ -11,6 +11,7 @@
     "test:defense-validator": "ts-node tests/defense.validator.test.ts",
     "test:spoken-schema": "ts-node tests/spokenAnswer.schema.test.ts",
     "test:pdf": "ts-node tests/pdfExtractor.test.ts",
+    "test:extraction": "ts-node tests/extractionRobustness.test.ts",
     "test:vocab-auth": "ts-node tests/vocabAuth.test.ts",
     "test:duration": "ts-node tests/duration.test.ts",
     "test:rubrics": "ts-node tests/rubrics.config.test.ts",
