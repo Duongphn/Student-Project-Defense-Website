@@ -459,9 +459,9 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               type="button"
               onClick={() => handleGenerate(false)}
               disabled={docLoading}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60 tc-focus"
             >
-              <Zap className="w-4 h-4" />
+              <Zap className="w-4 h-4" aria-hidden="true" />
               Sinh nội dung từ tài liệu
             </button>
           </div>
@@ -478,9 +478,9 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             type="button"
             onClick={() => handleGenerate(true)}
             disabled={docLoading}
-            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition-colors disabled:opacity-60"
+            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition-colors disabled:opacity-60 tc-focus"
           >
-            {docLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            {docLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
             Sinh lại
           </button>
         </div>
@@ -560,7 +560,8 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               <button
                 key={filter}
                 onClick={() => setStatusFilter(filter)}
-                className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
+                aria-pressed={statusFilter === filter}
+                className={`text-xs px-3 py-1.5 rounded-full border transition-all tc-focus ${
                   statusFilter === filter
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'
@@ -619,7 +620,8 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                         <p className="text-gray-700 mb-2 font-medium">{vocab.meaning}</p>
                         <button
                           type="button"
-                          className={`block w-full text-left text-sm text-gray-500 italic bg-gray-50 px-3 py-2 rounded-lg border-l-2 border-blue-300 transition-all ${
+                          aria-expanded={activeFlashcard === vocab.word}
+                          className={`block w-full text-left text-sm text-gray-500 italic bg-gray-50 px-3 py-2 rounded-lg border-l-2 border-blue-300 transition-all tc-focus ${
                             activeFlashcard === vocab.word ? '' : 'hover:bg-blue-50/50'
                           }`}
                           onClick={() => setActiveFlashcard(activeFlashcard === vocab.word ? null : vocab.word)}
@@ -698,11 +700,11 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                       </div>
                       <button
                         type="button"
-                        className="p-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all text-blue-600 opacity-0 group-hover:opacity-100"
+                        className="p-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all text-blue-600 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 tc-focus"
                         onClick={() => playAudio(phrase.english)}
                         aria-label={`Nghe mẫu câu ${phrase.english}`}
                       >
-                        <Volume2 className="w-4 h-4" />
+                        <Volume2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                     <p className="text-sm text-gray-600 italic bg-white/80 px-3 py-2 rounded-lg">
