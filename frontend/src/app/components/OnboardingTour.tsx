@@ -48,6 +48,7 @@ function TourOverlay() {
   const [tipStyle, setTipStyle] = useState<React.CSSProperties>({});
   const [arrowSide, setArrowSide] = useState<'top' | 'bottom'>('top');
   const rafRef = useRef(0);
+  const tipRef = useRef<HTMLDivElement>(null);
 
   const step = STEPS[tourStep];
   const Icon = step?.icon;
@@ -118,6 +119,12 @@ function TourOverlay() {
     return () => window.removeEventListener('keydown', handle);
   }, [skipAll, nextStep, prevStep]);
 
+  // Đưa focus vào tooltip khi đổi bước để người dùng bàn phím / screen reader bám theo tour.
+  useEffect(() => {
+    const t = setTimeout(() => tipRef.current?.focus(), 450);
+    return () => clearTimeout(t);
+  }, [tourStep]);
+
   if (!step) return null;
   const isFirst = tourStep === 0;
   const isLast = tourStep === totalSteps - 1;
@@ -171,13 +178,17 @@ function TourOverlay() {
       <AnimatePresence mode="wait">
         <motion.div
           key={tourStep}
+          ref={tipRef}
+          tabIndex={-1}
           style={tipStyle}
           initial={{ opacity: 0, y: arrowSide === 'top' ? -12 : 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
           role="dialog"
-          aria-label={step.title}
+          aria-label={`Hướng dẫn bước ${tourStep + 1} trên ${totalSteps}: ${step.title}`}
+          aria-live="polite"
+          className="outline-none"
         >
           {/* Arrow top */}
           {arrowSide === 'top' && (
@@ -191,7 +202,7 @@ function TourOverlay() {
             <div className="flex items-center justify-between px-5 pt-5">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center text-white shadow-sm">
-                  {Icon && <Icon size={18} />}
+                  {Icon && <Icon size={18} aria-hidden="true" />}
                 </div>
                 <div>
                   <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">
@@ -204,10 +215,10 @@ function TourOverlay() {
               </div>
               <button
                 onClick={skipAll}
-                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors"
+                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors tc-focus"
                 aria-label="Bỏ qua hướng dẫn"
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
 
@@ -240,23 +251,23 @@ function TourOverlay() {
                 {!isFirst && (
                   <button
                     onClick={prevStep}
-                    className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 font-medium transition-colors"
+                    className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 font-medium transition-colors tc-focus rounded-md px-1 py-0.5"
                   >
-                    <ArrowLeft size={14} />
+                    <ArrowLeft size={14} aria-hidden="true" />
                     Quay lại
                   </button>
                 )}
               </div>
               <motion.button
                 onClick={nextStep}
-                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-semibold rounded-xl shadow-md shadow-blue-200/50 transition-all"
+                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-semibold rounded-xl shadow-md shadow-blue-200/50 transition-all tc-focus"
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
               >
                 {isLast ? (
-                  <>Hoàn thành <Check size={15} /></>
+                  <>Hoàn thành <Check size={15} aria-hidden="true" /></>
                 ) : (
-                  <>Tiếp theo <ArrowRight size={15} /></>
+                  <>Tiếp theo <ArrowRight size={15} aria-hidden="true" /></>
                 )}
               </motion.button>
             </div>
