@@ -106,10 +106,11 @@ export function ForgotPasswordPage({ onNavigate }: ForgotPasswordPageProps) {
           {step === 1 ? (
             <form onSubmit={handleRequestCode} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                <label htmlFor="fp-email" className="block text-sm font-medium text-gray-700 mb-2">Email</label>
                 <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} aria-hidden="true" />
                   <input
+                    id="fp-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -136,10 +137,11 @@ export function ForgotPasswordPage({ onNavigate }: ForgotPasswordPageProps) {
           ) : (
             <form onSubmit={handleResetPassword} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Mã xác nhận</label>
+                <label htmlFor="fp-code" className="block text-sm font-medium text-gray-700 mb-2">Mã xác nhận</label>
                 <div className="relative">
-                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} aria-hidden="true" />
                   <input
+                    id="fp-code"
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
@@ -151,10 +153,11 @@ export function ForgotPasswordPage({ onNavigate }: ForgotPasswordPageProps) {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Mật khẩu mới</label>
+                <label htmlFor="fp-new-password" className="block text-sm font-medium text-gray-700 mb-2">Mật khẩu mới</label>
                 <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} aria-hidden="true" />
                   <input
+                    id="fp-new-password"
                     type={showPassword ? "text" : "password"}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
@@ -164,17 +167,20 @@ export function ForgotPasswordPage({ onNavigate }: ForgotPasswordPageProps) {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    aria-pressed={showPassword}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                   >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                   </button>
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Xác nhận mật khẩu</label>
+                <label htmlFor="fp-confirm-password" className="block text-sm font-medium text-gray-700 mb-2">Xác nhận mật khẩu</label>
                 <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} aria-hidden="true" />
                   <input
+                    id="fp-confirm-password"
                     type={showPassword ? "text" : "password"}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}

@@ -355,9 +355,8 @@
   outline: none;
 }
 .tc-focus:focus-visible {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
-  border-radius: inherit;
+  outline: 3px solid color-mix(in oklch, var(--ring) 65%, transparent);
+  outline-offset: 2px;
 }
 
 /* A11y: skip-to-content link, chỉ hiện khi focus */
@@ -387,6 +386,6 @@ a:focus-visible,
 button:focus-visible,
 [role="button"]:focus-visible,
 summary:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+  outline: 3px solid color-mix(in oklch, var(--ring) 65%, transparent);
+  outline-offset: 2px;
 }
