@@ -551,7 +551,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       <div style={{ maxWidth: 880, margin: '0 auto', padding: '24px 24px 40px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-            <button onClick={() => setReviewSession(null)} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
+            <button aria-label="Quay lại danh sách phiên" className="tc-focus" onClick={() => setReviewSession(null)} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
               <TCIcon name="chevleft" size={16} />
             </button>
             <div style={{ minWidth: 0 }}>
@@ -624,7 +624,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
         </div>
 
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
-          <button onClick={() => setReviewSession(null)} style={{ padding: '11px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button onClick={() => setReviewSession(null)} className="tc-focus" style={{ padding: '11px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
             Quay lại
           </button>
         </div>
@@ -747,7 +747,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                           <button
                             key={session._id}
                             onClick={() => openReview(session._id)}
-                            className="w-full flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-left hover:border-blue-200 hover:bg-blue-50/40 transition-colors"
+                            className="w-full flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-left hover:border-blue-200 hover:bg-blue-50/40 transition-colors tc-focus"
                           >
                             <div className="flex-1 min-w-0 mr-2">
                               <span className="text-gray-600 truncate block">
@@ -902,7 +902,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       {/* Header */}
       <Reveal preset="fadeUp" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-          <button onClick={() => onNavigate('dashboard')} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
+          <button aria-label="Về Dashboard" className="tc-focus" onClick={() => onNavigate('dashboard')} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
             <TCIcon name="chevleft" size={16} />
           </button>
           <div style={{ width: 44, height: 44, borderRadius: 13, background: qaTheme.gradient, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0, boxShadow: `0 10px 22px -8px ${qaTheme.glow}` }}>
@@ -1045,7 +1045,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       {/* Composer / advance */}
       {showResult ? (
         <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <button onClick={handleRetry} style={{ padding: '12px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button onClick={handleRetry} className="tc-focus" style={{ padding: '12px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
             Trả lời lại
           </button>
           <PrimaryButton onClick={handleNext} gradient={qaTheme.gradient} icon={currentIndex < questions.length - 1 ? 'arrow' : 'check'}>
@@ -1066,6 +1066,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 value={userAnswer}
                 onChange={(e) => setUserAnswer(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleSubmit(); }}
+                aria-label="Câu trả lời của bạn"
                 placeholder="Nhập câu trả lời của bạn… (Ctrl/⌘ + Enter để gửi, hoặc bấm mic để trả lời bằng giọng nói)"
                 rows={2}
                 style={{ width: '100%', resize: 'none', padding: '13px 48px 13px 16px', border: '1px solid var(--tc-border-strong)', borderRadius: 14, fontSize: 14, fontFamily: 'inherit', color: 'var(--tc-text-1)', outline: 'none', lineHeight: 1.5 }}
@@ -1073,17 +1074,22 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               <button
                 onClick={toggleRecording}
                 title="Trả lời bằng giọng nói"
+                aria-label={isRecording ? 'Dừng ghi âm câu trả lời' : 'Trả lời bằng giọng nói'}
+                aria-pressed={isRecording}
+                className="tc-focus"
                 style={{ position: 'absolute', right: 10, bottom: 12, width: 32, height: 32, borderRadius: 9, border: 0, cursor: 'pointer', background: isRecording ? '#FEE2E2' : qaTheme.soft, color: isRecording ? '#DC2626' : qaTheme.accent, display: 'grid', placeItems: 'center' }}
               >
-                <Mic size={16} />
+                <Mic size={16} aria-hidden="true" />
               </button>
             </div>
             <button
               onClick={handleSubmit}
               disabled={!userAnswer.trim() || isSubmitting}
+              aria-label="Gửi câu trả lời"
+              className="tc-focus"
               style={{ width: 48, height: 48, borderRadius: 14, border: 0, cursor: userAnswer.trim() && !isSubmitting ? 'pointer' : 'default', background: userAnswer.trim() && !isSubmitting ? qaTheme.gradient : '#E5E7EB', color: '#fff', display: 'grid', placeItems: 'center', boxShadow: userAnswer.trim() && !isSubmitting ? `0 8px 18px -6px ${qaTheme.glow}` : 'none', flexShrink: 0 }}
             >
-              <Send size={18} />
+              <Send size={18} aria-hidden="true" />
             </button>
           </div>
         </>

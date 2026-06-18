@@ -237,18 +237,24 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         {(Object.entries(fileTypeConfig) as [keyof typeof fileTypeConfig, typeof fileTypeConfig.ppt][]).map(([type, cfg]) => (
           <motion.div
             key={type}
-            className={`bg-white rounded-2xl border-2 ${cfg.border} p-6 text-center group hover:shadow-lg transition-all cursor-pointer relative overflow-hidden`}
+            role="button"
+            tabIndex={0}
+            aria-label={`${cfg.label} — chọn file để tải lên`}
+            className={`bg-white rounded-2xl border-2 ${cfg.border} p-6 text-center group hover:shadow-lg transition-all cursor-pointer relative overflow-hidden tc-focus`}
             whileHover={{ y: -4, scale: 1.01 }}
             onClick={handleUploadClick}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleUploadClick(); }
+            }}
           >
             <div className={`absolute inset-0 bg-gradient-to-br ${cfg.gradient} opacity-0 group-hover:opacity-5 transition-opacity`} />
             <div className={`w-16 h-16 ${cfg.bg} rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform`}>
-              <span className={cfg.color}>{cfg.icon}</span>
+              <span className={cfg.color} aria-hidden="true">{cfg.icon}</span>
             </div>
             <h3 className="font-bold text-gray-800 mb-1">{cfg.label}</h3>
             <p className="text-sm text-gray-500 mb-4">{cfg.desc}</p>
             <div className={`inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r ${cfg.gradient} text-white text-sm font-semibold rounded-lg shadow-sm`}>
-              <Upload size={15} />
+              <Upload size={15} aria-hidden="true" />
               Chọn file
             </div>
           </motion.div>
@@ -382,7 +388,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
                         {(file.status === 'uploaded' || file.status === 'error') && (
                           <Button
                             variant="outline"
@@ -410,9 +416,10 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                         </Button>
                         <button
                           onClick={() => handleDelete(file.id)}
-                          className="p-2 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-lg transition-colors"
+                          aria-label={`Xóa tài liệu ${file.name}`}
+                          className="p-2 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-lg transition-colors tc-focus"
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                       {file.type === 'video' && (

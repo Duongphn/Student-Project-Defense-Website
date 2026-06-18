@@ -106,12 +106,20 @@ function StepType({ selected, onSelect, onNext, saving }: { selected: Presentati
           return (
             <div
               key={tid}
+              role="button"
+              tabIndex={0}
+              aria-pressed={active}
+              aria-label={`Loại đề tài: ${t.name}`}
+              className="tc-focus"
               onClick={() => onSelect(tid)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(tid); }
+              }}
               style={{ cursor: 'pointer', borderRadius: 18, padding: 22, border: `2px solid ${active ? th.accent : 'var(--tc-border-soft)'}`, background: active ? th.soft : '#fff', boxShadow: active ? `0 16px 32px -14px ${th.glow}` : 'var(--tc-shadow-card)', transition: 'all .2s var(--tc-ease-out)', position: 'relative' }}
             >
               {active && (
                 <div style={{ position: 'absolute', top: 16, right: 16, width: 22, height: 22, borderRadius: '50%', background: th.accent, display: 'grid', placeItems: 'center', color: '#fff' }}>
-                  <Check size={13} strokeWidth={3} />
+                  <Check size={13} strokeWidth={3} aria-hidden="true" />
                 </div>
               )}
               <div style={{ width: 48, height: 48, borderRadius: 14, background: th.gradient, display: 'grid', placeItems: 'center', color: '#fff', marginBottom: 14 }}>
@@ -320,14 +328,21 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
 
       {/* Dropzone */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Kéo thả hoặc bấm để chọn file tải lên"
+        className="tc-focus"
         onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); }
+        }}
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={(e) => { e.preventDefault(); setIsDragging(false); if (e.dataTransfer.files?.[0]) processUpload(e.dataTransfer.files[0]); }}
         style={{ border: `2px dashed ${isDragging ? theme.accent : 'var(--tc-border-strong)'}`, borderRadius: 18, padding: '40px 24px', textAlign: 'center', cursor: 'pointer', background: isDragging ? theme.soft : '#FAFAFE', transition: 'all .2s var(--tc-ease-out)', marginBottom: 18 }}
       >
         <div style={{ width: 56, height: 56, margin: '0 auto 14px', borderRadius: 16, background: '#fff', border: '1px solid var(--tc-border-soft)', display: 'grid', placeItems: 'center', color: theme.accent }}>
-          {uploading ? <Loader2 size={26} className="animate-spin" /> : <TCIcon name="upload" size={26} />}
+          {uploading ? <Loader2 size={26} className="animate-spin" aria-hidden="true" /> : <TCIcon name="upload" size={26} />}
         </div>
         <p style={{ fontWeight: 700, fontSize: 15, margin: '0 0 4px' }}>{uploading ? 'Đang tải lên…' : isDragging ? 'Thả file để tải lên' : 'Kéo thả hoặc bấm để chọn file'}</p>
         <p style={{ fontSize: 13, color: 'var(--tc-text-4)', margin: 0 }}>PPT, PDF, MP4, DOCX · tối đa 500 MB mỗi file</p>
