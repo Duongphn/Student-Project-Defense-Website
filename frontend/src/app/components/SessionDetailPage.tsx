@@ -199,7 +199,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       <input ref={replaceInputRef} type="file" hidden accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov,.txt,.doc,.docx"
         onChange={(e) => { const t = replaceTargetRef.current; if (e.target.files?.[0] && t) onReplaceFile(e.target.files[0], t); if (replaceInputRef.current) replaceInputRef.current.value = ''; }} />
 
-      <button onClick={() => onNavigate('dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
+      <button onClick={() => onNavigate('dashboard')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
         <TCIcon name="chevleft" size={15} />Về bảng điều khiển
       </button>
 
@@ -257,7 +257,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       {/* Files */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 12 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Tài liệu trong buổi</h2>
-        <button onClick={() => addInputRef.current?.click()} disabled={busy === '__add__'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 13, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 10, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy === '__add__' ? 0.6 : 1 }}>
+        <button onClick={() => addInputRef.current?.click()} disabled={busy === '__add__'} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 13, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 10, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy === '__add__' ? 0.6 : 1 }}>
           {busy === '__add__' ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Thêm tài liệu
         </button>
       </div>
@@ -299,7 +299,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
                         <span style={{ color: 'var(--tc-text-4)', fontWeight: 600 }}>{f.type?.toUpperCase?.()} · chưa phân tích</span>
                       )}
                       {priorVersions.length > 0 && (
-                        <button onClick={() => setHistoryOpen((p) => ({ ...p, [f.documentId]: !open }))} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--tc-text-4)', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit' }}>
+                        <button onClick={() => setHistoryOpen((p) => ({ ...p, [f.documentId]: !open }))} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--tc-text-4)', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit' }}>
                           <History size={12} />{priorVersions.length} bản trước
                         </button>
                       )}
@@ -307,15 +307,15 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
                     {(f.status === 'uploaded' || f.status === 'error') && !isBusy && (
-                      <button onClick={() => analyzeDoc(f.documentId)} disabled={Boolean(busy)} style={btnPrimary(theme.gradient, Boolean(busy))}>Phân tích</button>
+                      <button onClick={() => analyzeDoc(f.documentId)} disabled={Boolean(busy)} className="tc-focus" style={btnPrimary(theme.gradient, Boolean(busy))}>Phân tích</button>
                     )}
                     {f.status === 'done' && (
-                      <button onClick={() => { localStorage.setItem('analysisDocumentId', f.documentId); onNavigate('analysis'); }} style={btnSoft(theme)}>
-                        <Eye size={13} />Chi tiết
+                      <button onClick={() => { localStorage.setItem('analysisDocumentId', f.documentId); onNavigate('analysis'); }} className="tc-focus" style={btnSoft(theme)}>
+                        <Eye size={13} aria-hidden="true" />Chi tiết
                       </button>
                     )}
-                    <button onClick={() => { replaceTargetRef.current = f.documentId; replaceInputRef.current?.click(); }} disabled={Boolean(busy)} style={btnGhost(Boolean(busy))} title="Tải lại bản đã sửa để chấm lại">
-                      <RotateCw size={13} />Tải lại bản sửa
+                    <button onClick={() => { replaceTargetRef.current = f.documentId; replaceInputRef.current?.click(); }} disabled={Boolean(busy)} className="tc-focus" style={btnGhost(Boolean(busy))} title="Tải lại bản đã sửa để chấm lại">
+                      <RotateCw size={13} aria-hidden="true" />Tải lại bản sửa
                     </button>
                   </div>
                 </div>

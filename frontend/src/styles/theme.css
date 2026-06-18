@@ -349,3 +349,43 @@
     line-height: 1.5;
   }
 }
+
+/* A11y: focus ring dùng chung cho phần tử tương tác tự chế (đồng bộ ui/button) */
+.tc-focus {
+  outline: none;
+}
+.tc-focus:focus-visible {
+  outline: 3px solid color-mix(in oklch, var(--ring) 65%, transparent);
+  outline-offset: 2px;
+}
+
+/* A11y: skip-to-content link, chỉ hiện khi focus */
+.tc-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-150%);
+  transition: transform 0.15s ease;
+  background: var(--background);
+  color: var(--foreground);
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.tc-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* A11y: fallback focus ring cho phần tử tương tác gốc chưa có ring riêng.
+   Class ring của ui/* (vd .tc-focus, shadcn focus-visible:ring-*) có specificity
+   cao hơn nên không bị ghi đè/nhân đôi. Chỉ kích hoạt khi focus bằng bàn phím. */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+summary:focus-visible {
+  outline: 3px solid color-mix(in oklch, var(--ring) 65%, transparent);
+  outline-offset: 2px;
+}

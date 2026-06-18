@@ -224,37 +224,37 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
                     <p className="text-sm text-gray-500">Tạo tài khoản để bắt đầu hành trình</p>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Họ và tên *</label>
+                    <label htmlFor="reg-name" className="block text-sm font-medium text-gray-700 mb-2">Họ và tên *</label>
                     <div className="relative">
-                      <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-                      <input value={formData.name} onChange={(e) => update('name', e.target.value)} placeholder="Nguyễn Văn An" className={`${fieldClass('name')} pl-11 pr-4`} />
+                      <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} aria-hidden="true" />
+                      <input id="reg-name" value={formData.name} onChange={(e) => update('name', e.target.value)} placeholder="Nguyễn Văn An" className={`${fieldClass('name')} pl-11 pr-4`} />
                     </div>
                     {errors.name && <p className="text-red-500 text-xs mt-1.5">{errors.name}</p>}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Email *</label>
+                    <label htmlFor="reg-email" className="block text-sm font-medium text-gray-700 mb-2">Email *</label>
                     <div className="relative">
-                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-                      <input type="email" value={formData.email} onChange={(e) => update('email', e.target.value)} placeholder="email@university.edu.vn" className={`${fieldClass('email')} pl-11 pr-4`} />
+                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} aria-hidden="true" />
+                      <input id="reg-email" type="email" value={formData.email} onChange={(e) => update('email', e.target.value)} placeholder="email@university.edu.vn" className={`${fieldClass('email')} pl-11 pr-4`} />
                     </div>
                     {errors.email && <p className="text-red-500 text-xs mt-1.5">{errors.email}</p>}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Mật khẩu *</label>
+                    <label htmlFor="reg-password" className="block text-sm font-medium text-gray-700 mb-2">Mật khẩu *</label>
                     <div className="relative">
-                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-                      <input type={showPassword ? 'text' : 'password'} value={formData.password} onChange={(e) => update('password', e.target.value)} placeholder="≥8 ký tự, gồm chữ hoa, chữ thường và số" className={`${fieldClass('password')} pl-11 pr-11`} />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-                        {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} aria-hidden="true" />
+                      <input id="reg-password" type={showPassword ? 'text' : 'password'} value={formData.password} onChange={(e) => update('password', e.target.value)} placeholder="≥8 ký tự, gồm chữ hoa, chữ thường và số" className={`${fieldClass('password')} pl-11 pr-11`} />
+                      <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showPassword} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                        {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
                       </button>
                     </div>
                     {errors.password && <p className="text-red-500 text-xs mt-1.5">{errors.password}</p>}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Xác nhận mật khẩu *</label>
+                    <label htmlFor="reg-confirm-password" className="block text-sm font-medium text-gray-700 mb-2">Xác nhận mật khẩu *</label>
                     <div className="relative">
-                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-                      <input type="password" value={formData.confirmPassword} onChange={(e) => update('confirmPassword', e.target.value)} placeholder="Nhập lại mật khẩu" className={`${fieldClass('confirmPassword')} pl-11 pr-4`} />
+                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} aria-hidden="true" />
+                      <input id="reg-confirm-password" type="password" value={formData.confirmPassword} onChange={(e) => update('confirmPassword', e.target.value)} placeholder="Nhập lại mật khẩu" className={`${fieldClass('confirmPassword')} pl-11 pr-4`} />
                     </div>
                     {errors.confirmPassword && <p className="text-red-500 text-xs mt-1.5">{errors.confirmPassword}</p>}
                   </div>
@@ -268,18 +268,18 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
                     <p className="text-sm text-gray-500">Giúp AI cá nhân hóa nội dung cho bạn</p>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Trường đại học *</label>
+                    <label htmlFor="reg-university" className="block text-sm font-medium text-gray-700 mb-2">Trường đại học *</label>
                     <div className="relative">
-                      <GraduationCap className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-                      <input value={formData.university} onChange={(e) => update('university', e.target.value)} placeholder="ĐH Bách Khoa, ĐH Quốc Gia..." className={`${fieldClass('university')} pl-11 pr-4`} />
+                      <GraduationCap className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} aria-hidden="true" />
+                      <input id="reg-university" value={formData.university} onChange={(e) => update('university', e.target.value)} placeholder="ĐH Bách Khoa, ĐH Quốc Gia..." className={`${fieldClass('university')} pl-11 pr-4`} />
                     </div>
                     {errors.university && <p className="text-red-500 text-xs mt-1.5">{errors.university}</p>}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Ngành học *</label>
+                    <label htmlFor="reg-major" className="block text-sm font-medium text-gray-700 mb-2">Ngành học *</label>
                     <div className="relative">
-                      <BookOpen className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
-                      <input value={formData.major} onChange={(e) => update('major', e.target.value)} placeholder="Công nghệ Thông tin, Marketing..." className={`${fieldClass('major')} pl-11 pr-4`} />
+                      <BookOpen className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} aria-hidden="true" />
+                      <input id="reg-major" value={formData.major} onChange={(e) => update('major', e.target.value)} placeholder="Công nghệ Thông tin, Marketing..." className={`${fieldClass('major')} pl-11 pr-4`} />
                     </div>
                     {errors.major && <p className="text-red-500 text-xs mt-1.5">{errors.major}</p>}
                   </div>
@@ -319,8 +319,8 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Chủ đề thuyết trình <span className="text-gray-400 font-normal">(tuỳ chọn)</span></label>
-                    <textarea value={formData.presentationTopic} onChange={(e) => { update('presentationTopic', e.target.value); update('projectTitle', e.target.value); }} placeholder={currentMode.placeholder} className="w-full px-4 py-3 border border-gray-200 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 text-sm resize-none transition-all" rows={3} />
+                    <label htmlFor="reg-topic" className="block text-sm font-medium text-gray-700 mb-2">Chủ đề thuyết trình <span className="text-gray-400 font-normal">(tuỳ chọn)</span></label>
+                    <textarea id="reg-topic" value={formData.presentationTopic} onChange={(e) => { update('presentationTopic', e.target.value); update('projectTitle', e.target.value); }} placeholder={currentMode.placeholder} className="w-full px-4 py-3 border border-gray-200 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 text-sm resize-none transition-all" rows={3} />
                     <p className="text-xs text-gray-400 mt-1.5">Bạn có thể cập nhật sau trong phần hồ sơ</p>
                   </div>
                   <div>

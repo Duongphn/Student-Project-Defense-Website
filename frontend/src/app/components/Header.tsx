@@ -124,6 +124,9 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
               <div className="relative">
                 <motion.button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
+                  aria-label="Menu tài khoản"
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-100"
                   whileTap={{ scale: 0.97 }}
                 >
@@ -211,6 +214,8 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
             <button
               className="md:hidden p-2 rounded-lg hover:bg-gray-50 text-gray-600"
               onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
+              aria-expanded={mobileOpen}
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -220,7 +225,7 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   exit={{ rotate: 90, opacity: 0 }}
                   transition={{ duration: 0.15 }}
                 >
-                  {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+                  {mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
                 </motion.div>
               </AnimatePresence>
             </button>

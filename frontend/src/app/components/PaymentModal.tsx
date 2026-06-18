@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
 import QRCode from 'react-qr-code';
-import { X, ExternalLink, RefreshCw, CheckCircle2, Clock, AlertTriangle, Zap } from 'lucide-react';
+import { ExternalLink, RefreshCw, CheckCircle2, Clock, AlertTriangle, Zap } from 'lucide-react';
 import { paymentAPI, type CheckoutResult, type PaymentOrderStatus } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
+import {
+  Dialog, DialogContent, DialogTitle, DialogDescription,
+} from '@/app/components/ui/dialog';
 
 const vnd = (n: number) => n.toLocaleString('vi-VN');
 const POLL_INTERVAL_MS = 3000;
@@ -24,15 +26,6 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
   const [state, setState] = useState<ModalState>({ phase: 'loading' });
   const [secondsLeft, setSecondsLeft] = useState(0);
   const { refreshUser } = useAuth();
-
-  // Đóng modal bằng phím Escape
-  useEffect(() => {
-    const handle = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handle);
-    return () => window.removeEventListener('keydown', handle);
-  }, [onClose]);
 
   // Tạo đơn khi mở modal
   useEffect(() => {
@@ -98,26 +91,12 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
   const ss = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <motion.div
-      className="fixed inset-0 z-[100] grid place-items-center bg-slate-900/70 backdrop-blur-sm p-4"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <motion.div
-        className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl overflow-hidden"
-        initial={{ opacity: 0, scale: 0.92, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-          <button
-            onClick={onClose}
-            className="absolute right-4 top-4 z-10 p-2 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-            aria-label="Đóng"
-          >
-            <X size={18} />
-          </button>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-md rounded-3xl bg-white p-6 gap-0 overflow-hidden">
+          <DialogTitle className="sr-only">Thanh toán gói {packageName}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Hộp thoại thanh toán gói {packageName} qua VietQR
+          </DialogDescription>
 
           {state.phase === 'loading' && (
             <div className="py-16 text-center text-sm text-gray-500">Đang tạo đơn hàng…</div>
@@ -145,15 +124,15 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
               <div className="flex flex-col gap-2">
                 <a
                   href={state.order.checkoutUrl} target="_blank" rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-3 text-[13.5px] font-semibold text-white shadow-lg shadow-blue-200/50 hover:shadow-xl hover:shadow-blue-300/50 transition-all"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-3 text-[13.5px] font-semibold text-white shadow-lg shadow-blue-200/50 hover:shadow-xl hover:shadow-blue-300/50 transition-all tc-focus"
                 >
-                  Mở trang thanh toán PayOS <ExternalLink size={14} />
+                  Mở trang thanh toán PayOS <ExternalLink size={14} aria-hidden="true" />
                 </a>
                 <button
                   onClick={handleSync} disabled={state.syncing}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-3 text-[13.5px] font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-3 text-[13.5px] font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors tc-focus"
                 >
-                  <RefreshCw size={14} className={state.syncing ? 'animate-spin' : ''} />
+                  <RefreshCw size={14} aria-hidden="true" className={state.syncing ? 'animate-spin' : ''} />
                   Tôi đã chuyển khoản
                 </button>
               </div>
@@ -166,7 +145,7 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
               <p className="mb-4 text-sm text-gray-600">
                 Đơn hàng đã {state.status === 'expired' ? 'hết hạn' : 'bị huỷ'}. Vui lòng tạo đơn mới.
               </p>
-              <button onClick={onClose} className="rounded-xl bg-gray-900 px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-gray-800 transition-colors">
+              <button onClick={onClose} className="rounded-xl bg-gray-900 px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-gray-800 transition-colors tc-focus">
                 Đóng
               </button>
             </div>
@@ -182,14 +161,14 @@ export function PaymentModal({ packageId, packageName, onClose }: PaymentModalPr
               <div>
                 <button
                   onClick={onClose}
-                  className="rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-2.5 text-[13px] font-semibold text-white shadow-lg shadow-blue-200/50 hover:shadow-xl hover:shadow-blue-300/50 transition-all"
+                  className="rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-2.5 text-[13px] font-semibold text-white shadow-lg shadow-blue-200/50 hover:shadow-xl hover:shadow-blue-300/50 transition-all tc-focus"
                 >
                   Bắt đầu luyện tập
                 </button>
               </div>
             </div>
           )}
-      </motion.div>
-    </motion.div>
+      </DialogContent>
+    </Dialog>
   );
 }

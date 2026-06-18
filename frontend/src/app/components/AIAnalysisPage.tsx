@@ -48,7 +48,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
               </div>
               <p style={{ fontSize: 12.5, color: 'var(--tc-text-3)', lineHeight: 1.45, margin: 0 }}>{it.hint}</p>
               {id === 'rebuttal' && !hasQA && (
-                <button onClick={onPractice} style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: sk.accent, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <button onClick={onPractice} className="tc-focus" style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: sk.accent, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   Luyện phản biện ngay<TCIcon name="arrow" size={12} />
                 </button>
               )}
@@ -64,7 +64,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
 function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; loading: boolean; onBack: () => void; onNavigate: (p: PageType) => void }) {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0 }}>
+      <button onClick={onBack} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0 }}>
         <TCIcon name="chevleft" size={15} />Về đánh giá tài liệu
       </button>
       <h1 className="text-3xl font-bold text-gray-800 mb-1">Đánh giá chung cho toàn bộ</h1>
@@ -384,7 +384,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header — ThesisCore prototype style */}
-      <button onClick={() => onNavigate('dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
+      <button onClick={() => onNavigate('dashboard')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
         <TCIcon name="chevleft" size={15} />Quay về bảng điều khiển
       </button>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, marginBottom: 22, flexWrap: 'wrap' }}>
@@ -421,8 +421,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
       {/* View toggle: this document vs overall-across-all */}
       <div className="inline-flex p-1 bg-gray-100 rounded-xl gap-1 mb-6">
-        <button onClick={() => setView('doc')} className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${view === 'doc' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'}`}>Tài liệu này</button>
-        <button onClick={openOverall} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-500 hover:text-gray-700 transition-all">Đánh giá chung toàn bộ</button>
+        <button onClick={() => setView('doc')} className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all tc-focus ${view === 'doc' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'}`}>Tài liệu này</button>
+        <button onClick={openOverall} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-500 hover:text-gray-700 transition-all tc-focus">Đánh giá chung toàn bộ</button>
       </div>
 
       {/* Two-skill summary for this document */}

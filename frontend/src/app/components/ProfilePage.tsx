@@ -259,9 +259,9 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     aria-label="Thay đổi ảnh đại diện"
                     disabled={avatarUploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="absolute bottom-0 right-0 w-8 h-8 bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow disabled:opacity-50"
+                    className="absolute bottom-0 right-0 w-8 h-8 bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow disabled:opacity-50 tc-focus"
                   >
-                    <Camera size={14} className="text-gray-600" />
+                    <Camera size={14} className="text-gray-600" aria-hidden="true" />
                   </button>
                   <input
                     ref={fileInputRef}

@@ -84,8 +84,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               Chuỗi luyện tập: <strong style={{ color: '#fff' }}>{user?.streak || stats?.streak || 0} ngày</strong>
             </div>
           </div>
-          <button onClick={() => onNavigate('create')} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '13px 22px', background: '#fff', color: '#1D4ED8', fontWeight: 700, fontSize: 14, borderRadius: 12, border: 0, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--tc-shadow-lg)' }}>
-            <Plus size={16} />Buổi luyện mới
+          <button onClick={() => onNavigate('create')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '13px 22px', background: '#fff', color: '#1D4ED8', fontWeight: 700, fontSize: 14, borderRadius: 12, border: 0, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--tc-shadow-lg)' }}>
+            <Plus size={16} aria-hidden="true" />Buổi luyện mới
           </button>
         </div>
       </div>
@@ -129,7 +129,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       <div style={{ height: 32 }} />
       <div data-tour="quick-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, gap: 16 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Buổi luyện tập của bạn</h2>
-        <button onClick={() => onNavigate('create')} style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', background: 'transparent', border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        <button onClick={() => onNavigate('create')} className="tc-focus" style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', background: 'transparent', border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           Tạo buổi mới<TCIcon name="arrow" size={14} />
         </button>
       </div>
