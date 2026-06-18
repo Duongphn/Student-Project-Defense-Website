@@ -379,3 +379,14 @@
 .tc-skip-link:focus {
   transform: translateY(0);
 }
+
+/* A11y: fallback focus ring cho phần tử tương tác gốc chưa có ring riêng.
+   Class ring của ui/* (vd .tc-focus, shadcn focus-visible:ring-*) có specificity
+   cao hơn nên không bị ghi đè/nhân đôi. Chỉ kích hoạt khi focus bằng bàn phím. */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+}

@@ -339,6 +339,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
             <div className="mb-5 inline-flex rounded-full border border-gray-200 bg-white/80 p-1 text-xs font-semibold backdrop-blur">
               <button
                 onClick={() => setView('topup')}
+                aria-pressed={isInApp}
                 className={`rounded-full px-3.5 py-1.5 transition ${
                   isInApp ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
                 }`}
@@ -347,6 +348,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
               </button>
               <button
                 onClick={() => setView('landing')}
+                aria-pressed={!isInApp}
                 className={`rounded-full px-3.5 py-1.5 transition ${
                   !isInApp ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
                 }`}

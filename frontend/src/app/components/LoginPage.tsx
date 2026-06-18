@@ -303,12 +303,14 @@ export function LoginPage({
                     onClick={() =>
                       setShowPassword(!showPassword)
                     }
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    aria-pressed={showPassword}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                   >
                     {showPassword ? (
-                      <EyeOff size={18} />
+                      <EyeOff size={18} aria-hidden="true" />
                     ) : (
-                      <Eye size={18} />
+                      <Eye size={18} aria-hidden="true" />
                     )}
                   </button>
                 </div>

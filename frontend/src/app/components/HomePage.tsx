@@ -173,7 +173,12 @@ function ModeChooserCard({ mode, onPick }: { mode: PresentationMode; onPick: () 
   const theme = getModeTheme(mode);
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Bắt đầu buổi luyện: ${type.name}`}
+      className="tc-focus"
       onClick={onPick}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } }}
       onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-6px)'; e.currentTarget.style.boxShadow = `0 26px 50px -16px ${theme.glow}`; e.currentTarget.style.borderColor = theme.accent; }}
       onMouseLeave={(e) => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = 'var(--tc-shadow-card)'; e.currentTarget.style.borderColor = 'var(--tc-border-soft)'; }}
       style={{ cursor: 'pointer', background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 22, padding: 28, boxShadow: 'var(--tc-shadow-card)', transition: 'all .25s var(--tc-ease-out)', position: 'relative', overflow: 'hidden' }}
