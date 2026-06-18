@@ -128,10 +128,11 @@ export function Footer({ onNavigate }: FooterProps) {
                 <input
                   type="email"
                   placeholder="Email của bạn"
+                  aria-label="Email nhận thông báo"
                   className="flex-1 min-w-0 px-3 py-2 bg-gray-800 text-white text-xs rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500 placeholder-gray-600"
                 />
-                <button className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors">
-                  <ArrowRight size={14} />
+                <button aria-label="Đăng ký nhận thông báo" className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors">
+                  <ArrowRight size={14} aria-hidden="true" />
                 </button>
               </div>
             </div>

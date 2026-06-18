@@ -42,7 +42,6 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
           {/* Logo */}
           <button
             onClick={() => onNavigate(isLoggedIn ? 'dashboard' : 'home')}
-            aria-label="ThesisCore — về trang chủ"
             className="flex items-center gap-2 flex-shrink-0"
           >
             <motion.div
