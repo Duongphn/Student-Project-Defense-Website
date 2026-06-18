@@ -159,6 +159,7 @@ function AppContent() {
 
   return (
     <div className="tc-mesh-bg tc-grain min-h-screen flex flex-col">
+      <a href="#main" className="tc-skip-link">Bỏ qua tới nội dung</a>
       {showHeader && (
         <Header
           activePage={visiblePage}
@@ -169,7 +170,7 @@ function AppContent() {
         />
       )}
 
-      <main className="flex-1">
+      <main id="main" className="flex-1">
         <AnimatePresence mode="wait">
           <motion.div
             key={visiblePage}
