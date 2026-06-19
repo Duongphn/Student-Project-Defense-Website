@@ -132,7 +132,7 @@ export function DefenseSetup({ onNavigate, onStarted }: DefenseSetupProps) {
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Phòng bảo vệ thử</h1>
           <p className="text-gray-500 mt-1">
-            Hội đồng ảo hỏi 3 câu — bạn trả lời bằng giọng nói, mỗi câu chỉ nói một lần.
+            Giảng viên và các bạn cùng lớp hỏi 3 câu — bạn trả lời bằng giọng nói, mỗi câu chỉ nói một lần.
           </p>
         </div>
 
@@ -163,7 +163,7 @@ export function DefenseSetup({ onNavigate, onStarted }: DefenseSetupProps) {
               </label>
               <SubjectSelector value={subject} onChange={setSubject} disabled={starting} />
               <p className="mt-1.5 text-xs text-gray-400">
-                Chọn ngành và mã môn để hội đồng ảo hỏi sát chuyên môn hơn. Bỏ trống nếu muốn câu hỏi chung.
+                Chọn ngành và mã môn để câu hỏi sát chuyên môn hơn. Bỏ trống nếu muốn câu hỏi chung.
               </p>
             </div>
 

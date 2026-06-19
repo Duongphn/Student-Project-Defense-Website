@@ -6,12 +6,18 @@ import { useAudioRecorder } from './useAudioRecorder';
 import { speakQuestion, cancelSpeech } from './tts';
 import type { DefenseQuestion } from './MockDefensePage';
 
-// 3 giám khảo cố định — câu hỏi i thuộc giám khảo i % 3.
-const JUDGES = [
-  { name: 'Chủ tịch hội đồng', initials: 'CT', color: 'from-blue-500 to-blue-700' },
-  { name: 'Ủy viên phản biện', initials: 'PB', color: 'from-purple-500 to-purple-700' },
-  { name: 'Thư ký hội đồng', initials: 'TK', color: 'from-teal-500 to-teal-700' },
-];
+// Bảo vệ thử mô phỏng buổi học trên lớp: người hỏi là giảng viên hoặc bạn cùng lớp.
+// Persona lấy theo `asker` mà backend (chế độ class_presentation) gắn cho mỗi câu;
+// thiếu asker thì mặc định là Giảng viên.
+const PERSONAS: Record<string, { initials: string; color: string }> = {
+  'Giảng viên': { initials: 'GV', color: 'from-blue-500 to-blue-700' },
+  'Bạn cùng lớp': { initials: 'B', color: 'from-purple-500 to-purple-700' },
+};
+
+function personaFor(asker?: string) {
+  const name = asker === 'Bạn cùng lớp' ? 'Bạn cùng lớp' : 'Giảng viên';
+  return { name, ...PERSONAS[name] };
+}
 
 type Stage = 'asking' | 'answering' | 'finishing';
 
@@ -31,8 +37,8 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
   const uploadsRef = useRef<Promise<unknown>[]>([]);
   const stoppingRef = useRef(false);
 
-  const judge = JUDGES[currentIndex % JUDGES.length];
   const question = questions[currentIndex];
+  const judge = personaFor(question.asker);
 
   // Giai đoạn hỏi: TTS đọc xong → tự bật thu âm + đồng hồ.
   useEffect(() => {
@@ -125,27 +131,28 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
           <div className="absolute inset-0 border-3 border-blue-100 rounded-full" />
           <div className="absolute inset-0 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
         </div>
-        <p className="text-gray-500 font-medium">Hội đồng đang chấm các câu trả lời...</p>
+        <p className="text-gray-500 font-medium">Đang chấm các câu trả lời...</p>
       </div>
     );
   }
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10">
-      {/* Hàng giám khảo */}
+      {/* Hàng người hỏi: 1 avatar / câu, theo vai trò giảng viên hoặc bạn cùng lớp */}
       <div className="flex justify-center gap-6 mb-8">
-        {JUDGES.map((j, i) => {
-          const active = i === currentIndex % JUDGES.length;
+        {questions.map((q, i) => {
+          const p = personaFor(q.asker);
+          const active = i === currentIndex;
           return (
-            <div key={j.name} className={`flex flex-col items-center gap-2 transition-opacity ${active ? '' : 'opacity-40'}`}>
+            <div key={i} className={`flex flex-col items-center gap-2 transition-opacity ${active ? '' : 'opacity-40'}`}>
               <div
-                className={`w-14 h-14 rounded-full bg-gradient-to-br ${j.color} text-white flex items-center justify-center font-bold ${
+                className={`w-14 h-14 rounded-full bg-gradient-to-br ${p.color} text-white flex items-center justify-center font-bold ${
                   active ? 'ring-4 ring-blue-200' : ''
                 }`}
               >
-                {j.initials}
+                {p.initials}
               </div>
-              <span className="text-xs text-gray-600 font-medium">{j.name}</span>
+              <span className="text-xs text-gray-600 font-medium">{p.name}</span>
             </div>
           );
         })}
@@ -171,7 +178,7 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
       {stage === 'asking' && (
         <div className="flex items-center justify-center gap-2 text-blue-600 font-medium py-6">
           <Volume2 className="animate-pulse" size={20} />
-          Hội đồng đang đặt câu hỏi...
+          {judge.name} đang đặt câu hỏi...
         </div>
       )}
 

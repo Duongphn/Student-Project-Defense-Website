@@ -29,7 +29,6 @@ type Tier = {
   priceSub?: string;
   credits: number;
   perCredit?: number;
-  validity?: string;
   description: string;
   features: string[];
   cta: string;
@@ -45,7 +44,6 @@ const tiers: Tier[] = [
     priceLabel: 'Miễn phí',
     priceSub: 'Khi tạo tài khoản mới',
     credits: 10,
-    validity: 'Có hiệu lực 7 ngày',
     description:
       'Tự động kích hoạt cho mọi tài khoản mới — dùng thử AI phân tích, Q&A và học từ vựng trước khi nạp tiền.',
     features: [
@@ -68,7 +66,6 @@ const tiers: Tier[] = [
       '15 credits',
       'AI phân tích nội dung + slide',
       '1 phiên Mock Defense bằng giọng nói',
-      'Hết hạn sau 30 ngày',
     ],
     cta: 'Mua gói Cấp Tốc',
     Icon: Zap,
@@ -86,7 +83,6 @@ const tiers: Tier[] = [
       '30 credits',
       'Tất cả tính năng AI',
       'Lưu lịch sử phân tích 30 ngày',
-      'Hết hạn sau 60 ngày',
     ],
     cta: 'Mua gói Tiêu Chuẩn',
     Icon: BookOpen,
@@ -127,7 +123,6 @@ const tiers: Tier[] = [
       'Phân tích Q&A theo từng thành viên',
       'Kho dữ liệu chung của nhóm',
       'Hỗ trợ kỹ thuật ưu tiên',
-      'Hết hạn sau 12 tháng',
     ],
     cta: 'Mua gói Nhóm',
     Icon: Users,
@@ -278,11 +273,11 @@ const usageRows: Array<{
 const faqs = [
   {
     q: 'Credits có hết hạn không?',
-    a: 'Có — mỗi gói có hạn riêng (Cấp Tốc 30 ngày, Tiêu Chuẩn 60 ngày, Student Pro 6 tháng, Nhóm 12 tháng). Hết hạn, số credits còn lại sẽ bị xoá.',
+    a: 'Không — credits không có thời gian hết hạn. Số credits bạn nạp sẽ luôn còn trong tài khoản cho đến khi dùng hết.',
   },
   {
     q: 'Mình có thể mua nhiều gói cùng lúc không?',
-    a: 'Được — credits từ các gói khác nhau sẽ cộng dồn vào số dư. Credits được trừ theo thứ tự gần hết hạn nhất trước.',
+    a: 'Được — credits từ các gói khác nhau sẽ cộng dồn vào số dư và dùng chung, không phân biệt gói nào.',
   },
   {
     q: 'Gói Trải nghiệm 10 credits có thể mua thêm không?',
@@ -407,7 +402,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
                 Tài khoản mới được tặng 10 credits miễn phí · Starter Pack
               </p>
               <p className="mt-0.5 text-[13px] leading-snug text-emerald-700">
-                Tự động kích hoạt khi bạn đăng nhập lần đầu — có hiệu lực 7 ngày, đủ trải nghiệm 1
+                Tự động kích hoạt khi bạn đăng nhập lần đầu — đủ trải nghiệm 1
                 lần AI + 1 phiên Q&A trước khi quyết định nạp credits.
               </p>
             </div>
@@ -743,9 +738,6 @@ function TierCard({
             >
               ≈ {vnd(tier.perCredit)}đ/credit
             </span>
-          )}
-          {tier.validity && (
-            <span className="font-mono text-[11.5px] text-gray-400">{tier.validity}</span>
           )}
         </div>
       </div>

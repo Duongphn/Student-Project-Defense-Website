@@ -26,6 +26,11 @@ const envSchema = z.object({
   MAX_VIDEO_DURATION_SECONDS: z.string().default('600'),
   MEDIA_ANALYSIS_TIMEOUT_MS: z.string().default('180000'),
   MEDIA_ANALYSIS_MODEL: z.string().default('gemini-2.5-flash'),
+  // Model cho tác vụ SINH nội dung từ tài liệu (sinh câu hỏi phản biện, sinh bộ từ vựng).
+  QUESTION_MODEL: z.string().default('gemini-2.5-flash'),
+  // Model cho tác vụ CHẤM điểm (phân tích/chấm tổng, chấm câu trả lời).
+  // Tách riêng để chỉnh chất lượng/chi phí từng tác vụ độc lập với media (MEDIA_ANALYSIS_MODEL).
+  GRADING_MODEL: z.string().default('gemini-2.5-flash'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
   GOOGLE_CLIENT_ID: z.string().optional(),

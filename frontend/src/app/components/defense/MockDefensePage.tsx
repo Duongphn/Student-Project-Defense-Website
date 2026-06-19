@@ -10,6 +10,7 @@ export interface DefenseQuestion {
   question: string;
   difficulty: string;
   category: string;
+  asker?: string;
 }
 
 export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) => void }) {
@@ -24,6 +25,7 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
       question: q.question,
       difficulty: q.difficulty,
       category: q.category,
+      asker: q.asker,
     })));
     setConfig(cfg);
     setPhase('room');

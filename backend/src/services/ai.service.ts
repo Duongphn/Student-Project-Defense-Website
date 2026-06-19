@@ -28,7 +28,12 @@ import { buildQaCriteriaScore, renderQaRubricBlock } from '../utils/qaGrading';
 import { ApiError } from '../utils/ApiError';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-const MODEL = env.MEDIA_ANALYSIS_MODEL;
+// Sinh nội dung từ tài liệu (câu hỏi phản biện, bộ từ vựng).
+const QUESTION_MODEL = env.QUESTION_MODEL;
+// Chấm điểm (phân tích/chấm tổng, chấm câu trả lời).
+const GRADING_MODEL = env.GRADING_MODEL;
+// Tác vụ multimodal (audio/video) — ưu tiên model nhanh/rẻ.
+const MEDIA_MODEL = env.MEDIA_ANALYSIS_MODEL;
 const MAX_DOC_CHARS = 150_000;
 const MAX_GRADE_DOC_CHARS = 50_000;
 
@@ -201,6 +206,8 @@ export class AIService {
 6. ${noVideo ? 'NO VIDEO uploaded — still fill the performance criteria with notes about "no video evidence" but the system will skip the performance section automatically. Do NOT invent performance scores.' : 'Video evidence is provided — score performance from media metrics.'}
 7. For EVERY criterion return {key, evidence, reasoning, score 0-10}. The "key" MUST match a rubric key. Do NOT return section totals or an overall score — the system computes those.
 8. strengths/improvements/suggestions: each item is {point, evidence} grounded in the document.
+9. LANGUAGE: Write ALL evaluative text in Vietnamese — every strengths/improvements/suggestions "point", every "evidence", "reasoning", "note", "overallComment", and "selfCheck" field. Use Vietnamese regardless of the document's language. Quoted snippets copied verbatim from the document may stay in their original language.
+10. TONE: Write like a warm, supportive mentor talking directly to the student — friendly, encouraging, and easy to understand. Address the student naturally (e.g. "Bạn đã..."), avoid cold/robotic or overly academic jargon, and explain in plain language. When pointing out weaknesses, be gentle and constructive: acknowledge effort first, then suggest concrete next steps so the feedback feels helpful rather than harsh. Keep it human-to-human, never preachy.
 
 FILE CONTEXT:
 - File name: ${safeName}
@@ -227,7 +234,7 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
 
     const response = await withRetry(() =>
       ai.models.generateContent({
-        model: MODEL,
+        model: GRADING_MODEL,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -337,7 +344,8 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
     const askerInstruction = wantAsker
       ? `\nEACH question must include "asker": either "Bạn cùng lớp" or "Giảng viên". Aim for a roughly even split. ` +
         `"Bạn cùng lớp" questions are curious/clarifying (examples, "vì sao chọn cách này", real-world links). ` +
-        `"Giảng viên" questions are sharper (assumptions, limitations, rigor, data sources).`
+        `"Giảng viên" questions are sharper (assumptions, limitations, rigor, data sources). ` +
+        `The "question" text MUST start directly with the actual question — do NOT prepend a speaker label such as "Giảng viên muốn hỏi," or "Bạn cùng lớp muốn hỏi,". Identify the speaker ONLY via the "asker" field, never inside the question text.`
       : '';
 
     const rolePrompt: Record<PresentationMode, string> = {
@@ -381,7 +389,7 @@ ${textForPrompt}
     const callModel = async (avoid: string[] = []) => {
       const resp = await withRetry(() =>
         ai.models.generateContent({
-          model: MODEL,
+          model: QUESTION_MODEL,
           contents: buildPrompt(avoid),
           config: { responseMimeType: 'application/json', responseSchema: questionSchema as any },
         }),
@@ -462,7 +470,7 @@ Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return 
 
     const response = await withRetry(() =>
       ai.models.generateContent({
-        model: MODEL,
+        model: GRADING_MODEL,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -524,7 +532,7 @@ Write aiFeedback and all delivery comments in Vietnamese. Do NOT return an overa
 
     const response = await withRetry(() =>
       ai.models.generateContent({
-        model: MODEL,
+        model: MEDIA_MODEL,
         contents: [
           { inlineData: { mimeType, data: audio.toString('base64') } },
           { text: prompt },
@@ -584,7 +592,7 @@ Trả JSON khớp schema được cung cấp.`;
 
     const response = await withRetry(() =>
       ai.models.generateContent({
-        model: MODEL,
+        model: QUESTION_MODEL,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -648,6 +656,18 @@ function rebalanceAskers<T extends { asker?: Asker }>(questions: T[]): T[] {
   return questions;
 }
 
+// AI thỉnh thoảng nhét tiền tố người nói vào đầu câu hỏi ("Giảng viên muốn hỏi, …")
+// lệch với field asker. Cắt tiền tố đó đi, người hỏi chỉ thể hiện qua asker.
+function stripSpeakerPrefix(question: string): string {
+  const stripped = question.replace(
+    /^\s*(?:Giảng viên|Bạn cùng lớp)\s+(?:muốn hỏi|xin hỏi|hỏi|đặt câu hỏi|thắc mắc)\s*[,:]?\s*/iu,
+    '',
+  );
+  if (stripped === question) return question.trim();
+  const trimmed = stripped.trim();
+  return trimmed ? trimmed.charAt(0).toUpperCase() + trimmed.slice(1) : question.trim();
+}
+
 function processQuestions(
   raw: { quote?: string; question: string; difficulty: QuestionDifficulty; category: string; asker?: Asker }[],
   documentText: string,
@@ -667,7 +687,7 @@ function processQuestions(
     return {
       quote: q.quote || '',
       quoteVerified,
-      question: q.question.trim(),
+      question: stripSpeakerPrefix(q.question),
       difficulty: normalizeDifficulty(q.difficulty),
       category,
       asker: q.asker ? normalizeAsker(q.asker) : undefined,
