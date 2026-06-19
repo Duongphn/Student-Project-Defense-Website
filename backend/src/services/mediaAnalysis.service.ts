@@ -148,6 +148,8 @@ Rules:
 - Speech, visual, and eye-contact/gaze values are estimates. Do not overstate certainty.
 - If audio is missing, face is not visible, lighting is poor, or quality is too low, use warnings and leave uncertain fields absent.
 - If the video appears longer than ${env.MAX_VIDEO_DURATION_SECONDS} seconds, add a warning about the configured duration guideline.
+- LANGUAGE: Write ALL qualitative comments and warnings in Vietnamese — every "*Comment" field, "pauseRate", "attentionConsistency", "limitations", and "warnings" entry. Keep the verbatim "transcript" in its original spoken language.
+- TONE: Write qualitative comments like a warm, supportive coach talking directly to the student — friendly, encouraging, and in plain language. Address the student naturally (e.g. "Bạn nói..."), avoid cold/robotic phrasing, and when noting something to improve, be gentle and give a concrete, actionable tip.
 
 File name: ${documentName}
 

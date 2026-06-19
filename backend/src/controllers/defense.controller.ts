@@ -36,11 +36,14 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
   const subjectContext = getSubjectContext(majorId, subjectId);
   const subjectLabel = getSubjectLabel(majorId, subjectId);
 
+  // Bảo vệ thử mô phỏng buổi học trên lớp: người hỏi là giảng viên + bạn cùng lớp
+  // (chế độ class_presentation), câu hỏi dễ hiểu và ở mức dễ — không phải kiểu hội
+  // đồng bảo vệ đồ án căng thẳng. Cố định bất kể presentationMode của user.
   const questions = await AIService.generateQuestions(
     doc,
     DEFENSE_QUESTION_COUNT,
-    'mixed',
-    req.user!.presentationMode || 'thesis_defense',
+    'easy',
+    'class_presentation',
     latestAnalysis,
     subjectContext,
     language,

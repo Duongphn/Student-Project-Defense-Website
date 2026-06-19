@@ -14,7 +14,6 @@ export interface UserProfile {
   avatar?: string;
   streak: number;
   credits: number;
-  starterExpiresAt?: string;
   isAdmin?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -130,7 +129,6 @@ function mapUser(raw: any): UserProfile {
     avatar: raw.avatar || '',
     streak: raw.streak || 0,
     credits: typeof raw.credits === 'number' ? raw.credits : 10,
-    starterExpiresAt: raw.starterExpiresAt,
     isAdmin: raw.isAdmin || false,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
