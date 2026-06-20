@@ -33,6 +33,12 @@ export function trackError(statusCode: number, message: string, endpoint: string
   }
 }
 
+// Escape regex metacharacters so a user-supplied search term is matched
+// literally — chống ReDoS (vd "(a+)+$") và tránh match ngoài ý muốn.
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 type Period = 'today' | 'week' | 'month' | 'all';
 
 function getPeriodStart(period: Period): Date | null {
@@ -106,10 +112,11 @@ export class AdminService {
     const filter: any = { isAdmin: { $ne: true } };
 
     if (search) {
+      const safe = escapeRegExp(search);
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { university: { $regex: search, $options: 'i' } },
+        { name: { $regex: safe, $options: 'i' } },
+        { email: { $regex: safe, $options: 'i' } },
+        { university: { $regex: safe, $options: 'i' } },
       ];
     }
     if (status === 'active') filter.isLocked = { $ne: true };

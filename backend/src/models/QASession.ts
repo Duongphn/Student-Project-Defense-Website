@@ -115,4 +115,8 @@ const qaSessionSchema = new Schema<IQASession>(
   { timestamps: true }
 );
 
+// Compound index cho truy vấn list/thống kê nóng: lọc theo userId (+ sessionKind ở
+// QA Simulator) rồi sort theo thời gian. Phủ getSessions/getDocumentQAScore/dashboard.
+qaSessionSchema.index({ userId: 1, sessionKind: 1, createdAt: -1 });
+
 export const QASession = mongoose.model<IQASession>('QASession', qaSessionSchema);
