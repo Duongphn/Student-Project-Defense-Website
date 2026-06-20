@@ -74,6 +74,7 @@ export interface IAnalysisResult extends MongoDocument {
   documentId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   presentationMode?: 'thesis_defense' | 'class_presentation' | 'competition';
+  feedbackLanguage?: 'vi' | 'en';
   majorId?: string;
   subjectId?: string;
   subjectLabel?: string;
@@ -131,6 +132,7 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
     documentId: { type: Schema.Types.ObjectId, ref: 'Document', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     presentationMode: { type: String, enum: ['thesis_defense', 'class_presentation', 'competition'] },
+    feedbackLanguage: { type: String, enum: ['vi', 'en'], default: 'vi' },
     majorId: { type: String },
     subjectId: { type: String },
     subjectLabel: { type: String },

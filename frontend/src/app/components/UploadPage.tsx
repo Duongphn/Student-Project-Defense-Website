@@ -12,6 +12,7 @@ import { EmptyState } from '@/app/components/EmptyState';
 import { documentAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
+import { FeedbackLanguageToggle, FeedbackLanguage } from '@/app/components/FeedbackLanguageToggle';
 import { notify } from '@/app/lib/notify';
 
 interface UploadPageProps {
@@ -78,6 +79,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>({});
   const [subject, setSubject] = useState<SubjectSelection>({});
+  const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Mounted guard: poll loop can run up to ~5 min, so bail out if user navigates away.
@@ -171,7 +173,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'analyzing' } : f)));
 
     try {
-      await documentAPI.analyze(id, subject); // 202: phan tich chay nen, polling de cho done/error
+      await documentAPI.analyze(id, subject, feedbackLanguage); // 202: phan tich chay nen, polling de cho done/error
       const finalStatus = await pollDocumentStatus(id);
       if (finalStatus === 'error') {
         throw new Error('Server bao loi trong qua trinh phan tich');
@@ -309,6 +311,15 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       <Reveal preset="fadeUp" className="mb-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
         <p className="text-sm font-medium text-gray-700 mb-3">Ngành / Môn học (tùy chọn)</p>
         <SubjectSelector value={subject} onChange={setSubject} disabled={Boolean(activeAnalysisId)} />
+        <div className="mt-4 border-t border-gray-100 pt-4">
+          <p className="text-sm font-medium text-gray-700 mb-3">Ngôn ngữ nhận xét</p>
+          <FeedbackLanguageToggle
+            value={feedbackLanguage}
+            onChange={setFeedbackLanguage}
+            disabled={Boolean(activeAnalysisId)}
+            hint="Nhận xét AI sẽ được viết bằng ngôn ngữ này."
+          />
+        </div>
       </Reveal>
 
       {/* File list */}
