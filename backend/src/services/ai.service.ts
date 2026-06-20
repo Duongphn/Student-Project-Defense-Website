@@ -656,10 +656,15 @@ function normalizeDifficulty(value: unknown): QuestionDifficulty {
 }
 
 function splitDifficulty(count: number) {
-  // 30/40/30 nhưng round để tổng đúng count.
+  if (count <= 0) return { easy: 0, medium: 0, hard: 0 };
+  // Với count nhỏ, ép tổng = count (tránh easy+hard>count khi round + Math.max(1,…)
+  // làm prompt tự mâu thuẫn, vd count=1 nhưng yêu cầu "1 easy + 1 hard").
+  if (count === 1) return { easy: 0, medium: 1, hard: 0 };
+  if (count === 2) return { easy: 1, medium: 0, hard: 1 };
+  // 30/40/30 — với count>=3, easy+hard ≈ 0.6·count ≤ count nên medium luôn ≥ 0.
   const easy = Math.max(1, Math.round(count * 0.3));
   const hard = Math.max(1, Math.round(count * 0.3));
-  const medium = Math.max(0, count - easy - hard);
+  const medium = count - easy - hard;
   return { easy, medium, hard };
 }
 

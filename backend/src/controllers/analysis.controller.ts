@@ -64,8 +64,8 @@ async function processAnalysisJob(
     doc.analysisStartedAt = undefined;
     await doc.save();
 
-    // Chỉ trừ credit khi phân tích thành công (đã lưu doc).
-    await creditService.charge(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+    // Credit đã được reserve ở analyzeDocument TRƯỚC khi job chạy — không trừ lại ở đây
+    // (tránh double-spend). Job thất bại sẽ refund ở nhánh catch.
 
     await Activity.create({
       userId,
@@ -75,6 +75,8 @@ async function processAnalysisJob(
     });
   } catch (error) {
     logger.error({ err: error, documentId: docId }, '[analyze] Job failed');
+    // Phân tích thất bại → hoàn lại credit đã reserve.
+    await creditService.refund(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
     await DocumentModel.findByIdAndUpdate(docId, { status: 'error', analysisStartedAt: undefined }).catch((err) => {
       logger.error({ err, documentId: docId }, '[analyze] Failed to mark document as error after job failure');
     });
@@ -99,6 +101,17 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   // Chặn sớm nếu không đủ credit — tránh claim doc & tốn lượt AI.
   creditService.assertSufficient(req.user!, CREDIT_COSTS.ANALYZE_DOCUMENT);
 
+  const isAdmin = !!req.user!.isAdmin;
+  // Reserve credit NGUYÊN TỬ TRƯỚC khi claim doc/chạy job — chặn double-spend khi 2
+  // request song song (vd 2 doc khác nhau, vừa đủ cho 1): chỉ request trừ được mới chạy.
+  // Refund nếu claim thất bại; job thất bại cũng refund (xem processAnalysisJob).
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.ANALYZE_DOCUMENT}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
+
   // Atomic claim: cho phép start nếu doc KHÔNG ở 'analyzing', HOẶC analyzing đã quá lâu
   // (job cũ coi như chết). Tránh race khi user click 2 lần hoặc 2 tab cùng request.
   const stuckCutoff = new Date(Date.now() - STUCK_TIMEOUT_MS);
@@ -115,7 +128,8 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
     { new: true }
   );
   if (!doc) {
-    // Doc không tồn tại HOẶC đang được phân tích (chưa quá timeout)
+    // Claim thất bại (doc không tồn tại HOẶC đang phân tích) → hoàn lại credit đã reserve.
+    await creditService.refund(req.user!._id, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
     const existing = await DocumentModel.findOne({ _id: req.params.id, userId: req.user!._id });
     if (!existing) throw ApiError.notFound('Tai lieu khong ton tai');
     throw ApiError.conflict('Tai lieu dang duoc phan tich');
@@ -130,7 +144,7 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   // Fire-and-forget. HTTP request trả về ngay; FE polling status qua GET /:id.
   // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing'.
   // Khi scale lớn cần queue persistent (BullMQ + Redis).
-  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, !!req.user!.isAdmin, {
+  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, isAdmin, {
     majorId,
     subjectId,
     subjectLabel,

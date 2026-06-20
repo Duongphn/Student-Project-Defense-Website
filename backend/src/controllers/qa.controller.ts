@@ -48,35 +48,46 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
   const subjectContext = getSubjectContext(majorId, subjectId);
   const subjectLabel = getSubjectLabel(majorId, subjectId);
 
-  const questions = await AIService.generateQuestions(
-    doc,
-    count,
-    difficulty,
-    req.user!.presentationMode || 'thesis_defense',
-    latestAnalysis,
-    subjectContext,
-    language,
-  );
-  if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi luyen Q&A');
+  // Reserve credit NGUYÊN TỬ trước khi gọi AI — chặn double-spend khi 2 request song song.
+  const isAdmin = !!req.user!.isAdmin;
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.GENERATE_QA, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.GENERATE_QA}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
 
-  const session = await QASession.create({
-    userId: req.user!._id,
-    documentId: doc._id,
-    ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
-    language,
-    questions,
-    totalQuestions: questions.length,
-    averageScore: 0,
-    excellentCount: 0,
-    ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
-  });
+  let session;
+  try {
+    const questions = await AIService.generateQuestions(
+      doc,
+      count,
+      difficulty,
+      req.user!.presentationMode || 'thesis_defense',
+      latestAnalysis,
+      subjectContext,
+      language,
+    );
+    if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi luyen Q&A');
 
-  const creditsRemaining = await creditService.charge(
-    req.user!._id,
-    CREDIT_COSTS.GENERATE_QA,
-    !!req.user!.isAdmin
-  );
-  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining } });
+    session = await QASession.create({
+      userId: req.user!._id,
+      documentId: doc._id,
+      ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
+      language,
+      questions,
+      totalQuestions: questions.length,
+      averageScore: 0,
+      excellentCount: 0,
+      ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
+    });
+  } catch (err) {
+    // AI/lưu thất bại sau khi đã reserve → hoàn lại credit.
+    await creditService.refund(req.user!._id, CREDIT_COSTS.GENERATE_QA, isAdmin);
+    throw err;
+  }
+
+  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining: reservation.balance } });
 });
 
 export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -99,28 +110,45 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
     : await DocumentModel.findOne({ userId: req.user!._id }).sort({ createdAt: -1 });
   const grading = await AIService.gradeAnswer(question, answer, doc, session.language || 'vi');
 
-  session.questions[questionIndex].userAnswer = answer;
-  session.questions[questionIndex].aiScore = grading.aiScore;
-  session.questions[questionIndex].criteria = grading.criteria;
-  session.questions[questionIndex].aiFeedback = grading.aiFeedback;
-  session.questions[questionIndex].betterAnswer = grading.betterAnswer;
-
-  const answeredQuestions = session.questions.filter((q) => q.userAnswer !== '');
-  session.averageScore = parseFloat(
-    (answeredQuestions.reduce((sum, q) => sum + q.aiScore, 0) / answeredQuestions.length).toFixed(1)
+  // Ghi kết quả NGUYÊN TỬ cho đúng câu này. Tránh lost-update khi nhiều câu được
+  // trả lời song song: `session.save()` cũ ghi đè cả document → mất câu của request
+  // chạy đồng thời. (mirror defense.controller.submitDefenseAnswer.)
+  await QASession.updateOne(
+    { _id: session._id },
+    {
+      $set: {
+        [`questions.${questionIndex}.userAnswer`]: answer,
+        [`questions.${questionIndex}.aiScore`]: grading.aiScore,
+        [`questions.${questionIndex}.criteria`]: grading.criteria,
+        [`questions.${questionIndex}.aiFeedback`]: grading.aiFeedback,
+        [`questions.${questionIndex}.betterAnswer`]: grading.betterAnswer,
+      },
+    },
   );
-  session.answeredCount = answeredQuestions.length;
-  session.excellentCount = answeredQuestions.filter((q) => q.aiScore >= 8).length;
 
-  await session.save();
+  // Tính lại thống kê từ bản mới nhất (không dựa snapshot cũ trong RAM).
+  const fresh = await QASession.findById(session._id);
+  const answeredQuestions = (fresh?.questions || []).filter((q) => q.userAnswer !== '');
+  let averageScore = 0;
+  let excellentCount = 0;
+  if (fresh) {
+    averageScore = parseFloat(
+      (answeredQuestions.reduce((sum, q) => sum + q.aiScore, 0) / Math.max(answeredQuestions.length, 1)).toFixed(1)
+    );
+    excellentCount = answeredQuestions.filter((q) => q.aiScore >= 8).length;
+    fresh.averageScore = averageScore;
+    fresh.answeredCount = answeredQuestions.length;
+    fresh.excellentCount = excellentCount;
+    await fresh.save();
 
-  if (answeredQuestions.length === session.totalQuestions) {
-    await Activity.create({
-      userId: req.user!._id,
-      action: 'Hoan thanh bai luyen Q&A',
-      detail: `Diem: ${session.averageScore}/10 - ${session.excellentCount}/${session.totalQuestions} cau xuat sac`,
-      type: 'qa',
-    });
+    if (answeredQuestions.length === fresh.totalQuestions) {
+      await Activity.create({
+        userId: req.user!._id,
+        action: 'Hoan thanh bai luyen Q&A',
+        detail: `Diem: ${averageScore}/10 - ${excellentCount}/${fresh.totalQuestions} cau xuat sac`,
+        type: 'qa',
+      });
+    }
   }
 
   res.json({
@@ -128,10 +156,10 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
     data: {
       grading,
       sessionStats: {
-        averageScore: session.averageScore,
+        averageScore,
         answeredCount: answeredQuestions.length,
-        totalQuestions: session.totalQuestions,
-        excellentCount: session.excellentCount,
+        totalQuestions: fresh?.totalQuestions ?? session.totalQuestions,
+        excellentCount,
       },
     },
   });
@@ -195,4 +223,3 @@ export const getDocumentQAScore = asyncHandler(async (req: AuthRequest, res: Res
     },
   });
 });
-

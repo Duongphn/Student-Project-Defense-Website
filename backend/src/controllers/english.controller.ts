@@ -306,39 +306,53 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
     });
   }
 
-  // Generate vocabulary and phrases from document text
-  const { vocabulary, phrases } = await AIService.generateEnglishFromDocument(text);
+  // Reserve credit NGUYÊN TỬ trước khi gọi AI — chặn double-spend khi 2 request song song.
+  // (Đặt SAU check text<200 để path 422 không bao giờ bị trừ tiền.)
+  const isAdmin = !!req.user!.isAdmin;
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.GENERATE_ENGLISH_SET, isAdmin);
+  if (!reservation.ok) {
+    return res.status(402).json({
+      success: false,
+      message: `Không đủ credit: cần ${CREDIT_COSTS.GENERATE_ENGLISH_SET}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`,
+    });
+  }
 
   // Upsert the result — use $set to avoid full-document replacement stripping createdAt
   let set;
   try {
-    set = await DocumentEnglishSet.findOneAndUpdate(
-      { documentId },
-      { $set: { userId: req.user!._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-  } catch (err: any) {
-    // Concurrent force-calls can both miss the existing doc and race the upsert against
-    // the unique documentId index. On duplicate-key, the other call already created it —
-    // re-read and return that instead of surfacing E11000 as a 500.
-    if (err?.code === 11000) {
-      const existingSet = await DocumentEnglishSet.findOne({ documentId });
-      if (existingSet) return res.json({ success: true, data: existingSet });
+    const { vocabulary, phrases } = await AIService.generateEnglishFromDocument(text);
+    try {
+      set = await DocumentEnglishSet.findOneAndUpdate(
+        { documentId },
+        { $set: { userId: req.user!._id, documentId, sourceName: document.name, vocabulary, phrases, generatedAt: new Date() } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    } catch (err: any) {
+      // Concurrent force-calls can both miss the existing doc and race the upsert against
+      // the unique documentId index. On duplicate-key, the other call already created it —
+      // re-read and return that instead of surfacing E11000 as a 500.
+      if (err?.code === 11000) {
+        const existingSet = await DocumentEnglishSet.findOne({ documentId });
+        if (existingSet) {
+          // Thua race với force-call song song → không tính phí cho kết quả đã có sẵn.
+          await creditService.refund(req.user!._id, CREDIT_COSTS.GENERATE_ENGLISH_SET, isAdmin);
+          return res.json({ success: true, data: existingSet });
+        }
+      }
+      throw err;
     }
+
+    await Activity.create({
+      userId: req.user!._id,
+      action: `Sinh từ vựng tiếng Anh từ tài liệu "${document.name}"`,
+      detail: `${vocabulary.length} từ vựng · ${phrases.length} mẫu câu`,
+      type: 'english',
+    });
+  } catch (err) {
+    // AI/lưu thất bại sau khi đã reserve → hoàn lại credit.
+    await creditService.refund(req.user!._id, CREDIT_COSTS.GENERATE_ENGLISH_SET, isAdmin);
     throw err;
   }
 
-  await Activity.create({
-    userId: req.user!._id,
-    action: `Sinh từ vựng tiếng Anh từ tài liệu "${document.name}"`,
-    detail: `${vocabulary.length} từ vựng · ${phrases.length} mẫu câu`,
-    type: 'english',
-  });
-
-  const creditsRemaining = await creditService.charge(
-    req.user!._id,
-    CREDIT_COSTS.GENERATE_ENGLISH_SET,
-    !!req.user!.isAdmin
-  );
-  res.json({ success: true, data: { ...set.toObject(), creditsRemaining } });
+  res.json({ success: true, data: { ...set.toObject(), creditsRemaining: reservation.balance } });
 });

@@ -36,40 +36,51 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
   const subjectContext = getSubjectContext(majorId, subjectId);
   const subjectLabel = getSubjectLabel(majorId, subjectId);
 
-  // Bảo vệ thử mô phỏng buổi học trên lớp: người hỏi là giảng viên + bạn cùng lớp
-  // (chế độ class_presentation), câu hỏi dễ hiểu và ở mức dễ — không phải kiểu hội
-  // đồng bảo vệ đồ án căng thẳng. Cố định bất kể presentationMode của user.
-  const questions = await AIService.generateQuestions(
-    doc,
-    DEFENSE_QUESTION_COUNT,
-    'easy',
-    'class_presentation',
-    latestAnalysis,
-    subjectContext,
-    language,
-  );
-  if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi bao ve thu');
+  // Reserve credit NGUYÊN TỬ trước khi gọi AI — chặn double-spend khi 2 request song song.
+  const isAdmin = !!req.user!.isAdmin;
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.START_DEFENSE, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.START_DEFENSE}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
 
-  const session = await QASession.create({
-    userId: req.user!._id,
-    documentId: doc._id,
-    ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
-    sessionKind: 'mock_defense',
-    language,
-    timePerQuestion,
-    ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
-    questions: questions.map((q) => ({ ...q, gradingStatus: 'pending' })),
-    totalQuestions: questions.length,
-    averageScore: 0,
-    excellentCount: 0,
-  });
+  let session;
+  try {
+    // Bảo vệ thử mô phỏng buổi học trên lớp: người hỏi là giảng viên + bạn cùng lớp
+    // (chế độ class_presentation), câu hỏi dễ hiểu và ở mức dễ — không phải kiểu hội
+    // đồng bảo vệ đồ án căng thẳng. Cố định bất kể presentationMode của user.
+    const questions = await AIService.generateQuestions(
+      doc,
+      DEFENSE_QUESTION_COUNT,
+      'easy',
+      'class_presentation',
+      latestAnalysis,
+      subjectContext,
+      language,
+    );
+    if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi bao ve thu');
 
-  const creditsRemaining = await creditService.charge(
-    req.user!._id,
-    CREDIT_COSTS.START_DEFENSE,
-    !!req.user!.isAdmin
-  );
-  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining } });
+    session = await QASession.create({
+      userId: req.user!._id,
+      documentId: doc._id,
+      ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
+      sessionKind: 'mock_defense',
+      language,
+      timePerQuestion,
+      ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
+      questions: questions.map((q) => ({ ...q, gradingStatus: 'pending' })),
+      totalQuestions: questions.length,
+      averageScore: 0,
+      excellentCount: 0,
+    });
+  } catch (err) {
+    // AI/lưu thất bại sau khi đã reserve → hoàn lại credit.
+    await creditService.refund(req.user!._id, CREDIT_COSTS.START_DEFENSE, isAdmin);
+    throw err;
+  }
+
+  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining: reservation.balance } });
 });
 
 export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Response) => {

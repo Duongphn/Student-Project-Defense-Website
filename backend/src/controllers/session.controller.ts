@@ -201,13 +201,16 @@ export const deleteSession = asyncHandler(async (req: AuthRequest, res: Response
   const docs = await DocumentModel.find({ userId, sessionId: session._id });
   const docIds = docs.map((d) => d._id);
 
-  // Remove physical files (best-effort), then analyses, QA, docs, and the session.
-  for (const d of docs) {
-    try {
-      const p = resolveUploadedFilePath(d.fileUrl);
-      if (fs.existsSync(p)) fs.unlinkSync(p);
-    } catch { /* ignore */ }
-  }
+  // Remove physical files (best-effort, async để không chặn event loop), then
+  // analyses, QA, docs, and the session.
+  await Promise.all(
+    docs.map(async (d) => {
+      try {
+        const p = resolveUploadedFilePath(d.fileUrl);
+        await fs.promises.unlink(p);
+      } catch { /* file thiếu/đường dẫn không hợp lệ — bỏ qua */ }
+    })
+  );
   await AnalysisResult.deleteMany({ userId, documentId: { $in: docIds } });
   await QASession.deleteMany({ userId, sessionId: session._id });
   await DocumentModel.deleteMany({ userId, sessionId: session._id });
