@@ -111,6 +111,19 @@ app.use((err: any, _req: any, _res: any, next: any) => {
 // Error handler
 app.use(errorHandler);
 
+// Global safety net: log + report mọi rejection/exception lọt ra ngoài handler
+// (vd job fire-and-forget `void processAnalysisJob(...)` hoặc setInterval reaper) thay
+// vì để Node chỉ in cảnh báo rồi có thể crash im lặng. Không tự exit ở unhandledRejection
+// để một lỗi không nghiêm trọng không làm sập cả server.
+process.on('unhandledRejection', (reason) => {
+  logger.error({ err: reason }, 'Unhandled promise rejection');
+  if (env.SENTRY_DSN) Sentry.captureException(reason);
+});
+process.on('uncaughtException', (err) => {
+  logger.fatal({ err }, 'Uncaught exception');
+  if (env.SENTRY_DSN) Sentry.captureException(err);
+});
+
 // Start server
 const PORT = parseInt(env.PORT);
 

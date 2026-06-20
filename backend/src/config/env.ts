@@ -44,6 +44,11 @@ const envSchema = z.object({
   PAYOS_CHECKSUM_KEY: z.string().optional(),
   NODE_ENV: z.string().default('development'),
   LOG_LEVEL: z.string().default('info'),
+}).refine((e) => e.JWT_SECRET !== e.JWT_REFRESH_SECRET, {
+  // Nếu hai secret trùng nhau, một refresh token (payload chỉ có {userId}, không có
+  // tokenVersion) có thể bị dùng như access token cho user tokenVersion=0. Ép khác nhau.
+  message: 'JWT_SECRET và JWT_REFRESH_SECRET phải khác nhau. Generate riêng từng cái bằng crypto.randomBytes.',
+  path: ['JWT_REFRESH_SECRET'],
 });
 
 const parsed = envSchema.safeParse(process.env);

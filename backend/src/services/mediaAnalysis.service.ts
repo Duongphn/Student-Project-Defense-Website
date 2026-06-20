@@ -262,8 +262,13 @@ export class MediaAnalysisService {
           'Video media analysis'
         );
 
-        const rawText = response.text || '{}';
-        return normalizeMediaAnalysisPayload(JSON.parse(rawText));
+        // Phòng trường hợp model bọc JSON trong markdown fence dù prompt cấm — lột bỏ
+        // trước khi parse để không mất cả phân tích chỉ vì ```json ... ```.
+        const rawText = (response.text || '{}').trim();
+        const cleaned = rawText.startsWith('```')
+          ? rawText.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim()
+          : rawText;
+        return normalizeMediaAnalysisPayload(JSON.parse(cleaned));
       } finally {
         try {
           await ai.files.delete({ name: uploadedFile.name });

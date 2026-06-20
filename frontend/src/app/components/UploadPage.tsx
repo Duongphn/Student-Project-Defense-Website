@@ -71,6 +71,23 @@ const fileTypeConfig = {
   },
 };
 
+// Khớp giới hạn backend (MAX_FILE_SIZE 500MB + ALLOWED_EXTENSIONS) để chặn sớm
+// phía client — tránh upload file sai/quá lớn rồi mới bị server từ chối.
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+const ACCEPTED_EXTENSIONS = ['.ppt', '.pptx', '.pdf', '.mp4', '.avi', '.mov', '.txt', '.doc', '.docx'];
+
+function validateFile(file: File): string | null {
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
+  if (!ACCEPTED_EXTENSIONS.includes(ext)) {
+    return `Định dạng ${ext || 'file này'} không được hỗ trợ. Cho phép: ${ACCEPTED_EXTENSIONS.join(', ')}.`;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return `File vượt quá dung lượng cho phép (tối đa 500 MB).`;
+  }
+  return null;
+}
+
 export function UploadPage({ onNavigate }: UploadPageProps) {
   const { refreshUser } = useAuth();
   const [files, setFiles] = useState<UploadedFile[]>([]);
@@ -112,11 +129,20 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     }
   };
 
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
+  const handleUploadClick = (accept?: string) => {
+    if (fileInputRef.current) {
+      // Áp accept theo loại card được bấm (mặc định nhận mọi định dạng hỗ trợ).
+      fileInputRef.current.accept = accept || ACCEPTED_EXTENSIONS.join(',');
+      fileInputRef.current.click();
+    }
   };
 
   const processUpload = async (file: File) => {
+    const validationError = validateFile(file);
+    if (validationError) {
+      notify.error(null, validationError);
+      return;
+    }
     try {
       const uploaded = await documentAPI.upload(file);
       const newFile: UploadedFile = {
@@ -242,9 +268,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
             aria-label={`${cfg.label} — chọn file để tải lên`}
             className={`bg-white rounded-2xl border-2 ${cfg.border} p-6 text-center group hover:shadow-lg transition-all cursor-pointer relative overflow-hidden tc-focus`}
             whileHover={{ y: -4, scale: 1.01 }}
-            onClick={handleUploadClick}
+            onClick={() => handleUploadClick(cfg.accept)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleUploadClick(); }
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleUploadClick(cfg.accept); }
             }}
           >
             <div className={`absolute inset-0 bg-gradient-to-br ${cfg.gradient} opacity-0 group-hover:opacity-5 transition-opacity`} />

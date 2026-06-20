@@ -159,7 +159,7 @@ export class DocumentTextExtractor {
     let parser: any;
 
     try {
-      const dataBuffer = fs.readFileSync(filePath);
+      const dataBuffer = await fs.promises.readFile(filePath);
       parser = new PDFParse({ data: dataBuffer });
       const data = await parser.getText();
       // v2 appends "-- N of M --" page separators to text; drop them so the AI sees
@@ -234,7 +234,7 @@ export class DocumentTextExtractor {
 
   private static async extractTxt(filePath: string): Promise<ExtractedDocumentContent> {
     try {
-      const plainText = normalizeText(fs.readFileSync(filePath, 'utf8'));
+      const plainText = normalizeText(await fs.promises.readFile(filePath, 'utf8'));
       return {
         plainText,
         sourceType: 'txt',

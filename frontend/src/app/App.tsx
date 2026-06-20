@@ -107,7 +107,13 @@ function AppContent() {
   };
 
   const requestedPage = getPageFromPath(browserPath, isLoggedIn);
-  const visiblePage: PageType = !isLoggedIn && PROTECTED_PAGES.includes(requestedPage) ? 'login' : requestedPage;
+  const visiblePage: PageType = (() => {
+    if (!isLoggedIn && PROTECTED_PAGES.includes(requestedPage)) return 'login';
+    // Trang admin chỉ dành cho admin; backend đã chặn data (403) nhưng vẫn ẩn khung
+    // admin với user thường để không vỡ UX (hiện trang lỗi rỗng).
+    if (requestedPage === 'admin' && !user?.isAdmin) return isLoggedIn ? 'dashboard' : 'login';
+    return requestedPage;
+  })();
   const showHeader = !AUTH_PAGES.includes(visiblePage);
   const showFooter = FOOTER_PAGES.includes(visiblePage);
 
@@ -117,11 +123,16 @@ function AppContent() {
       navigateToPage('login');
       return;
     }
+    // User thường mở /admin → đẩy về dashboard (đồng bộ URL với visiblePage).
+    if (requestedPage === 'admin' && isLoggedIn && !user?.isAdmin) {
+      navigateToPage('dashboard', { allowProtected: true });
+      return;
+    }
     const currentPath = getCurrentBrowserPath();
     if (!PATH_PAGES[currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '')]) {
       navigateToPage(requestedPage);
     }
-  }, [requestedPage, isLoading, isLoggedIn]);
+  }, [requestedPage, isLoading, isLoggedIn, user?.isAdmin]);
 
   useEffect(() => {
     const handlePopState = () => {
