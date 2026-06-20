@@ -4,6 +4,7 @@ import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
 import { userAPI, documentAPI, sessionAPI } from '@/services/api';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
+import { FeedbackLanguageToggle, FeedbackLanguage } from '@/app/components/FeedbackLanguageToggle';
 import {
   SESSION_TYPES, getModeTheme, SKILLS, SKILL_ORDER, type PresentationMode, type ModeTheme,
 } from '@/app/components/thesiscore/tokens';
@@ -261,6 +262,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [subject, setSubject] = useState<SubjectSelection>({});
+  const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const processUpload = async (file: File) => {
@@ -295,7 +297,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
     setErrors((prev) => { const n = { ...prev }; delete n[id]; return n; });
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'analyzing' } : f)));
     try {
-      await documentAPI.analyze(id, subject);
+      await documentAPI.analyze(id, subject, feedbackLanguage);
       const final = await pollStatus(id);
       if (final === 'error') throw new Error('Server báo lỗi trong quá trình phân tích');
       localStorage.setItem('analysisDocumentId', id);
@@ -361,6 +363,13 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
       <div style={{ marginBottom: 18 }}>
         <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', margin: '0 0 8px' }}>Ngành / Môn học (tùy chọn)</p>
         <SubjectSelector value={subject} onChange={setSubject} disabled={Boolean(activeAnalysisId)} />
+        <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', margin: '14px 0 8px' }}>Ngôn ngữ nhận xét</p>
+        <FeedbackLanguageToggle
+          value={feedbackLanguage}
+          onChange={setFeedbackLanguage}
+          disabled={Boolean(activeAnalysisId)}
+          hint="Nhận xét AI sẽ được viết bằng ngôn ngữ này."
+        />
       </div>
 
       {/* File list */}

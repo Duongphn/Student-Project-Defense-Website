@@ -37,6 +37,7 @@ async function processAnalysisJob(
   presentationMode: string,
   isAdmin: boolean,
   subject?: { majorId?: string; subjectId?: string; subjectLabel?: string },
+  feedbackLanguage: 'vi' | 'en' = 'vi',
 ) {
   const doc = await DocumentModel.findById(docId);
   if (!doc) return;
@@ -44,12 +45,13 @@ async function processAnalysisJob(
   try {
     const lastAnalysis = await AnalysisResult.findOne({ userId, documentId: doc._id }).sort({ createdAt: -1 });
     const subjectContext = getSubjectContext(subject?.majorId, subject?.subjectId);
-    const aiData = await AIService.generateAnalysis(doc, presentationMode as any, subjectContext);
+    const aiData = await AIService.generateAnalysis(doc, presentationMode as any, subjectContext, feedbackLanguage);
 
     const analysis = await AnalysisResult.create({
       documentId: doc._id,
       userId,
       ...aiData, // aiData đã chứa presentationMode
+      feedbackLanguage,
       ...(subjectContext
         ? { majorId: subject?.majorId, subjectId: subject?.subjectId, subjectLabel: subject?.subjectLabel }
         : {}),
@@ -136,6 +138,8 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   const presentationMode = req.user!.presentationMode || 'thesis_defense';
   const { majorId, subjectId } = req.body || {};
   const subjectLabel = getSubjectLabel(majorId, subjectId);
+  // Ngôn ngữ feedback chọn theo từng lần; mặc định tiếng Việt nếu FE không gửi/gửi sai.
+  const feedbackLanguage: 'vi' | 'en' = req.body?.feedbackLanguage === 'en' ? 'en' : 'vi';
 
   // Fire-and-forget. HTTP request trả về ngay; FE polling status qua GET /:id.
   // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing'.
@@ -144,7 +148,7 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
     majorId,
     subjectId,
     subjectLabel,
-  });
+  }, feedbackLanguage);
 
   res.status(202).json({
     success: true,

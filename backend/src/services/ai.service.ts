@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { DocumentTextExtractor, ExtractedDocumentContent } from './documentTextExtractor.service';
@@ -26,6 +26,7 @@ import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
 import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection } from '../config/rubrics.config';
 import { buildQaCriteriaScore, renderQaRubricBlock } from '../utils/qaGrading';
 import { ApiError } from '../utils/ApiError';
+import { FeedbackLanguage, buildFeedbackStyleBlock } from './feedbackStyle';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 // Sinh nội dung từ tài liệu (câu hỏi phản biện, bộ từ vựng).
@@ -38,6 +39,19 @@ const MAX_DOC_CHARS = 150_000;
 const MAX_GRADE_DOC_CHARS = 50_000;
 
 type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+
+// Tuning sinh nội dung per tác vụ (ưu tiên chất lượng trước, chi phí sau).
+// thinkingLevel là tham số đúng cho Gemini 3 (model đang dùng); temperature an toàn mọi model.
+const GEN_TUNING = {
+  // Chấm ổn định + lập luận sâu cho nhận xét.
+  analysis: { temperature: 0.4, thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } },
+  // Câu hỏi đa dạng, tránh lặp mô-típ, nhưng vẫn đào sâu.
+  questions: { temperature: 0.9, thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } },
+  // Chấm câu trả lời: nhất quán.
+  grade: { temperature: 0.3, thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } },
+  // Chấm câu nói (flash + audio): giữ độ trễ hợp lý.
+  spoken: { temperature: 0.3, thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } },
+} as const;
 
 // ── Helpers thuần (không có "đoán thang điểm") ────────────────────────────────
 
@@ -177,6 +191,7 @@ export class AIService {
     document: any,
     presentationMode: PresentationMode = 'thesis_defense',
     subjectContext?: SubjectContext,
+    feedbackLanguage: FeedbackLanguage = 'vi',
   ) {
     const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
     const mediaAnalysis = await MediaAnalysisService.analyzeVideoUpload(document);
@@ -206,8 +221,8 @@ export class AIService {
 6. ${noVideo ? 'NO VIDEO uploaded — still fill the performance criteria with notes about "no video evidence" but the system will skip the performance section automatically. Do NOT invent performance scores.' : 'Video evidence is provided — score performance from media metrics.'}
 7. For EVERY criterion return {key, evidence, reasoning, score 0-10}. The "key" MUST match a rubric key. Do NOT return section totals or an overall score — the system computes those.
 8. strengths/improvements/suggestions: each item is {point, evidence} grounded in the document.
-9. LANGUAGE: Write ALL evaluative text in Vietnamese — every strengths/improvements/suggestions "point", every "evidence", "reasoning", "note", "overallComment", and "selfCheck" field. Use Vietnamese regardless of the document's language. Quoted snippets copied verbatim from the document may stay in their original language.
-10. TONE: Write like a warm, supportive mentor talking directly to the student — friendly, encouraging, and easy to understand. Address the student naturally (e.g. "Bạn đã..."), avoid cold/robotic or overly academic jargon, and explain in plain language. When pointing out weaknesses, be gentle and constructive: acknowledge effort first, then suggest concrete next steps so the feedback feels helpful rather than harsh. Keep it human-to-human, never preachy.
+
+${buildFeedbackStyleBlock(feedbackLanguage)}
 
 FILE CONTEXT:
 - File name: ${safeName}
@@ -239,6 +254,7 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
         config: {
           responseMimeType: 'application/json',
           responseSchema: analysisResponseSchema as any,
+          ...GEN_TUNING.analysis,
         },
       }),
     );
@@ -391,7 +407,7 @@ ${textForPrompt}
         ai.models.generateContent({
           model: QUESTION_MODEL,
           contents: buildPrompt(avoid),
-          config: { responseMimeType: 'application/json', responseSchema: questionSchema as any },
+          config: { responseMimeType: 'application/json', responseSchema: questionSchema as any, ...GEN_TUNING.questions },
         }),
       );
       try {
@@ -442,7 +458,7 @@ ${textForPrompt}
 
   // ── C. Answer grading (Q&A rubric + deterministic score) ─────────────────
 
-  static async gradeAnswer(questionObj: any, answer: string, document?: any) {
+  static async gradeAnswer(questionObj: any, answer: string, document?: any, feedbackLanguage: FeedbackLanguage = 'vi') {
     const fullText = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
     const textContent = fullText.substring(0, MAX_GRADE_DOC_CHARS);
 
@@ -466,7 +482,9 @@ Student answer: "${safeAnswer}"
 Score EACH criterion 0-10 against the closest anchor and return {key, evidence, reasoning, score}:
 ${qaRubricBlock}
 
-Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return an overall score — the system computes it.`;
+${buildFeedbackStyleBlock(feedbackLanguage)}
+
+Return JSON matching the provided schema. Do NOT return an overall score — the system computes it.`;
 
     const response = await withRetry(() =>
       ai.models.generateContent({
@@ -475,6 +493,7 @@ Return JSON matching the provided schema. Feedback in Vietnamese. Do NOT return 
         config: {
           responseMimeType: 'application/json',
           responseSchema: gradeAnswerResponseSchema as any,
+          ...GEN_TUNING.grade,
         },
       }),
     );
@@ -528,7 +547,10 @@ ${qaRubricBlock}
 4. "aiFeedback": overall feedback on the answer. "betterAnswer": a model answer in ${answerLanguage}.
 
 If the audio is silent or inaudible, return transcript="" and score all criteria 0.
-Write aiFeedback and all delivery comments in Vietnamese. Do NOT return an overall score — the system computes it.`;
+
+${buildFeedbackStyleBlock(language)}
+
+Do NOT return an overall score — the system computes it.`;
 
     const response = await withRetry(() =>
       ai.models.generateContent({
@@ -540,6 +562,7 @@ Write aiFeedback and all delivery comments in Vietnamese. Do NOT return an overa
         config: {
           responseMimeType: 'application/json',
           responseSchema: spokenAnswerResponseSchema as any,
+          ...GEN_TUNING.spoken,
         },
       }),
     );

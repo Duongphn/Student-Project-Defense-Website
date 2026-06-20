@@ -13,6 +13,7 @@ import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
 import { EmptyState } from '@/app/components/EmptyState';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
+import { FeedbackLanguageToggle, FeedbackLanguage } from '@/app/components/FeedbackLanguageToggle';
 import { SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { Chip, TCIcon, PrimaryButton } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
@@ -226,6 +227,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [loadingQuestions, setLoadingQuestions] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [subject, setSubject] = useState<SubjectSelection>({});
+  const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const [setupError, setSetupError] = useState('');
   const [speechError, setSpeechError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -293,7 +295,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setLoadingQuestions(true);
     setSetupError('');
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined, feedbackLanguage);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       setAnswers([]);
@@ -429,7 +431,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setUserAnswer('');
     setLoadingQuestions(true);
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined, feedbackLanguage);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       notify.success('Đã tạo bộ câu hỏi mới');
@@ -677,6 +679,15 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
             <div>
               <p className="mb-1.5 text-sm font-medium text-gray-700">Ngành / Môn học (tùy chọn)</p>
               <SubjectSelector value={subject} onChange={setSubject} disabled={loadingQuestions} />
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-gray-700">Ngôn ngữ câu hỏi & nhận xét</p>
+              <FeedbackLanguageToggle
+                value={feedbackLanguage}
+                onChange={setFeedbackLanguage}
+                disabled={loadingQuestions}
+                hint="Câu hỏi, đáp án mẫu và nhận xét sẽ dùng ngôn ngữ này."
+              />
             </div>
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
