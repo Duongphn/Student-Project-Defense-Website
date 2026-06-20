@@ -9,6 +9,7 @@ import {
 } from '@/app/components/thesiscore/tokens';
 import { PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
+import { fluid, fz, sp, usePhone } from '@/app/lib/responsive';
 
 interface CreateProjectPageProps {
   onNavigate: (page: PageType) => void;
@@ -20,6 +21,7 @@ const TYPE_IDS: PresentationMode[] = ['thesis_defense', 'class_presentation'];
 // 3-step wizard: pick session type → adaptive info → upload. Mirrors prototype/CreateProject.jsx.
 export function CreateProjectPage({ onNavigate }: CreateProjectPageProps) {
   const { user, refreshUser } = useAuth();
+  const phone = usePhone();
   const coerceMode = (m?: string | null): PresentationMode | null =>
     m === 'class_presentation' ? 'class_presentation' : m === 'thesis_defense' ? 'thesis_defense' : null;
   const preset = typeof localStorage !== 'undefined' ? localStorage.getItem('createSessionType') : null;
@@ -60,22 +62,25 @@ export function CreateProjectPage({ onNavigate }: CreateProjectPageProps) {
   };
 
   return (
-    <div style={{ maxWidth: 880, margin: '0 auto', padding: '36px 24px 80px' }}>
+    <div style={{ maxWidth: 880, margin: '0 auto', padding: `${fluid(24, 36)} ${sp.gutter} ${sp.sectionY}` }}>
       <div style={{ marginBottom: 28 }}>
-        <button onClick={() => onNavigate('dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', marginBottom: 14, padding: 0 }}>
+        <button onClick={() => onNavigate('dashboard')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', marginBottom: 14, padding: 0 }}>
           <ChevronLeft size={15} />Huỷ
         </button>
-        <h1 style={{ fontSize: 30, fontWeight: 800, margin: '0 0 18px', letterSpacing: '-0.02em' }}>Tạo buổi luyện tập mới</h1>
+        <h1 style={{ fontSize: fz.h1, fontWeight: 800, margin: '0 0 18px', letterSpacing: '-0.02em' }}>Tạo buổi luyện tập mới</h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
           {STEPS.map((s, i) => (
-            <div key={s} style={{ display: 'flex', alignItems: 'center', flex: i < STEPS.length - 1 ? 1 : 'unset' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, background: i <= step ? theme.gradient : '#F3F4F6', color: i <= step ? '#fff' : 'var(--tc-text-4)', transition: 'all .3s var(--tc-ease-out)' }}>
+            <div key={s} style={{ display: 'flex', alignItems: 'center', flex: i < STEPS.length - 1 ? 1 : 'unset', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <div style={{ width: 30, height: 30, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, background: i <= step ? theme.gradient : '#F3F4F6', color: i <= step ? '#fff' : 'var(--tc-text-4)', transition: 'all .3s var(--tc-ease-out)' }}>
                   {i < step ? <Check size={15} /> : i + 1}
                 </div>
-                <span style={{ fontSize: 13.5, fontWeight: i === step ? 700 : 500, color: i <= step ? 'var(--tc-text-1)' : 'var(--tc-text-4)' }}>{s}</span>
+                {/* Hide labels on phones to keep the stepper from overflowing; the active step stays obvious by color. */}
+                {(!phone || i === step) && (
+                  <span style={{ fontSize: 13.5, fontWeight: i === step ? 700 : 500, color: i <= step ? 'var(--tc-text-1)' : 'var(--tc-text-4)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s}</span>
+                )}
               </div>
-              {i < STEPS.length - 1 && <div style={{ flex: 1, height: 2, margin: '0 14px', background: i < step ? theme.accent : '#E5E7EB', transition: 'background .3s' }} />}
+              {i < STEPS.length - 1 && <div style={{ flex: 1, minWidth: 12, height: 2, margin: `0 ${phone ? 8 : 14}px`, background: i < step ? theme.accent : '#E5E7EB', transition: 'background .3s' }} />}
             </div>
           ))}
         </div>
@@ -173,20 +178,24 @@ const backBtn: React.CSSProperties = { padding: '13px 24px', background: '#fff',
 function StepDetails({ typeId, theme, topic, setTopic, onBack, onNext, saving }: { typeId: PresentationMode; theme: ModeTheme; topic: string; setTopic: (v: string) => void; onBack: () => void; onNext: () => void; saving: boolean }) {
   const type = SESSION_TYPES[typeId];
   const isDefense = typeId === 'thesis_defense';
+  const phone = usePhone();
   const [format, setFormat] = useState<'individual' | 'group'>('individual');
+  // On phones every field stacks (1 column); the two half-width fields share a row on wider screens.
+  const cols = phone ? '1fr' : '1fr 1fr';
+  const fullSpan = phone ? 'span 1' : 'span 2';
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-        <div style={{ width: 38, height: 38, borderRadius: 11, background: theme.gradient, display: 'grid', placeItems: 'center', color: '#fff' }}>
+        <div style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 11, background: theme.gradient, display: 'grid', placeItems: 'center', color: '#fff' }}>
           <TCIcon name={type.icon} size={19} />
         </div>
-        <div>
-          <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Thông tin buổi {type.short.toLowerCase()}</h2>
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ fontSize: fz.h3, fontWeight: 800, margin: 0 }}>Thông tin buổi {type.short.toLowerCase()}</h2>
           <p style={{ fontSize: 12.5, color: theme.accent, fontWeight: 600, margin: '2px 0 0' }}>{type.name}</p>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 26 }}>
-        <div style={{ gridColumn: 'span 2' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 16, marginBottom: 26 }}>
+        <div style={{ gridColumn: fullSpan }}>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', marginBottom: 7 }}>{isDefense ? 'Tên đề tài' : 'Tên bài thuyết trình'}</label>
           <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={isDefense ? 'VD: Ứng dụng AI trong phân tích tài chính' : 'VD: Marketing số cho thương hiệu Việt'} style={fieldStyle} />
         </div>
@@ -201,7 +210,7 @@ function StepDetails({ typeId, theme, topic, setTopic, onBack, onNext, saving }:
           </select>
         </div>
         {!isDefense && (
-          <div style={{ gridColumn: 'span 2' }}>
+          <div style={{ gridColumn: fullSpan }}>
             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', marginBottom: 7 }}>Hình thức</label>
             <div style={{ display: 'flex', gap: 10 }}>
               {([
@@ -320,7 +329,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
 
   return (
     <div>
-      <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 6px' }}>Tải tài liệu & phân tích</h2>
+      <h2 style={{ fontSize: fz.h3, fontWeight: 800, margin: '0 0 6px' }}>Tải tài liệu & phân tích</h2>
       <p style={{ fontSize: 13.5, color: 'var(--tc-text-3)', margin: '0 0 18px' }}>Tải nhiều tài liệu (slide, báo cáo, video). Mỗi tài liệu được AI chấm riêng, sau đó có đánh giá chung cho toàn bộ.</p>
 
       <input ref={inputRef} type="file" hidden accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov,.txt,.doc,.docx"
