@@ -805,17 +805,17 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
           <h1 className="text-3xl font-bold text-gray-800 mb-2">Hoàn thành xuất sắc! 🎉</h1>
           <p className="text-gray-500 mb-8">Bạn đã trả lời xong {questions.length} câu hỏi phản biện</p>
 
-          <div className="grid grid-cols-3 gap-4 mb-8">
-            <div className="bg-blue-50 rounded-2xl p-5 border border-blue-100">
-              <p className="text-3xl font-bold text-blue-700 mb-1">{avgScore}</p>
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4 mb-8">
+            <div className="bg-blue-50 rounded-2xl p-3 sm:p-5 border border-blue-100">
+              <p className="text-2xl sm:text-3xl font-bold text-blue-700 mb-1">{avgScore}</p>
               <p className="text-xs text-blue-500">Điểm trung bình</p>
             </div>
-            <div className="bg-purple-50 rounded-2xl p-5 border border-purple-100">
-              <p className="text-3xl font-bold text-purple-700 mb-1">{answers.length}</p>
+            <div className="bg-purple-50 rounded-2xl p-3 sm:p-5 border border-purple-100">
+              <p className="text-2xl sm:text-3xl font-bold text-purple-700 mb-1">{answers.length}</p>
               <p className="text-xs text-purple-500">Câu đã trả lời</p>
             </div>
-            <div className="bg-green-50 rounded-2xl p-5 border border-green-100">
-              <p className="text-3xl font-bold text-green-700 mb-1">{answers.filter((a) => a.aiScore >= 8).length}</p>
+            <div className="bg-green-50 rounded-2xl p-3 sm:p-5 border border-green-100">
+              <p className="text-2xl sm:text-3xl font-bold text-green-700 mb-1">{answers.filter((a) => a.aiScore >= 8).length}</p>
               <p className="text-xs text-green-500">Câu xuất sắc (≥8)</p>
             </div>
           </div>

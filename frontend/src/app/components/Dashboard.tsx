@@ -9,6 +9,7 @@ import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES } from '@/app/component
 import { TCCard, Chip, TCProgressBar, TCIcon } from '@/app/components/thesiscore/primitives';
 import { SkillCard, SkillMini, type SkillLevel } from '@/app/components/thesiscore/skillCards';
 import { Reveal, useCountUp } from '@/app/lib/motion';
+import { fluid, fz, sp, usePhone } from '@/app/lib/responsive';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
@@ -24,6 +25,7 @@ const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((s, x) => s + x, 0) 
 
 export function Dashboard({ onNavigate }: DashboardProps) {
   const { user } = useAuth();
+  const phone = usePhone();
   const { startWelcome, startTour } = useOnboarding();
   const [sessions, setSessions] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
@@ -71,33 +73,33 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const openSession = (id: string) => { localStorage.setItem('currentSessionId', id); onNavigate('session'); };
 
   return (
-    <div style={{ maxWidth: 1280, margin: '0 auto', padding: '36px 24px 80px' }}>
+    <div style={{ maxWidth: 1280, margin: '0 auto', padding: `${fluid(24, 36)} ${sp.gutter} ${sp.sectionY}` }}>
       {/* Welcome banner */}
-      <div data-tour="welcome-banner" style={{ background: 'var(--tc-gradient-hero)', borderRadius: 20, padding: 30, marginBottom: 24, color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)' }}>
+      <div data-tour="welcome-banner" style={{ background: 'var(--tc-gradient-hero)', borderRadius: 20, padding: sp.cardPad, marginBottom: 24, color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)' }}>
         <div style={{ position: 'absolute', right: -110, top: -110, width: 260, height: 260, background: 'rgba(255,255,255,.05)', borderRadius: '50%' }} />
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
-          <div>
-            <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 6px', letterSpacing: '-0.02em' }}>Xin chào, {firstName}! 👋</h1>
-            <p style={{ color: 'rgba(219,234,254,.95)', fontSize: 14, margin: 0 }}>Cùng rèn 2 kỹ năng cốt lõi: thuyết trình & phản biện. Bạn có {sessions.length} buổi luyện tập.</p>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ fontSize: fz.h1, fontWeight: 800, margin: '0 0 6px', letterSpacing: '-0.02em' }}>Xin chào, {firstName}! 👋</h1>
+            <p style={{ color: 'rgba(219,234,254,.95)', fontSize: fz.body, margin: 0 }}>Cùng rèn 2 kỹ năng cốt lõi: thuyết trình & phản biện. Bạn có {sessions.length} buổi luyện tập.</p>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: 12.5, color: 'rgba(219,234,254,.95)' }}>
               <Flame className="w-4 h-4" style={{ color: '#FDBA74' }} />
               Chuỗi luyện tập: <strong style={{ color: '#fff' }}>{user?.streak || stats?.streak || 0} ngày</strong>
             </div>
           </div>
-          <button onClick={() => onNavigate('create')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '13px 22px', background: '#fff', color: '#1D4ED8', fontWeight: 700, fontSize: 14, borderRadius: 12, border: 0, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--tc-shadow-lg)' }}>
+          <button onClick={() => onNavigate('create')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '13px 22px', width: phone ? '100%' : undefined, background: '#fff', color: '#1D4ED8', fontWeight: 700, fontSize: 14, borderRadius: 12, border: 0, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--tc-shadow-lg)' }}>
             <Plus size={16} aria-hidden="true" />Buổi luyện mới
           </button>
         </div>
       </div>
 
       {/* Section label */}
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', margin: '0 0 14px' }}>
-        <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>2 kỹ năng của bạn</h2>
-        <span style={{ fontSize: 12.5, color: 'var(--tc-text-4)', fontWeight: 600 }}>Tổng hợp trên mọi buổi luyện</span>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, margin: '0 0 14px' }}>
+        <h2 style={{ fontSize: fz.h3, fontWeight: 800, margin: 0 }}>2 kỹ năng của bạn</h2>
+        <span style={{ fontSize: 12.5, color: 'var(--tc-text-4)', fontWeight: 600, textAlign: 'right' }}>Tổng hợp trên mọi buổi luyện</span>
       </div>
 
       {/* Two skill cards */}
-      <Reveal preset="stagger" childSelector="> *" deps={[sessions]} as="div" data-tour="progress-section" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16, marginBottom: 16 }}>
+      <Reveal preset="stagger" childSelector="> *" deps={[sessions]} as="div" data-tour="progress-section" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 16, marginBottom: 16 }}>
         {SKILL_ORDER.map((id) => <SkillCard key={id} skill={SKILLS[id]} level={levels[id]} historyLabels={['Nay']} />)}
       </Reveal>
 
@@ -114,7 +116,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Điểm tổng hợp <CountUp value={overallNow} decimals={1} />/10 · {verdictBand(overallNow)}</p>
             </div>
           </div>
-          <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 240px)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--tc-text-3)', marginBottom: 7 }}>
               <span>Thuyết trình {presentNow} · Phản biện {rebuttalNow}</span>
               <strong style={{ color: 'var(--tc-text-2)' }}>Mục tiêu 9.0</strong>
@@ -128,14 +130,14 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       {/* Practice session list */}
       <div style={{ height: 32 }} />
       <div data-tour="quick-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, gap: 16 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Buổi luyện tập của bạn</h2>
+        <h2 style={{ fontSize: fz.h3, fontWeight: 800, margin: 0 }}>Buổi luyện tập của bạn</h2>
         <button onClick={() => onNavigate('create')} className="tc-focus" style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', background: 'transparent', border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           Tạo buổi mới<TCIcon name="arrow" size={14} />
         </button>
       </div>
 
       {loading ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 16 }}>
           {[0, 1].map((i) => <div key={i} style={{ height: 150, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />)}
         </div>
       ) : sessions.length === 0 ? (
@@ -148,7 +150,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           gradient="from-blue-500 to-purple-600"
         />
       ) : (
-        <Reveal preset="stagger" childSelector="> *" deps={[sessions]} as="div" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16 }}>
+        <Reveal preset="stagger" childSelector="> *" deps={[sessions]} as="div" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: 16 }}>
           {sessions.map((s) => {
             const type = SESSION_TYPES[(s.type as keyof typeof SESSION_TYPES)] || SESSION_TYPES.thesis_defense;
             return (

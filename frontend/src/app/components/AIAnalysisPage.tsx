@@ -15,6 +15,7 @@ import { analysisAPI } from '@/services/api';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
+import { fz, usePhone } from '@/app/lib/responsive';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
@@ -272,6 +273,7 @@ function MetricTile({ label, value }: { label: string; value?: string | number }
 }
 
 export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
+  const phone = usePhone();
   const [analysisData, setAnalysisData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -387,14 +389,14 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       <button onClick={() => onNavigate('dashboard')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
         <TCIcon name="chevleft" size={15} />Quay về bảng điều khiển
       </button>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, marginBottom: 22, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', flexDirection: phone ? 'column' : 'row', alignItems: phone ? 'stretch' : 'flex-start', justifyContent: 'space-between', gap: phone ? 14 : 20, marginBottom: 22 }}>
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ width: 48, height: 48, borderRadius: 14, background: docTheme.gradient, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0 }}>
             <TCIcon name="brain" size={22} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
-              <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>Nhận xét tài liệu</h1>
+              <h1 style={{ fontSize: fz.h2, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>Nhận xét tài liệu</h1>
               <Chip bg={docTheme.chipBg} fg={docTheme.chipFg} icon={sessionType.icon}>{sessionType.name}</Chip>
             </div>
             <p style={{ fontSize: 13, color: 'var(--tc-text-4)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -402,10 +404,11 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </p>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, width: phone ? '100%' : undefined }}>
           <motion.button
             onClick={handleRefresh}
-            className="flex items-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors"
+            className="flex items-center justify-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors"
+            style={phone ? { flex: 1 } : undefined}
             whileTap={{ scale: 0.96 }}
           >
             <motion.div animate={isRefreshing ? { rotate: 360 } : {}} transition={{ duration: 0.8, repeat: isRefreshing ? Infinity : 0, ease: 'linear' }}>
@@ -413,7 +416,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </motion.div>
             {isRefreshing ? 'Đang phân tích...' : 'Phân tích lại'}
           </motion.button>
-          <PrimaryButton onClick={() => onNavigate('qa')} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message">
+          <PrimaryButton onClick={() => onNavigate('qa')} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message" style={phone ? { flex: 1 } : undefined}>
             Luyện phản biện
           </PrimaryButton>
         </div>
@@ -475,7 +478,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           </div>
 
           {/* Weighted category mini scores */}
-          <div className="sm:ml-auto grid grid-cols-4 sm:flex sm:flex-row gap-3 sm:gap-4">
+          <div className="sm:ml-auto grid grid-cols-2 sm:flex sm:flex-row gap-3 sm:gap-4">
             {weightedCategories.map((cat) => (
               <div key={cat.name} className="text-center">
                 <div className="relative inline-block">
@@ -557,7 +560,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       )}
 
       <Tabs defaultValue="report" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 h-12">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 h-auto sm:h-12 gap-1">
           <TabsTrigger value="report"  className="flex items-center gap-1.5 text-xs sm:text-sm">
             <FileText className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[0]}
           </TabsTrigger>
