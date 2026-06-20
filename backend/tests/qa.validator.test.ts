@@ -30,4 +30,15 @@ assert.equal(d.success && d.data.sessionId, undefined);
 // sessionId sai kiểu → fail.
 assert.equal(generateQuestionsSchema.safeParse({ sessionId: 999 }).success, false);
 
+// language: mặc định 'vi' khi không gửi.
+const e = generateQuestionsSchema.safeParse({ count: 5, difficulty: 'mixed' });
+assert.equal(e.success && e.data.language, 'vi');
+
+// language: nhận 'en'.
+const f = generateQuestionsSchema.safeParse({ count: 5, difficulty: 'mixed', language: 'en' });
+assert.equal(f.success && f.data.language, 'en');
+
+// language sai giá trị → fail.
+assert.equal(generateQuestionsSchema.safeParse({ language: 'fr' }).success, false);
+
 console.log('qa.validator tests passed');

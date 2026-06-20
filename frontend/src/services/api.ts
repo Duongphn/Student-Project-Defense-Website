@@ -250,8 +250,11 @@ export const documentAPI = {
   },
   get: (id: string) => fetchAPI(`/documents/${id}`),
   delete: (id: string) => fetchAPI(`/documents/${id}`, { method: 'DELETE' }),
-  analyze: (id: string, subject?: { majorId?: string; subjectId?: string }) =>
-    fetchAPI(`/documents/${id}/analyze`, { method: 'POST', body: JSON.stringify(subject || {}) }),
+  analyze: (id: string, subject?: { majorId?: string; subjectId?: string }, feedbackLanguage?: 'vi' | 'en') =>
+    fetchAPI(`/documents/${id}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify({ ...(subject || {}), ...(feedbackLanguage ? { feedbackLanguage } : {}) }),
+    }),
   getAnalysis: (id: string) => fetchAPI(`/documents/${id}/analysis`),
 };
 
@@ -279,10 +282,18 @@ export const qaAPI = {
     documentId?: string,
     subject?: { majorId?: string; subjectId?: string },
     sessionId?: string,
+    language?: 'vi' | 'en',
   ) =>
     fetchAPI('/qa/generate', {
       method: 'POST',
-      body: JSON.stringify({ count, difficulty, documentId, ...(subject || {}), ...(sessionId ? { sessionId } : {}) }),
+      body: JSON.stringify({
+        count,
+        difficulty,
+        documentId,
+        ...(subject || {}),
+        ...(sessionId ? { sessionId } : {}),
+        ...(language ? { language } : {}),
+      }),
     }),
   submitAnswer: (sessionId: string, questionIndex: number, answer: string) =>
     fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }),

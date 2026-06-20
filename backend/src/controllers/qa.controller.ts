@@ -27,6 +27,8 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
   const rawCount = Number(req.body.count);
   const count = Number.isFinite(rawCount) ? Math.min(Math.max(1, rawCount), 20) : 5;
   const { difficulty = 'mixed', documentId, sessionId, majorId, subjectId } = req.body;
+  // Ngôn ngữ feedback + câu hỏi chọn theo từng lần; mặc định tiếng Việt.
+  const language: 'vi' | 'en' = req.body?.language === 'en' ? 'en' : 'vi';
 
   const doc = await findUserDocument(String(req.user!._id), documentId);
   if (!doc) throw ApiError.badRequest('Vui long tai len tai lieu truoc khi luyen Q&A');
@@ -53,6 +55,7 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
     req.user!.presentationMode || 'thesis_defense',
     latestAnalysis,
     subjectContext,
+    language,
   );
   if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi luyen Q&A');
 
@@ -60,6 +63,7 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
     userId: req.user!._id,
     documentId: doc._id,
     ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
+    language,
     questions,
     totalQuestions: questions.length,
     averageScore: 0,
@@ -93,7 +97,7 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
   const doc = session.documentId
     ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user!._id })
     : await DocumentModel.findOne({ userId: req.user!._id }).sort({ createdAt: -1 });
-  const grading = await AIService.gradeAnswer(question, answer, doc);
+  const grading = await AIService.gradeAnswer(question, answer, doc, session.language || 'vi');
 
   session.questions[questionIndex].userAnswer = answer;
   session.questions[questionIndex].aiScore = grading.aiScore;
