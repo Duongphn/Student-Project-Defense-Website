@@ -4,6 +4,9 @@
   "main": "dist/app.js",
   "scripts": {
     "dev": "nodemon",
+    "test": "ts-node tests/run.ts",
+    "test:unit": "ts-node tests/run.ts --unit",
+    "test:db": "ts-node tests/run.ts --db",
     "test:media": "ts-node tests/mediaAnalysis.normalizer.test.ts",
     "test:feedback": "ts-node tests/feedback.validator.test.ts",
     "test:subjects": "ts-node tests/subjects.config.test.ts",
