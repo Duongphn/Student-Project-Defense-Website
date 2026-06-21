@@ -29,6 +29,10 @@ export type PageType =
   | 'english'
   | 'profile'
   | 'pricing'
+  | 'contact'
+  | 'guide'
+  | 'terms'
+  | 'privacy'
   | 'admin';
 
 // Re-export UserProfile from AuthContext for backward compat
@@ -37,7 +41,7 @@ export type { UserProfile } from '@/contexts/AuthContext';
 // Pages without the main app header (they have their own branding)
 const AUTH_PAGES: PageType[] = ['login', 'register', 'forgot-password', 'admin'];
 // Pages with footer
-const FOOTER_PAGES: PageType[] = ['home'];
+const FOOTER_PAGES: PageType[] = ['home', 'contact', 'guide', 'terms', 'privacy'];
 const PROTECTED_PAGES: PageType[] = ['dashboard', 'create', 'session', 'upload', 'analysis', 'qa', 'defense', 'english', 'profile', 'admin'];
 
 const PAGE_PATHS: Record<PageType, string> = {
@@ -55,6 +59,10 @@ const PAGE_PATHS: Record<PageType, string> = {
   english: '/english',
   profile: '/profile',
   pricing: '/pricing',
+  contact: '/contact',
+  guide: '/guide',
+  terms: '/terms',
+  privacy: '/privacy',
   admin: '/admin',
 };
 

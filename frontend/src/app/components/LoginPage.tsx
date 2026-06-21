@@ -379,11 +379,11 @@ export function LoginPage({
 
           <p className="mt-5 text-center text-xs text-gray-400">
             Bằng cách đăng nhập, bạn đồng ý với{" "}
-            <button className="underline hover:text-gray-600">
+            <button onClick={() => onNavigate("terms")} className="underline hover:text-gray-600">
               Điều khoản sử dụng
             </button>{" "}
             và{" "}
-            <button className="underline hover:text-gray-600">
+            <button onClick={() => onNavigate("privacy")} className="underline hover:text-gray-600">
               Chính sách bảo mật
             </button>{" "}
             của chúng tôi.
