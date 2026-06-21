@@ -22,6 +22,13 @@ const appNavItems = [
   { label: 'Tiếng Anh TT', page: 'english' as PageType, icon: <BookOpen size={15} /> },
 ];
 
+const guestNavItems: { label: string; page: PageType }[] = [
+  { label: 'Tính năng', page: 'home' },
+  { label: 'Hướng dẫn', page: 'guide' },
+  { label: 'Bảng giá', page: 'pricing' },
+  { label: 'Liên hệ', page: 'contact' },
+];
+
 export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -84,17 +91,12 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                 ))
               : (
                 <>
-                  {[
-                    { label: 'Tính năng', page: 'home' as PageType },
-                    { label: 'Hướng dẫn', page: 'home' as PageType },
-                    { label: 'Bảng giá', page: 'pricing' as PageType },
-                    { label: 'Liên hệ', page: 'home' as PageType },
-                  ].map((item) => (
+                  {guestNavItems.map((item) => (
                     <button
                       key={item.label}
                       onClick={() => onNavigate(item.page)}
                       className={`text-sm transition-colors px-3 py-2 rounded-lg hover:bg-blue-50/60 ${
-                        activePage === item.page && item.page === 'pricing'
+                        activePage === item.page
                           ? 'text-blue-700 font-semibold'
                           : 'text-gray-600 hover:text-blue-600'
                       }`}
@@ -276,14 +278,30 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   </button>
                 </>
               ) : (
-                <div className="space-y-2 pb-2">
-                  <button onClick={() => { onNavigate('login'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50">
-                    Đăng nhập
-                  </button>
-                  <button onClick={() => { onNavigate('register'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg">
-                    Đăng ký miễn phí
-                  </button>
-                </div>
+                <>
+                  {guestNavItems.map((item) => (
+                    <button
+                      key={item.label}
+                      onClick={() => { onNavigate(item.page); setMobileOpen(false); }}
+                      className={`flex items-center w-full px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                        activePage === item.page
+                          ? 'bg-blue-50 text-blue-700'
+                          : 'text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                  <div className="h-px bg-gray-100 my-2" />
+                  <div className="space-y-2 pb-2">
+                    <button onClick={() => { onNavigate('login'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50">
+                      Đăng nhập
+                    </button>
+                    <button onClick={() => { onNavigate('register'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg">
+                      Đăng ký miễn phí
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           </motion.div>

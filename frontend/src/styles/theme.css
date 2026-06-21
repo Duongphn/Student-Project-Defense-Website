@@ -389,3 +389,17 @@ summary:focus-visible {
   outline: 3px solid color-mix(in oklch, var(--ring) 65%, transparent);
   outline-offset: 2px;
 }
+
+/* FAQ accordion (<details class="tc-faq">) — ẩn marker mặc định & xoay chevron khi mở */
+details.tc-faq > summary {
+  list-style: none;
+}
+details.tc-faq > summary::-webkit-details-marker {
+  display: none;
+}
+.tc-faq-chev {
+  transition: transform 0.2s var(--tc-ease-out);
+}
+details.tc-faq[open] > summary .tc-faq-chev {
+  transform: rotate(180deg);
+}

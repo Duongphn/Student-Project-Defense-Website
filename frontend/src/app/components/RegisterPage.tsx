@@ -387,7 +387,11 @@ export function RegisterPage({ onNavigate, onRegisterSuccess }: RegisterPageProp
         </motion.div>
 
         <p className="mt-5 text-center text-xs text-gray-400">
-          Bằng cách đăng ký, bạn đồng ý với <button className="underline hover:text-gray-600">Điều khoản sử dụng</button>.
+          Bằng cách đăng ký, bạn đồng ý với{" "}
+          <button onClick={() => onNavigate("terms")} className="underline hover:text-gray-600">Điều khoản sử dụng</button>{" "}
+          và{" "}
+          <button onClick={() => onNavigate("privacy")} className="underline hover:text-gray-600">Chính sách bảo mật</button>{" "}
+          của chúng tôi.
         </p>
       </Reveal>
     </div>

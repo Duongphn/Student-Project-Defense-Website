@@ -16,6 +16,10 @@ const MockDefensePage = lazy(() => import('@/app/components/defense/MockDefenseP
 const EnglishLearningPage = lazy(() => import('@/app/components/EnglishLearningPage').then(m => ({ default: m.EnglishLearningPage })));
 const ProfilePage = lazy(() => import('@/app/components/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const PricingPage = lazy(() => import('@/app/components/PricingPage').then(m => ({ default: m.PricingPage })));
+const ContactPage = lazy(() => import('@/app/components/ContactPage').then(m => ({ default: m.ContactPage })));
+const GuidePage = lazy(() => import('@/app/components/GuidePage').then(m => ({ default: m.GuidePage })));
+const TermsPage = lazy(() => import('@/app/components/TermsPage').then(m => ({ default: m.TermsPage })));
+const PrivacyPage = lazy(() => import('@/app/components/PrivacyPage').then(m => ({ default: m.PrivacyPage })));
 const AdminLayout = lazy(() => import('@/app/components/AdminLayout').then(m => ({ default: m.AdminLayout })));
 
 interface ManualPageRendererProps {
@@ -71,6 +75,14 @@ export function ManualPageRenderer({
         return <ProfilePage onNavigate={onNavigate} />;
       case 'pricing':
         return <PricingPage onNavigate={onNavigate} isLoggedIn={isLoggedIn} user={user} />;
+      case 'contact':
+        return <ContactPage onNavigate={onNavigate} />;
+      case 'guide':
+        return <GuidePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
+      case 'terms':
+        return <TermsPage onNavigate={onNavigate} />;
+      case 'privacy':
+        return <PrivacyPage onNavigate={onNavigate} />;
       case 'admin':
         if (!user?.isAdmin) return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
         return <AdminLayout onNavigate={onNavigate} />;

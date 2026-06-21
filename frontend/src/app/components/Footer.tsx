@@ -7,7 +7,13 @@ interface FooterProps {
 }
 
 const featureLinks = ['AI Phân tích', 'Giả lập Hội đồng', 'Học tiếng Anh', 'Upload tài liệu', 'Dashboard'];
-const resourceLinks = ['Hướng dẫn sử dụng', 'Mẫu câu tiếng Anh', 'Bộ câu hỏi mẫu', 'Blog học thuật', 'Câu hỏi thường gặp'];
+const resourceLinks: { label: string; page?: PageType }[] = [
+  { label: 'Hướng dẫn sử dụng', page: 'guide' },
+  { label: 'Mẫu câu tiếng Anh' },
+  { label: 'Bộ câu hỏi mẫu' },
+  { label: 'Blog học thuật' },
+  { label: 'Câu hỏi thường gặp', page: 'guide' },
+];
 
 export function Footer({ onNavigate }: FooterProps) {
   return (
@@ -93,10 +99,13 @@ export function Footer({ onNavigate }: FooterProps) {
             <h4 className="text-sm font-semibold text-white mb-5 uppercase tracking-wider">Tài nguyên</h4>
             <ul className="space-y-3">
               {resourceLinks.map((item) => (
-                <li key={item}>
-                  <button className="text-sm text-gray-400 hover:text-blue-400 transition-colors flex items-center gap-1.5 group">
+                <li key={item.label}>
+                  <button
+                    onClick={item.page ? () => onNavigate(item.page!) : undefined}
+                    className="text-sm text-gray-400 hover:text-blue-400 transition-colors flex items-center gap-1.5 group"
+                  >
                     <span className="w-1 h-1 bg-gray-600 group-hover:bg-blue-400 rounded-full transition-colors" />
-                    {item}
+                    {item.label}
                   </button>
                 </li>
               ))}
@@ -143,9 +152,9 @@ export function Footer({ onNavigate }: FooterProps) {
         <div className="border-t border-gray-800 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-xs text-gray-600">© 2026 ThesisCore. All rights reserved. Made with ❤️ for Vietnamese students.</p>
           <div className="flex items-center gap-6">
-            <button className="text-xs text-gray-600 hover:text-gray-300 transition-colors">Điều khoản sử dụng</button>
-            <button className="text-xs text-gray-600 hover:text-gray-300 transition-colors">Chính sách bảo mật</button>
-            <button className="text-xs text-gray-600 hover:text-gray-300 transition-colors">Cookie</button>
+            <button onClick={() => onNavigate('terms')} className="text-xs text-gray-600 hover:text-gray-300 transition-colors">Điều khoản sử dụng</button>
+            <button onClick={() => onNavigate('privacy')} className="text-xs text-gray-600 hover:text-gray-300 transition-colors">Chính sách bảo mật</button>
+            <button onClick={() => onNavigate('privacy')} className="text-xs text-gray-600 hover:text-gray-300 transition-colors">Cookie</button>
           </div>
         </div>
       </div>
