@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Menu, X, ChevronDown, User, LogOut,
@@ -32,10 +32,31 @@ const guestNavItems: { label: string; page: PageType }[] = [
 export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const initials = userProfile?.name
     ? userProfile.name.split(' ').map((w) => w[0]).slice(-2).join('')
     : 'U';
+
+  // Đóng menu tài khoản khi bấm ra ngoài hoặc nhấn Escape.
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setUserMenuOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [userMenuOpen]);
+
+  // Khóa cuộn nền khi mở mobile menu để không cuộn trang phía sau.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [mobileOpen]);
 
   return (
     <motion.header
@@ -70,6 +91,7 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   <button
                     key={item.page}
                     onClick={() => onNavigate(item.page)}
+                    aria-current={activePage === item.page ? 'page' : undefined}
                     className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                       activePage === item.page
                         ? 'text-blue-700'
@@ -95,6 +117,7 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                     <button
                       key={item.label}
                       onClick={() => onNavigate(item.page)}
+                      aria-current={activePage === item.page ? 'page' : undefined}
                       className={`text-sm transition-colors px-3 py-2 rounded-lg hover:bg-blue-50/60 ${
                         activePage === item.page
                           ? 'text-blue-700 font-semibold'
@@ -123,7 +146,7 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   {(userProfile?.credits ?? 0).toLocaleString('vi-VN')}
                   <span className="font-medium text-amber-600/80">credits</span>
                 </motion.button>
-              <div className="relative">
+              <div className="relative" ref={userMenuRef}>
                 <motion.button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
                   aria-label="Menu tài khoản"

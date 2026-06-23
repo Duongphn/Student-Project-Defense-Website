@@ -1,10 +1,55 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Volume2, Square } from 'lucide-react';
+import { Volume2, Square, AlertCircle, RotateCw, SkipForward } from 'lucide-react';
 import { defenseAPI } from '@/services/api';
 import { useAudioRecorder } from './useAudioRecorder';
 import { speakQuestion, cancelSpeech } from './tts';
 import type { DefenseQuestion } from './MockDefensePage';
+
+// Vẽ 5 cột sóng âm theo mức âm THẬT từ mic (AnalyserNode), cập nhật qua DOM ref
+// (rAF) để không re-render React mỗi frame. Nếu không lấy được stream/AudioContext,
+// cột giữ nguyên — chấm đỏ "Đang ghi âm" bên cạnh vẫn đảm bảo có chỉ báo sống.
+function MicWaveform({ getStream }: { getStream: () => MediaStream | null }) {
+  const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  useEffect(() => {
+    const stream = getStream();
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!stream || !AC) return;
+    let raf = 0;
+    let ctx: AudioContext | null = null;
+    try {
+      ctx = new AC();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const bins = [2, 4, 6, 9, 12];
+      const loop = () => {
+        analyser.getByteFrequencyData(data);
+        barRefs.current.forEach((el, i) => {
+          if (el) el.style.height = `${30 + (data[bins[i]] / 255) * 70}%`;
+        });
+        raf = requestAnimationFrame(loop);
+      };
+      loop();
+    } catch { /* giữ cột tĩnh nếu trình duyệt chặn AudioContext */ }
+    return () => { cancelAnimationFrame(raf); ctx?.close().catch(() => {}); };
+  }, [getStream]);
+
+  return (
+    <div className="flex items-end gap-1 h-10" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <span
+          key={i}
+          ref={(el) => { barRefs.current[i] = el; }}
+          className="w-1.5 rounded-full bg-gradient-to-t from-blue-600 to-purple-500"
+          style={{ height: '30%', transition: 'height .08s linear' }}
+        />
+      ))}
+    </div>
+  );
+}
 
 // Bảo vệ thử mô phỏng buổi học trên lớp: người hỏi là giảng viên hoặc bạn cùng lớp.
 // Persona lấy theo `asker` mà backend (chế độ class_presentation) gắn cho mỗi câu;
@@ -19,14 +64,14 @@ function personaFor(asker?: string) {
   return { name, ...PERSONAS[name] };
 }
 
-type Stage = 'asking' | 'answering' | 'finishing';
+type Stage = 'asking' | 'answering' | 'finishing' | 'mic_error';
 
 interface DefenseRoomProps {
   defenseId: string;
   questions: DefenseQuestion[];
   language: 'vi' | 'en';
   timePerQuestion: number;
-  onFinished: () => void;
+  onFinished: (recordings: Record<number, Blob>) => void;
 }
 
 export function DefenseRoom({ defenseId, questions, language, timePerQuestion, onFinished }: DefenseRoomProps) {
@@ -36,6 +81,9 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
   const recorder = useAudioRecorder();
   const uploadsRef = useRef<Promise<unknown>[]>([]);
   const stoppingRef = useRef(false);
+  // Blob ghi âm từng câu — giữ ở CLIENT để nghe lại trong cùng phiên (backend cố ý
+  // không lưu audio). Mất khi reload, đúng spec "không lưu audio".
+  const recordingsRef = useRef<Record<number, Blob>>({});
 
   const question = questions[currentIndex];
   const judge = personaFor(question.asker);
@@ -52,8 +100,9 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
         setSecondsLeft(timePerQuestion);
         setStage('answering');
       } catch {
-        // Mất quyền mic giữa buổi: bỏ qua câu này (báo cáo sẽ hiện "chưa chấm được").
-        goNext(currentIndex);
+        // Mất quyền/không truy cập được mic: KHÔNG bỏ qua âm thầm — hiện lỗi để
+        // người dùng thử lại câu này (hoặc chủ động bỏ qua).
+        if (!cancelled) setStage('mic_error');
       }
     })();
     return () => {
@@ -91,15 +140,21 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
       setStage('asking');
     } else {
       setStage('finishing');
-      void Promise.allSettled(uploadsRef.current).then(onFinished);
+      void Promise.allSettled(uploadsRef.current).then(() => onFinished(recordingsRef.current));
     }
   };
+
+  // Thử lại câu hiện tại sau khi lỗi mic (đọc lại câu hỏi + xin mic lại).
+  const retryQuestion = () => setStage('asking');
+  // Chủ động bỏ qua câu này (báo cáo sẽ hiện "chưa chấm được").
+  const skipQuestion = () => goNext(currentIndex);
 
   const finishAnswer = async () => {
     if (stoppingRef.current) return;
     stoppingRef.current = true;
     const idx = currentIndex;
     const blob = await recorder.stop();
+    if (blob.size > 0) recordingsRef.current[idx] = blob;
 
     // Upload + chấm chạy NỀN — buổi tiếp tục câu kế, không bắt người dùng chờ.
     // Retry 1 lần khi lỗi; vẫn lỗi thì để báo cáo hiện "chưa chấm được".
@@ -184,16 +239,13 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
 
       {stage === 'answering' && (
         <div className="flex flex-col items-center gap-5 py-4">
-          {/* Sóng âm: máy đang nghe */}
-          <div className="flex items-end gap-1 h-10">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <motion.span
-                key={i}
-                className="w-1.5 rounded-full bg-gradient-to-t from-blue-600 to-purple-500"
-                animate={{ height: ['30%', '100%', '45%', '80%', '30%'] }}
-                transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.15, ease: 'easeInOut' }}
-              />
-            ))}
+          {/* Sóng âm theo mức mic thật */}
+          <MicWaveform getStream={recorder.getStream} />
+
+          {/* Chỉ báo ghi âm sống — đảm bảo người dùng biết mic đang hoạt động */}
+          <div className="flex items-center gap-2 text-sm font-medium text-red-600" role="status" aria-live="polite">
+            <span className={`w-2.5 h-2.5 rounded-full bg-red-500 ${recorder.isRecording ? 'animate-pulse' : 'opacity-40'}`} />
+            {recorder.isRecording ? 'Đang ghi âm' : 'Mic chưa sẵn sàng'}
           </div>
 
           <div className={`text-3xl font-bold tabular-nums ${secondsLeft <= 10 ? 'text-red-600' : 'text-gray-900'}`}>
@@ -207,6 +259,34 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
             <Square size={16} /> Trả lời xong
           </button>
           <p className="text-xs text-gray-400">Mỗi câu chỉ trả lời một lần — không thu lại được.</p>
+        </div>
+      )}
+
+      {stage === 'mic_error' && (
+        <div className="flex flex-col items-center gap-4 py-6 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center">
+            <AlertCircle size={26} aria-hidden="true" />
+          </div>
+          <div>
+            <p className="font-semibold text-gray-900 mb-1">Không truy cập được micro</p>
+            <p className="text-sm text-gray-500 max-w-sm">
+              Hãy cho phép quyền micro trên trình duyệt và đảm bảo không có ứng dụng khác đang dùng mic, rồi thử lại câu này.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={retryQuestion}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold shadow hover:opacity-90 transition-opacity"
+            >
+              <RotateCw size={16} /> Thử lại câu này
+            </button>
+            <button
+              onClick={skipQuestion}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-medium hover:bg-gray-50 transition-colors"
+            >
+              <SkipForward size={16} /> Bỏ qua câu này
+            </button>
+          </div>
         </div>
       )}
     </div>

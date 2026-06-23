@@ -35,7 +35,7 @@ export function SessionCard({ session, onOpen }: { session: SessionLike; onOpen:
       </div>
       {!s.hasQAPractice && (
         <div style={{ marginTop: 10 }}>
-          <Chip bg="#FFF7ED" fg="#C2410C" icon="message">Phản biện = 0 · luyện Q&amp;A để chấm</Chip>
+          <Chip bg="#FFF7ED" fg="#C2410C" icon="message">Chưa chấm phản biện · luyện Q&amp;A để chấm</Chip>
         </div>
       )}
     </TCCard>

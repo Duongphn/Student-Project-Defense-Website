@@ -18,6 +18,8 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
   const [defenseId, setDefenseId] = useState('');
   const [questions, setQuestions] = useState<DefenseQuestion[]>([]);
   const [config, setConfig] = useState<DefenseConfig>({ language: 'vi', timePerQuestion: 90 });
+  // Blob ghi âm từng câu (chỉ giữ trong phiên, không lưu server) để nghe lại ở report.
+  const [recordings, setRecordings] = useState<Record<number, Blob>>({});
 
   const handleStarted = (session: any, cfg: DefenseConfig) => {
     setDefenseId(session._id);
@@ -34,6 +36,7 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
   const handleRestart = () => {
     setDefenseId('');
     setQuestions([]);
+    setRecordings({});
     setPhase('setup');
   };
 
@@ -44,12 +47,12 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
         questions={questions}
         language={config.language}
         timePerQuestion={config.timePerQuestion}
-        onFinished={() => setPhase('report')}
+        onFinished={(recs) => { setRecordings(recs); setPhase('report'); }}
       />
     );
   }
   if (phase === 'report') {
-    return <DefenseReport defenseId={defenseId} onNavigate={onNavigate} onRestart={handleRestart} />;
+    return <DefenseReport defenseId={defenseId} recordings={recordings} onNavigate={onNavigate} onRestart={handleRestart} />;
   }
   return <DefenseSetup onNavigate={onNavigate} onStarted={handleStarted} />;
 }

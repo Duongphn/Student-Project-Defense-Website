@@ -414,7 +414,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <motion.div animate={isRefreshing ? { rotate: 360 } : {}} transition={{ duration: 0.8, repeat: isRefreshing ? Infinity : 0, ease: 'linear' }}>
               <RefreshCw size={15} />
             </motion.div>
-            {isRefreshing ? 'Đang phân tích...' : 'Phân tích lại'}
+            {isRefreshing ? 'Đang tải lại...' : 'Làm mới'}
           </motion.button>
           <PrimaryButton onClick={() => onNavigate('qa')} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message" style={phone ? { flex: 1 } : undefined}>
             Luyện phản biện
@@ -981,7 +981,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
                 ))
               ) : (
                 <p className="text-sm text-gray-500">
-                  Phân tích này chưa có chi tiết tiêu chí phản biện. Hãy phân tích lại tài liệu để xem breakdown.
+                  Phân tích này chưa có chi tiết tiêu chí phản biện. Hãy chạy lại phân tích tài liệu ở trang Tải lên để xem breakdown.
                 </p>
               )}
             </CardContent>

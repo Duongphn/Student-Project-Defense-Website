@@ -1,10 +1,10 @@
 import { useState, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import {
-  Mail, Phone, MapPin, Clock, Send, ArrowLeft,
+  Mail, Phone, MapPin, Clock, Send, ArrowLeft, Copy,
   Facebook, Twitter, Youtube, Github, MessageCircle,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { notify } from '@/app/lib/notify';
 import { PageType } from '@/app/App';
 import { Chip, PrimaryButton } from '@/app/components/thesiscore/primitives';
 import { Reveal, useParallax } from '@/app/lib/motion';
@@ -53,9 +53,9 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) { toast.error('Vui lòng nhập họ tên của bạn'); return; }
-    if (!EMAIL_RE.test(email.trim())) { toast.error('Vui lòng nhập email hợp lệ'); return; }
-    if (!message.trim()) { toast.error('Vui lòng nhập nội dung tin nhắn'); return; }
+    if (!name.trim()) { notify.error(null, 'Vui lòng nhập họ tên của bạn'); return; }
+    if (!EMAIL_RE.test(email.trim())) { notify.error(null, 'Vui lòng nhập email hợp lệ'); return; }
+    if (!message.trim()) { notify.error(null, 'Vui lòng nhập nội dung tin nhắn'); return; }
 
     const mailSubject = subject.trim() || `Liên hệ từ ${name.trim()}`;
     const body =
@@ -64,8 +64,19 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
       `${message.trim()}\n`;
     const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(body)}`;
 
+    // Mở ứng dụng email mặc định. KHÔNG khẳng định "đã gửi" vì máy có thể không có
+    // mail client — nhắc người dùng dùng nút sao chép địa chỉ làm phương án dự phòng.
     window.location.href = mailto;
-    toast.success('Đang mở ứng dụng email của bạn để gửi tin nhắn…');
+    notify.info(`Đang mở ứng dụng email. Nếu không mở được, hãy sao chép địa chỉ ${SUPPORT_EMAIL} và gửi thủ công.`);
+  };
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      notify.success('Đã sao chép địa chỉ hỗ trợ vào clipboard.');
+    } catch {
+      notify.error(null, `Không sao chép được. Địa chỉ hỗ trợ: ${SUPPORT_EMAIL}`);
+    }
   };
 
   const blob = (s: { top?: string; left?: string; right?: string; size: number; color: string }): CSSProperties => ({
@@ -160,9 +171,19 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
               <p style={{ textAlign: 'right', fontSize: 11.5, color: 'var(--tc-text-4)', margin: '4px 0 0' }}>{message.length}/2000</p>
             </div>
 
-            <PrimaryButton icon={null} style={{ width: phone ? '100%' : undefined }}>
-              <Send size={16} /> Gửi tin nhắn
-            </PrimaryButton>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <PrimaryButton icon={null} style={{ flex: phone ? '1 1 100%' : undefined }}>
+                <Send size={16} /> Mở email để gửi
+              </PrimaryButton>
+              <button
+                type="button"
+                onClick={handleCopyEmail}
+                className="tc-focus"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '12px 18px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: fz.body, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', flex: phone ? '1 1 100%' : undefined, justifyContent: 'center' }}
+              >
+                <Copy size={15} aria-hidden="true" /> Sao chép email hỗ trợ
+              </button>
+            </div>
           </form>
 
           {/* Aside */}
