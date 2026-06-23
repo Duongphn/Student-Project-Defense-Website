@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'motion/react';
-import { Trophy, AlertTriangle, RotateCcw, LayoutDashboard, Mic2, Quote } from 'lucide-react';
+import { Trophy, AlertTriangle, RotateCcw, LayoutDashboard, Mic2, Quote, Headphones } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { defenseAPI } from '@/services/api';
 import { Button } from '@/app/components/ui/button';
 
 interface DefenseReportProps {
   defenseId: string;
+  recordings?: Record<number, Blob>;
   onNavigate: (page: PageType) => void;
   onRestart: () => void;
 }
@@ -31,9 +32,17 @@ function scoreColor(score: number): string {
   return 'text-red-600';
 }
 
-export function DefenseReport({ defenseId, onNavigate, onRestart }: DefenseReportProps) {
+export function DefenseReport({ defenseId, recordings, onNavigate, onRestart }: DefenseReportProps) {
   const [report, setReport] = useState<any>(null);
   const [error, setError] = useState('');
+
+  // Object URL cho bản ghi từng câu (giữ ở client trong phiên) để nghe lại.
+  const audioUrls = useMemo(() => {
+    const map: Record<number, string> = {};
+    Object.entries(recordings || {}).forEach(([k, blob]) => { map[Number(k)] = URL.createObjectURL(blob); });
+    return map;
+  }, [recordings]);
+  useEffect(() => () => { Object.values(audioUrls).forEach((u) => URL.revokeObjectURL(u)); }, [audioUrls]);
 
   useEffect(() => {
     defenseAPI
@@ -104,6 +113,16 @@ export function DefenseReport({ defenseId, onNavigate, onRestart }: DefenseRepor
                 <span className={`text-xl font-bold shrink-0 ${scoreColor(q.aiScore)}`}>{q.aiScore}/10</span>
               )}
             </div>
+
+            {/* Nghe lại bản ghi của chính mình (chỉ trong phiên — không lưu server) */}
+            {audioUrls[i] && (
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+                  <Headphones size={13} aria-hidden="true" /> Nghe lại câu trả lời của bạn
+                </span>
+                <audio controls src={audioUrls[i]} className="h-9 max-w-full" />
+              </div>
+            )}
 
             {q.gradingStatus !== 'done' ? (
               <div className="flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">

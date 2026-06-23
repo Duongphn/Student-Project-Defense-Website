@@ -97,13 +97,23 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>({});
   const [subject, setSubject] = useState<SubjectSelection>({});
   const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [analysisElapsed, setAnalysisElapsed] = useState(0);
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Mounted guard: poll loop can run up to ~5 min, so bail out if user navigates away.
   const mountedRef = useRef(true);
+  // Ids đang được poll (tránh poll trùng khi vừa analyze vừa resume).
+  const pollingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    loadDocuments();
+    (async () => {
+      const docs = await loadDocuments();
+      // Tài liệu đang phân tích ở backend (user rời trang giữa chừng rồi quay lại)
+      // → tự poll để UI hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
+      docs.filter((d) => d.status === 'analyzing').forEach((d) => watchAnalyzing(d.id, d.type));
+    })();
   }, []);
 
   useEffect(() => {
@@ -112,26 +122,62 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     };
   }, []);
 
-  const loadDocuments = async () => {
+  // Bộ đếm thời gian trôi cho lần phân tích đang chạy (cảm nhận tiến trình rõ hơn
+  // một spinner vô định).
+  useEffect(() => {
+    if (!activeAnalysisId) { setAnalysisElapsed(0); return; }
+    setAnalysisElapsed(0);
+    const t = setInterval(() => setAnalysisElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [activeAnalysisId]);
+
+  const loadDocuments = async (): Promise<UploadedFile[]> => {
     try {
       const docs = await documentAPI.list();
-      setFiles(
-        docs.map((d: any) => ({
-          id: d._id,
-          name: d.name,
-          type: d.type,
-          size: d.fileSize,
-          uploadDate: new Date(d.createdAt).toLocaleDateString('vi-VN'),
-          status: d.status,
-          score: d.score,
-        }))
-      );
+      const mapped: UploadedFile[] = docs.map((d: any) => ({
+        id: d._id,
+        name: d.name,
+        type: d.type,
+        size: d.fileSize,
+        uploadDate: new Date(d.createdAt).toLocaleDateString('vi-VN'),
+        status: d.status,
+        score: d.score,
+      }));
+      setFiles(mapped);
+      return mapped;
     } catch (error) {
       if (import.meta.env.DEV) console.error('Failed to load documents:', error);
+      return [];
     }
   };
 
+  // Poll một tài liệu đang phân tích ở backend cho tới khi done/error, rồi cập nhật
+  // UI. Dùng cho cả luồng resume (mount) — handleAnalyze tự poll riêng.
+  const watchAnalyzing = async (id: string, type?: string) => {
+    if (pollingRef.current.has(id)) return;
+    pollingRef.current.add(id);
+    try {
+      const finalStatus = await pollDocumentStatus(id);
+      if (!mountedRef.current) return;
+      await loadDocuments();
+      await refreshUser();
+      if (finalStatus === 'done') notify.success('Phân tích hoàn tất');
+    } catch (e) {
+      if (!mountedRef.current) return;
+      const fallback = type === 'video'
+        ? 'Không thể hoàn tất phân tích video/audio. Vui lòng thử lại.'
+        : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
+      setAnalysisErrors((prev) => ({ ...prev, [id]: e instanceof Error ? e.message || fallback : fallback }));
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
+    } finally {
+      pollingRef.current.delete(id);
+    }
+  };
+
+  const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
   const handleUploadClick = (accept?: string) => {
+    if (uploading) return;
     if (fileInputRef.current) {
       // Áp accept theo loại card được bấm (mặc định nhận mọi định dạng hỗ trợ).
       fileInputRef.current.accept = accept || ACCEPTED_EXTENSIONS.join(',');
@@ -140,13 +186,19 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   };
 
   const processUpload = async (file: File) => {
+    if (uploading) {
+      notify.error(null, 'Đang tải lên một file khác, vui lòng đợi.');
+      return;
+    }
     const validationError = validateFile(file);
     if (validationError) {
       notify.error(null, validationError);
       return;
     }
+    setUploading(true);
+    setUploadProgress(0);
     try {
-      const uploaded = await documentAPI.upload(file);
+      const uploaded = await documentAPI.upload(file, { onProgress: (p) => setUploadProgress(p) });
       const newFile: UploadedFile = {
         id: uploaded._id,
         name: uploaded.name,
@@ -161,6 +213,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     } catch (error) {
       if (import.meta.env.DEV) console.error('Upload failed:', error);
       notify.error(error, 'Tải lên thất bại. Vui lòng thử lại.');
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -183,7 +238,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       await new Promise((r) => setTimeout(r, intervalMs));
       if (!mountedRef.current) throw new Error('unmounted');
     }
-    throw new Error('Phan tich qua thoi gian cho. Thu lai sau.');
+    throw new Error('Phân tích quá thời gian chờ. Vui lòng thử lại sau.');
   };
 
   const handleAnalyze = async (id: string) => {
@@ -202,7 +257,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       await documentAPI.analyze(id, subject, feedbackLanguage); // 202: phan tich chay nen, polling de cho done/error
       const finalStatus = await pollDocumentStatus(id);
       if (finalStatus === 'error') {
-        throw new Error('Server bao loi trong qua trinh phan tich');
+        throw new Error('Máy chủ báo lỗi trong quá trình phân tích');
       }
       localStorage.setItem('analysisDocumentId', id);
       await loadDocuments();
@@ -333,6 +388,35 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         </div>
       </motion.div>
 
+      {/* Upload progress */}
+      <AnimatePresence>
+        {uploading && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-4"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-sm font-medium text-blue-800 flex items-center gap-2">
+                <CloudUpload className="w-4 h-4" aria-hidden="true" />
+                Đang tải lên… {uploadProgress > 0 && uploadProgress < 100 ? `${uploadProgress}%` : uploadProgress >= 100 ? 'Đang xử lý…' : ''}
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-blue-100 overflow-hidden">
+              <motion.div
+                className="h-full rounded-full bg-blue-600"
+                animate={{ width: `${uploadProgress}%` }}
+                transition={{ ease: 'easeOut', duration: 0.2 }}
+              />
+            </div>
+            <p className="text-xs text-blue-700/80 mt-2">File lớn (video) có thể mất vài phút — vui lòng giữ nguyên trang.</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Subject selector for analysis */}
       <Reveal preset="fadeUp" className="mb-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
         <p className="text-sm font-medium text-gray-700 mb-3">Ngành / Môn học (tùy chọn)</p>
@@ -398,6 +482,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                           <div className="flex items-center gap-2 text-blue-600 text-sm">
                             <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                             {file.type === 'video' ? 'Đang phân tích video/audio...' : 'Đang phân tích...'}
+                            {file.id === activeAnalysisId && (
+                              <span className="text-blue-400 tabular-nums">· {formatElapsed(analysisElapsed)}</span>
+                            )}
                           </div>
                         ) : file.status === 'done' ? (
                           <div className="flex items-center gap-2">

@@ -72,8 +72,58 @@ export function setCreditsListener(fn: ((credits: number) => void) | null) {
   creditsListener = fn;
 }
 
+// Bridge hết phiên: khi một endpoint cần đăng nhập vẫn 401 sau khi đã thử refresh,
+// AuthContext đăng ký listener này để xoá user + điều hướng về trang đăng nhập.
+let sessionExpiredListener: (() => void) | null = null;
+export function setSessionExpiredListener(fn: (() => void) | null) {
+  sessionExpiredListener = fn;
+}
+
+// ── Timeouts ─────────────────────────────────────────────────────────────────
+const DEFAULT_TIMEOUT_MS = 60_000;   // CRUD/read thông thường
+const AI_TIMEOUT_MS = 200_000;       // tác vụ AI sinh/chấm (khớp backend 180s + buffer)
+const UPLOAD_TIMEOUT_MS = 600_000;   // upload file lớn (video tới 500MB)
+
+// ── Error helpers ────────────────────────────────────────────────────────────
+export type ApiError = Error & {
+  status?: number;
+  fieldErrors?: Record<string, string[]>;
+  isTimeout?: boolean;
+  isNetwork?: boolean;
+};
+
+function makeError(message: string, status?: number, extra?: Partial<ApiError>): ApiError {
+  const err = new Error(message) as ApiError;
+  if (status !== undefined) err.status = status;
+  if (extra) Object.assign(err, extra);
+  return err;
+}
+const makeTimeoutError = () =>
+  makeError('Kết nối quá chậm hoặc đã hết thời gian chờ. Vui lòng thử lại.', 408, { isTimeout: true });
+const makeNetworkError = () =>
+  makeError('Không thể kết nối tới máy chủ. Kiểm tra kết nối mạng rồi thử lại.', 0, { isNetwork: true });
+
+// Map mã trạng thái HTTP phổ biến → thông báo tiếng Việt thân thiện (dùng khi
+// backend không trả message JSON, ví dụ 413/502/504 từ proxy).
+function friendlyStatusMessage(status: number): string {
+  switch (status) {
+    case 401: return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    case 403: return 'Bạn không có quyền thực hiện thao tác này.';
+    case 408: return 'Hết thời gian chờ. Vui lòng thử lại.';
+    case 413: return 'File quá lớn so với giới hạn cho phép.';
+    case 429: return 'Bạn thao tác quá nhanh, vui lòng thử lại sau giây lát.';
+    case 500: return 'Máy chủ gặp lỗi. Vui lòng thử lại sau.';
+    case 502:
+    case 503:
+    case 504: return 'Máy chủ đang bận hoặc phản hồi chậm, vui lòng thử lại.';
+    default: return `Đã có lỗi xảy ra (mã ${status}).`;
+  }
+}
+
 // ── Fetch wrapper with auto-auth ───────────────────────────────────────────────
-async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
+async function fetchAPI(path: string, options: RequestInit = {}, cfg: { timeoutMs?: number } = {}): Promise<any> {
+  const timeoutMs = cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const isAuthPath = path.startsWith('/auth/');
   let token = getAccessToken();
   // Proactively refresh an about-to-expire token so the request doesn't 401 and
   // get re-sent (which shows up as two identical requests in the Network tab).
@@ -93,45 +143,101 @@ async function fetchAPI(path: string, options: RequestInit = {}): Promise<any> {
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (options.body instanceof FormData) delete headers['Content-Type'];
 
-  let res = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
-
-  // Auto-refresh on 401 — the httpOnly cookie carries the refresh token
-  if (res.status === 401) {
-    try {
-      const newToken = await refreshAccessToken();
-      headers['Authorization'] = `Bearer ${newToken}`;
-      res = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
-    } catch {
-      // refresh failed — fall through to throw below
-    }
-  }
-
-  let data: any;
+  // Abort the request if it exceeds the timeout so the UI never hangs forever.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    data = await res.json();
-  } catch {
-    // Non-JSON body (e.g. 502 from a proxy). Construct a clean error instead of
-    // letting SyntaxError surface with no status information.
-    const err = new Error(`Server error (${res.status})`) as Error & { status?: number };
-    err.status = res.status;
-    throw err;
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include', signal: controller.signal });
+    } catch (e) {
+      throw controller.signal.aborted ? makeTimeoutError() : makeNetworkError();
+    }
+
+    // Auto-refresh on 401 — the httpOnly cookie carries the refresh token
+    if (res.status === 401) {
+      try {
+        const newToken = await refreshAccessToken();
+        headers['Authorization'] = `Bearer ${newToken}`;
+        res = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include', signal: controller.signal });
+      } catch (e) {
+        if (controller.signal.aborted) throw makeTimeoutError();
+        // refresh failed — fall through; the 401 is handled below
+      }
+    }
+
+    // Session truly expired: a protected endpoint still 401s after a refresh
+    // attempt. Notify AuthContext (clears user + routes to login) instead of
+    // leaving the user on a page where every action silently fails.
+    if (res.status === 401 && !isAuthPath) {
+      sessionExpiredListener?.();
+      throw makeError(friendlyStatusMessage(401), 401);
+    }
+
+    let data: any;
+    try {
+      data = await res.json();
+    } catch {
+      // Non-JSON body (e.g. 502/413 from a proxy). Surface a friendly message
+      // instead of letting SyntaxError bubble with no status information.
+      throw makeError(friendlyStatusMessage(res.status), res.status);
+    }
+    if (!res.ok) {
+      const err = makeError(data?.message || friendlyStatusMessage(res.status), res.status);
+      // Zod validation responses carry per-field messages in `errors`
+      // (see backend validate.middleware) — expose them so forms can map
+      // each message back to its input instead of showing the generic text.
+      if (data?.errors && typeof data.errors === 'object') err.fieldErrors = data.errors;
+      throw err;
+    }
+    if (data?.data && typeof data.data.creditsRemaining === 'number') {
+      creditsListener?.(data.data.creditsRemaining);
+    }
+    return data.data;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!res.ok) {
-    const err = new Error(data?.message || 'API Error') as Error & {
-      status?: number;
-      fieldErrors?: Record<string, string[]>;
+}
+
+// ── Upload with progress ───────────────────────────────────────────────────────
+// `fetch` can't report upload progress, so large-file uploads go through XHR which
+// exposes `upload.onprogress`. Mirrors the fetchAPI contract (returns data.data,
+// throws ApiError, notifies credits/session-expired listeners).
+async function uploadWithProgress(path: string, formData: FormData, onProgress?: (percent: number) => void): Promise<any> {
+  let token = getAccessToken();
+  if (token && isTokenNearExpiry()) {
+    try { token = await refreshAccessToken(); } catch { token = null; }
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    if (onProgress && xhr.upload) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+      };
+    }
+    xhr.onload = () => {
+      let data: any = null;
+      try { data = JSON.parse(xhr.responseText); } catch { /* non-JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (data?.data && typeof data.data.creditsRemaining === 'number') creditsListener?.(data.data.creditsRemaining);
+        resolve(data?.data);
+      } else if (xhr.status === 401) {
+        sessionExpiredListener?.();
+        reject(makeError(friendlyStatusMessage(401), 401));
+      } else {
+        const err = makeError(data?.message || friendlyStatusMessage(xhr.status), xhr.status);
+        if (data?.errors && typeof data.errors === 'object') err.fieldErrors = data.errors;
+        reject(err);
+      }
     };
-    err.status = res.status;
-    // Zod validation responses carry per-field messages in `errors`
-    // (see backend validate.middleware) — expose them so forms can map
-    // each message back to its input instead of showing the generic text.
-    if (data?.errors && typeof data.errors === 'object') err.fieldErrors = data.errors;
-    throw err;
-  }
-  if (data?.data && typeof data.data.creditsRemaining === 'number') {
-    creditsListener?.(data.data.creditsRemaining);
-  }
-  return data.data;
+    xhr.onerror = () => reject(makeNetworkError());
+    xhr.ontimeout = () => reject(makeTimeoutError());
+    xhr.send(formData);
+  });
 }
 
 // ── Auth API ───────────────────────────────────────────────────────────────────
@@ -241,12 +347,12 @@ export const subjectsAPI = {
 // ── Document API ───────────────────────────────────────────────────────────────
 export const documentAPI = {
   list: () => fetchAPI('/documents'),
-  upload: (file: File, opts?: { sessionId?: string; replacesDocumentId?: string }) => {
+  upload: (file: File, opts?: { sessionId?: string; replacesDocumentId?: string; onProgress?: (percent: number) => void }) => {
     const form = new FormData();
     form.append('file', file);
     if (opts?.sessionId) form.append('sessionId', opts.sessionId);
     if (opts?.replacesDocumentId) form.append('replacesDocumentId', opts.replacesDocumentId);
-    return fetchAPI('/documents/upload', { method: 'POST', body: form });
+    return uploadWithProgress('/documents/upload', form, opts?.onProgress);
   },
   get: (id: string) => fetchAPI(`/documents/${id}`),
   delete: (id: string) => fetchAPI(`/documents/${id}`, { method: 'DELETE' }),
@@ -254,7 +360,7 @@ export const documentAPI = {
     fetchAPI(`/documents/${id}/analyze`, {
       method: 'POST',
       body: JSON.stringify({ ...(subject || {}), ...(feedbackLanguage ? { feedbackLanguage } : {}) }),
-    }),
+    }, { timeoutMs: AI_TIMEOUT_MS }),
   getAnalysis: (id: string) => fetchAPI(`/documents/${id}/analysis`),
 };
 
@@ -294,9 +400,9 @@ export const qaAPI = {
         ...(sessionId ? { sessionId } : {}),
         ...(language ? { language } : {}),
       }),
-    }),
+    }, { timeoutMs: AI_TIMEOUT_MS }),
   submitAnswer: (sessionId: string, questionIndex: number, answer: string) =>
-    fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }),
+    fetchAPI(`/qa/sessions/${sessionId}/submit`, { method: 'POST', body: JSON.stringify({ questionIndex, answer }) }, { timeoutMs: AI_TIMEOUT_MS }),
   getSessions: (sessionId?: string) =>
     fetchAPI(`/qa/sessions${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
   getSession: (id: string) => fetchAPI(`/qa/sessions/${id}`),
@@ -306,13 +412,13 @@ export const qaAPI = {
 // ── Mock Defense API ───────────────────────────────────────────────────────────
 export const defenseAPI = {
   start: (body: { documentId: string; sessionId?: string; language: 'vi' | 'en'; timePerQuestion: 60 | 90 | 120; majorId?: string; subjectId?: string }) =>
-    fetchAPI('/qa/defense/start', { method: 'POST', body: JSON.stringify(body) }),
+    fetchAPI('/qa/defense/start', { method: 'POST', body: JSON.stringify(body) }, { timeoutMs: AI_TIMEOUT_MS }),
   submitAudio: (id: string, questionIndex: number, audio: Blob) => {
     const form = new FormData();
     form.append('questionIndex', String(questionIndex));
     // fetchAPI tự bỏ Content-Type cho FormData để browser set boundary.
     form.append('audio', audio, 'answer.webm');
-    return fetchAPI(`/qa/defense/${id}/answer`, { method: 'POST', body: form });
+    return fetchAPI(`/qa/defense/${id}/answer`, { method: 'POST', body: form }, { timeoutMs: AI_TIMEOUT_MS });
   },
   getReport: (id: string) => fetchAPI(`/qa/defense/${id}/report`),
 };
@@ -349,7 +455,7 @@ export const englishAPI = {
   deleteVocabulary: (id: string) => fetchAPI(`/english/vocabulary/${id}`, { method: 'DELETE' }),
   getDocumentSet: (documentId: string) => fetchAPI(`/english/documents/${documentId}`),
   generateDocumentSet: (documentId: string, force = false) =>
-    fetchAPI(`/english/documents/${documentId}/generate${force ? '?force=true' : ''}`, { method: 'POST' }),
+    fetchAPI(`/english/documents/${documentId}/generate${force ? '?force=true' : ''}`, { method: 'POST' }, { timeoutMs: AI_TIMEOUT_MS }),
 };
 
 // ── Dashboard API ──────────────────────────────────────────────────────────────

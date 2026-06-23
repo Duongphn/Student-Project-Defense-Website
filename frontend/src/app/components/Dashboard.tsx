@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileText, Plus } from 'lucide-react';
+import { FileText, Plus, AlertCircle, RotateCw } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOnboarding, isOnboardingDone } from '@/contexts/OnboardingContext';
@@ -32,6 +32,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [sessions, setSessions] = useState<SessionLike[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   // Onboarding trigger (unchanged behavior)
   useEffect(() => {
@@ -46,20 +47,25 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     return () => clearTimeout(t);
   }, [user, startWelcome, startTour]);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const [s, st] = await Promise.all([
-          sessionAPI.list().catch(() => []),
-          dashboardAPI.getStats().catch(() => null),
-        ]);
-        setSessions((s as SessionLike[]) || []);
-        setStats(st);
-      } catch { /* ignore */ }
+  // Sessions là dữ liệu then chốt — nếu fetch lỗi thì hiện CARD LỖI (có "Thử lại"),
+  // KHÔNG để rơi vào trạng thái "Chưa có buổi luyện tập nào" gây hiểu nhầm là mất
+  // dữ liệu. Stats là phụ → best-effort.
+  const load = async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const s = await sessionAPI.list();
+      setSessions((s as SessionLike[]) || []);
+      const st = await dashboardAPI.getStats().catch(() => null);
+      setStats(st);
+    } catch {
+      setLoadError(true);
+    } finally {
       setLoading(false);
-    };
-    load();
-  }, []);
+    }
+  };
+
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
 
   const firstName = user?.name?.split(' ').slice(-1)[0] || 'bạn';
   const openSession = (id: string) => { localStorage.setItem('currentSessionId', id); onNavigate('session'); };
@@ -82,7 +88,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ fontSize: fz.h1, fontWeight: 800, margin: '0 0 6px', letterSpacing: '-0.02em' }}>Xin chào, {firstName}! 👋</h1>
-            <p style={{ color: 'rgba(219,234,254,.95)', fontSize: fz.body, margin: 0 }}>Cùng rèn 2 kỹ năng cốt lõi: thuyết trình &amp; phản biện. Bạn có {sessions.length} buổi luyện tập.</p>
+            <p style={{ color: 'rgba(219,234,254,.95)', fontSize: fz.body, margin: 0 }}>Cùng rèn 2 kỹ năng cốt lõi: thuyết trình &amp; phản biện.{!loading && !loadError ? ` Bạn có ${sessions.length} buổi luyện tập.` : ''}</p>
           </div>
           <button onClick={() => onNavigate('create')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '13px 22px', width: phone ? '100%' : undefined, background: '#fff', color: '#1D4ED8', fontWeight: 700, fontSize: 14, borderRadius: 12, border: 0, cursor: 'pointer', fontFamily: 'inherit', boxShadow: 'var(--tc-shadow-lg)' }}>
             <Plus size={16} aria-hidden="true" />Buổi luyện mới
@@ -90,19 +96,38 @@ export function Dashboard({ onNavigate }: DashboardProps) {
         </div>
       </div>
 
-      {/* Stat tiles */}
-      <Reveal preset="stagger" childSelector="> *" deps={[stats, sessions]} as="div" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12, marginBottom: 20 }}>
-        <StatTile icon="award" accent="amber" label="Điểm cao nhất" value={<CountUp value={stats?.bestScore || 0} decimals={1} />} sub="/10" />
-        <StatTile icon="calendar" accent="blue" label="Buổi đã luyện" value={<CountUp value={sessions.length} />} />
-        <StatTile icon="file" accent="indigo" label="Tài liệu" value={<CountUp value={stats?.documents || 0} />} />
-        <StatTile icon="spark" accent="teal" label="Từ vựng" value={<CountUp value={stats?.vocabCount || 0} />} sub={`/${stats?.totalVocab || 0}`} />
-        <StatTile icon="flame" accent="orange" label="Chuỗi ngày" value={<CountUp value={user?.streak || stats?.streak || 0} />} sub="ngày" />
-      </Reveal>
+      {/* Stat tiles — skeleton khi đang tải để không nháy số 0 (trông như mất dữ liệu) */}
+      {loading ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12, marginBottom: 20 }}>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} style={{ height: 92, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+          ))}
+        </div>
+      ) : !loadError && (
+        <Reveal preset="stagger" childSelector="> *" deps={[stats, sessions]} as="div" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12, marginBottom: 20 }}>
+          <StatTile icon="award" accent="amber" label="Điểm cao nhất" value={<CountUp value={stats?.bestScore || 0} decimals={1} />} sub="/10" />
+          <StatTile icon="calendar" accent="blue" label="Buổi đã luyện" value={<CountUp value={sessions.length} />} />
+          <StatTile icon="file" accent="indigo" label="Tài liệu" value={<CountUp value={stats?.documents || 0} />} />
+          <StatTile icon="spark" accent="teal" label="Từ vựng" value={<CountUp value={stats?.vocabCount || 0} />} sub={`/${stats?.totalVocab || 0}`} />
+          <StatTile icon="flame" accent="orange" label="Chuỗi ngày" value={<CountUp value={user?.streak || stats?.streak || 0} />} sub="ngày" />
+        </Reveal>
+      )}
 
       {loading ? (
         <div style={{ display: 'grid', gridTemplateColumns: insightCols, gap: 16, marginBottom: 32 }}>
           <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
           <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+        </div>
+      ) : loadError ? (
+        <div style={{ textAlign: 'center', padding: '48px 24px', borderRadius: 20, border: '1px solid var(--tc-border-soft)', background: '#fff' }}>
+          <div style={{ width: 56, height: 56, margin: '0 auto 16px', borderRadius: 16, background: '#FEF2F2', color: '#DC2626', display: 'grid', placeItems: 'center' }}>
+            <AlertCircle className="w-7 h-7" aria-hidden="true" />
+          </div>
+          <h3 style={{ fontSize: fz.h3, fontWeight: 800, margin: '0 0 6px' }}>Không tải được dữ liệu</h3>
+          <p style={{ color: 'var(--tc-text-3)', fontSize: fz.body, margin: '0 0 20px' }}>Có lỗi khi tải bảng điều khiển. Kiểm tra kết nối rồi thử lại.</p>
+          <button onClick={() => load()} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '11px 22px', background: 'var(--tc-gradient-hero)', color: '#fff', fontWeight: 700, fontSize: 14, borderRadius: 12, border: 0, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <RotateCw size={16} aria-hidden="true" />Thử lại
+          </button>
         </div>
       ) : sessions.length === 0 ? (
         <EmptyState

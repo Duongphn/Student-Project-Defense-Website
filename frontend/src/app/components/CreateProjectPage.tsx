@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, Check, User, Users, CheckCircle, AlertCircle, FileText, Eye, X, Loader2 } from 'lucide-react';
+import { ChevronLeft, Check, CheckCircle, AlertCircle, FileText, Eye, X, Loader2 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
 import { userAPI, documentAPI, sessionAPI } from '@/services/api';
@@ -29,6 +29,7 @@ export function CreateProjectPage({ onNavigate }: CreateProjectPageProps) {
   const [step, setStep] = useState(0);
   const [typeId, setTypeId] = useState<PresentationMode | null>(coerceMode(preset) || coerceMode(user?.presentationMode));
   const [topic, setTopic] = useState(user?.presentationTopic || user?.projectTitle || '');
+  const [major, setMajor] = useState(user?.major || '');
   const [saving, setSaving] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
@@ -47,19 +48,26 @@ export function CreateProjectPage({ onNavigate }: CreateProjectPageProps) {
   };
 
   // Create the practice session (buổi luyện tập) once info is confirmed, then go to upload.
+  // Lưu hồ sơ là best-effort; nhưng tạo session là bước then chốt — nếu lỗi thì
+  // báo người dùng và KHÔNG sang bước 3 (để retry), tránh upload file vào hư vô.
   const goUpload = async () => {
     if (!typeId) return;
     setSaving(true);
     try {
-      await userAPI.updateProfile({ presentationTopic: topic, projectTitle: topic });
-      await refreshUser?.();
+      try {
+        await userAPI.updateProfile({ presentationTopic: topic, projectTitle: topic, ...(major.trim() ? { major: major.trim() } : {}) });
+        await refreshUser?.();
+      } catch { /* lưu hồ sơ không chặn luồng */ }
       if (!sessionId) {
         const created = await sessionAPI.create(typeId, topic || (typeId === 'thesis_defense' ? 'Buổi bảo vệ đồ án' : 'Buổi thuyết trình'));
         setSessionId(created._id);
       }
-    } catch { /* non-blocking */ }
-    setSaving(false);
-    setStep(2);
+      setStep(2);
+    } catch (e) {
+      notify.error(e, 'Không thể tạo buổi luyện tập. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -91,7 +99,7 @@ export function CreateProjectPage({ onNavigate }: CreateProjectPageProps) {
         <StepType selected={typeId} onSelect={setTypeId} onNext={goInfo} saving={saving} />
       )}
       {step === 1 && typeId && (
-        <StepDetails typeId={typeId} theme={theme} topic={topic} setTopic={setTopic} onBack={() => setStep(0)} onNext={goUpload} saving={saving} />
+        <StepDetails typeId={typeId} theme={theme} topic={topic} setTopic={setTopic} major={major} setMajor={setMajor} onBack={() => setStep(0)} onNext={goUpload} saving={saving} />
       )}
       {step === 2 && typeId && (
         <StepUpload theme={theme} sessionId={sessionId} onBack={() => setStep(1)} onNavigate={onNavigate} />
@@ -176,12 +184,11 @@ function SelectedTypePreview({ typeId }: { typeId: PresentationMode }) {
 const fieldStyle: React.CSSProperties = { width: '100%', padding: '12px 14px', border: '1px solid var(--tc-border-strong)', borderRadius: 10, background: '#fff', fontSize: 14, fontFamily: 'inherit', color: 'var(--tc-text-1)', outline: 'none' };
 const backBtn: React.CSSProperties = { padding: '13px 24px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' };
 
-function StepDetails({ typeId, theme, topic, setTopic, onBack, onNext, saving }: { typeId: PresentationMode; theme: ModeTheme; topic: string; setTopic: (v: string) => void; onBack: () => void; onNext: () => void; saving: boolean }) {
+function StepDetails({ typeId, theme, topic, setTopic, major, setMajor, onBack, onNext, saving }: { typeId: PresentationMode; theme: ModeTheme; topic: string; setTopic: (v: string) => void; major: string; setMajor: (v: string) => void; onBack: () => void; onNext: () => void; saving: boolean }) {
   const type = SESSION_TYPES[typeId];
   const isDefense = typeId === 'thesis_defense';
   const phone = usePhone();
-  const [format, setFormat] = useState<'individual' | 'group'>('individual');
-  // On phones every field stacks (1 column); the two half-width fields share a row on wider screens.
+  // On phones every field stacks (1 column); otherwise fields share rows on wider screens.
   const cols = phone ? '1fr' : '1fr 1fr';
   const fullSpan = phone ? 'span 1' : 'span 2';
   return (
@@ -200,40 +207,10 @@ function StepDetails({ typeId, theme, topic, setTopic, onBack, onNext, saving }:
           <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', marginBottom: 7 }}>{isDefense ? 'Tên đề tài' : 'Tên bài thuyết trình'}</label>
           <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={isDefense ? 'VD: Ứng dụng AI trong phân tích tài chính' : 'VD: Marketing số cho thương hiệu Việt'} style={fieldStyle} />
         </div>
-        <div>
+        <div style={{ gridColumn: fullSpan }}>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', marginBottom: 7 }}>{isDefense ? 'Ngành / chuyên ngành' : 'Môn học'}</label>
-          <input placeholder={isDefense ? 'VD: Công nghệ thông tin' : 'VD: Marketing căn bản'} style={fieldStyle} />
+          <input value={major} onChange={(e) => setMajor(e.target.value)} placeholder={isDefense ? 'VD: Công nghệ thông tin' : 'VD: Marketing căn bản'} style={fieldStyle} />
         </div>
-        <div>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', marginBottom: 7 }}>Thời lượng trình bày</label>
-          <select defaultValue="15 phút" style={fieldStyle}>
-            {['5 phút', '10 phút', '15 phút', '20 phút', '30 phút'].map((o) => <option key={o}>{o}</option>)}
-          </select>
-        </div>
-        {!isDefense && (
-          <div style={{ gridColumn: fullSpan }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--tc-text-2)', marginBottom: 7 }}>Hình thức</label>
-            <div style={{ display: 'flex', gap: 10 }}>
-              {([
-                { value: 'individual', label: 'Cá nhân', Icon: User },
-                { value: 'group', label: 'Nhóm', Icon: Users },
-              ] as const).map(({ value, label, Icon }) => {
-                const active = format === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setFormat(value)}
-                    aria-pressed={active}
-                    style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 11, border: `1px solid ${active ? theme.accent : 'var(--tc-border-strong)'}`, borderRadius: 10, cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: active ? theme.accent : 'var(--tc-text-2)', background: active ? theme.soft : '#fff', fontFamily: 'inherit', transition: 'all .15s var(--tc-ease-out)' }}
-                  >
-                    <Icon size={15} style={{ color: theme.accent }} />{label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
       <div style={{ display: 'flex', gap: 12 }}>
         <button onClick={onBack} style={backBtn}>Quay lại</button>
@@ -259,6 +236,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
   const [files, setFiles] = useState<WizardFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [subject, setSubject] = useState<SubjectSelection>({});
@@ -266,15 +244,18 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
   const inputRef = useRef<HTMLInputElement>(null);
 
   const processUpload = async (file: File) => {
+    if (uploading) { notify.error(null, 'Đang tải lên một file khác, vui lòng đợi.'); return; }
     setUploading(true);
+    setUploadProgress(0);
     try {
-      const up = await documentAPI.upload(file, sessionId ? { sessionId } : undefined);
+      const up = await documentAPI.upload(file, { ...(sessionId ? { sessionId } : {}), onProgress: (p) => setUploadProgress(p) });
       setFiles((prev) => [{ id: up._id, name: up.name, type: up.type, size: up.fileSize, status: up.status || 'uploaded' }, ...prev]);
       notify.success('Tải lên thành công');
     } catch (error) {
       notify.error(error, 'Tải lên thất bại. Vui lòng thử lại.');
     } finally {
       setUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -343,20 +324,29 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
         tabIndex={0}
         aria-label="Kéo thả hoặc bấm để chọn file tải lên"
         className="tc-focus"
-        onClick={() => inputRef.current?.click()}
+        onClick={() => { if (!uploading) inputRef.current?.click(); }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); }
+          if ((e.key === 'Enter' || e.key === ' ') && !uploading) { e.preventDefault(); inputRef.current?.click(); }
         }}
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={(e) => { e.preventDefault(); setIsDragging(false); if (e.dataTransfer.files?.[0]) processUpload(e.dataTransfer.files[0]); }}
-        style={{ border: `2px dashed ${isDragging ? theme.accent : 'var(--tc-border-strong)'}`, borderRadius: 18, padding: '40px 24px', textAlign: 'center', cursor: 'pointer', background: isDragging ? theme.soft : '#FAFAFE', transition: 'all .2s var(--tc-ease-out)', marginBottom: 18 }}
+        style={{ border: `2px dashed ${isDragging ? theme.accent : 'var(--tc-border-strong)'}`, borderRadius: 18, padding: '40px 24px', textAlign: 'center', cursor: uploading ? 'default' : 'pointer', background: isDragging ? theme.soft : '#FAFAFE', transition: 'all .2s var(--tc-ease-out)', marginBottom: 18 }}
       >
         <div style={{ width: 56, height: 56, margin: '0 auto 14px', borderRadius: 16, background: '#fff', border: '1px solid var(--tc-border-soft)', display: 'grid', placeItems: 'center', color: theme.accent }}>
           {uploading ? <Loader2 size={26} className="animate-spin" aria-hidden="true" /> : <TCIcon name="upload" size={26} />}
         </div>
-        <p style={{ fontWeight: 700, fontSize: 15, margin: '0 0 4px' }}>{uploading ? 'Đang tải lên…' : isDragging ? 'Thả file để tải lên' : 'Kéo thả hoặc bấm để chọn file'}</p>
+        <p style={{ fontWeight: 700, fontSize: 15, margin: '0 0 4px' }}>
+          {uploading
+            ? (uploadProgress > 0 && uploadProgress < 100 ? `Đang tải lên… ${uploadProgress}%` : uploadProgress >= 100 ? 'Đang xử lý…' : 'Đang tải lên…')
+            : isDragging ? 'Thả file để tải lên' : 'Kéo thả hoặc bấm để chọn file'}
+        </p>
         <p style={{ fontSize: 13, color: 'var(--tc-text-4)', margin: 0 }}>PPT, PDF, MP4, DOCX · tối đa 500 MB mỗi file</p>
+        {uploading && (
+          <div style={{ height: 6, width: '100%', maxWidth: 280, margin: '14px auto 0', background: 'var(--tc-border-soft)', borderRadius: 999, overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: `${uploadProgress}%`, background: theme.accent, borderRadius: 999, transition: 'width .2s var(--tc-ease-out)' }} />
+          </div>
+        )}
       </div>
 
       {/* Subject (optional) */}

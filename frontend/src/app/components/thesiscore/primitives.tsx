@@ -2,7 +2,7 @@
  * ThesisCore presentational primitives — typed TSX port of prototype/Shared.jsx.
  * Pure UI, no data fetching. Prefixed `TC` where they would collide with shadcn.
  */
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, SyntheticEvent } from 'react';
 import { iconMap } from './tokens';
 
 function TCIcon({ name, size = 14, style }: { name?: string; size?: number; style?: CSSProperties }) {
@@ -81,17 +81,28 @@ export function ScoreRing({
 export function TCCard({
   children, style, hover, onClick,
 }: { children: ReactNode; style?: CSSProperties; hover?: boolean; onClick?: () => void }) {
+  const interactive = Boolean(onClick);
+  // Áp/hủy hiệu ứng nâng cho cả hover (chuột) lẫn focus (bàn phím).
+  const lift = (e: SyntheticEvent<HTMLDivElement>) => {
+    e.currentTarget.style.transform = 'translateY(-4px)';
+    e.currentTarget.style.boxShadow = '0 20px 40px -12px rgba(37,99,235,.16)';
+  };
+  const reset = (e: SyntheticEvent<HTMLDivElement>) => {
+    e.currentTarget.style.transform = '';
+    e.currentTarget.style.boxShadow = 'var(--tc-shadow-card)';
+  };
   return (
     <div
       onClick={onClick}
-      onMouseEnter={hover ? (e) => {
-        e.currentTarget.style.transform = 'translateY(-4px)';
-        e.currentTarget.style.boxShadow = '0 20px 40px -12px rgba(37,99,235,.16)';
-      } : undefined}
-      onMouseLeave={hover ? (e) => {
-        e.currentTarget.style.transform = '';
-        e.currentTarget.style.boxShadow = 'var(--tc-shadow-card)';
-      } : undefined}
+      // Thẻ bấm được → cho phép focus + kích hoạt bằng Enter/Space (bàn phím / screen reader).
+      role={interactive ? 'button' : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      className={interactive ? 'tc-focus' : undefined}
+      onKeyDown={interactive ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.(); } } : undefined}
+      onMouseEnter={hover ? lift : undefined}
+      onMouseLeave={hover ? reset : undefined}
+      onFocus={hover ? lift : undefined}
+      onBlur={hover ? reset : undefined}
       style={{
         background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 16,
         boxShadow: 'var(--tc-shadow-card)', transition: 'all .25s var(--tc-ease-out)', ...style,

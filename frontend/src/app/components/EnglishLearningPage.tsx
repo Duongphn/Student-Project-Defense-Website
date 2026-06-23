@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Reveal } from '@/app/lib/motion';
 import {
   BookOpen, Volume2, Mic, CheckCircle, Star, TrendingUp,
-  Brain, Target, Zap, Play, ChevronRight, FileText, RefreshCw, Loader2,
+  Brain, Target, Zap, Play, FileText, RefreshCw, Loader2,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
@@ -362,9 +362,20 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
     }
   };
 
+  // Nạp sẵn danh sách giọng đọc: lần phát đầu (đặc biệt Chrome) getVoices() có thể
+  // rỗng → 'voiceschanged' điền vào sau, tránh phát im hoặc chọn nhầm giọng tiếng Việt.
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+    const load = () => { voicesRef.current = window.speechSynthesis.getVoices(); };
+    load();
+    window.speechSynthesis.addEventListener?.('voiceschanged', load);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load);
+  }, []);
+
   const playAudio = (text: string) => {
     if (!('speechSynthesis' in window)) {
-      setError('Trinh duyet khong ho tro phat am tu dong.');
+      setError('Trình duyệt không hỗ trợ phát âm tự động.');
       return;
     }
 
@@ -372,12 +383,18 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
 
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'en-US';
+    const enVoice = voicesRef.current.find((v) => v.lang?.toLowerCase().startsWith('en'));
+    if (enVoice) utterance.voice = enVoice;
     utterance.rate = 0.9;
-    utterance.onend = () => setPlayingWord(null);
-    utterance.onerror = () => setPlayingWord(null);
+    let done = false;
+    const clear = () => { if (!done) { done = true; setPlayingWord(null); } };
+    utterance.onend = clear;
+    utterance.onerror = clear;
 
     setPlayingWord(text);
     window.speechSynthesis.speak(utterance);
+    // An toàn: vài trình duyệt không bắn onend → tự bỏ highlight sau ước lượng thời lượng.
+    setTimeout(clear, Math.max(3000, text.length * 120));
   };
 
   const practiceTopics = selectedSpecializationInfo?.practiceTopics || [];
@@ -737,47 +754,49 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               <p className="text-blue-100 mb-6 max-w-md mx-auto">
                 Chọn chủ đề phù hợp chuyên ngành để luyện trình bày và phản biện bằng tiếng Anh.
               </p>
-              <motion.button
+              <button
                 type="button"
-                className="inline-flex items-center gap-2 px-7 py-3.5 bg-white text-blue-700 font-bold rounded-xl shadow-lg"
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
+                disabled
+                aria-disabled="true"
+                className="inline-flex items-center gap-2 px-7 py-3.5 bg-white/90 text-blue-700 font-bold rounded-xl shadow-lg cursor-not-allowed opacity-80"
               >
-                <Play className="w-5 h-5" />
+                <Play className="w-5 h-5" aria-hidden="true" />
                 Bắt đầu luyện nói
-              </motion.button>
+                <span className="ml-1 text-[11px] font-semibold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">Sắp ra mắt</span>
+              </button>
+              <p className="text-blue-100/90 text-xs mt-3">Tính năng luyện nói tương tác đang được phát triển và sẽ sớm ra mắt.</p>
             </div>
           </div>
 
           <div>
-            <h3 className="text-lg font-bold text-gray-800 mb-4">Chủ đề luyện tập</h3>
+            <div className="flex items-center gap-2 mb-4">
+              <h3 className="text-lg font-bold text-gray-800">Chủ đề luyện tập</h3>
+              <span className="text-[11px] font-semibold bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Sắp ra mắt</span>
+            </div>
             <div className="grid md:grid-cols-2 gap-4">
               {practiceTopics.map((topic, index) => {
                 const Icon = [Brain, Target, TrendingUp, Zap][index % 4];
 
                 return (
-                  <motion.button
+                  <motion.div
                     key={topic.title}
-                    type="button"
-                    className="text-left bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-all group"
-                    whileHover={{ y: -3, scale: 1.01 }}
-                    whileTap={{ scale: 0.97 }}
+                    className="text-left bg-white p-5 rounded-xl border border-gray-100 shadow-sm opacity-70"
                     initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    animate={{ opacity: 0.7, y: 0 }}
                     transition={{ delay: index * 0.08 }}
                   >
                     <div className="flex items-center justify-between mb-3">
-                      <div className="w-11 h-11 bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                        <Icon size={20} />
+                      <div className="w-11 h-11 bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-xl flex items-center justify-center">
+                        <Icon size={20} aria-hidden="true" />
                       </div>
-                      <ChevronRight size={18} className="text-gray-300 group-hover:text-blue-500 group-hover:translate-x-1 transition-all" />
+                      <span className="text-[11px] font-medium text-gray-400 bg-gray-50 px-2 py-1 rounded-full">Sắp ra mắt</span>
                     </div>
                     <h4 className="font-bold text-gray-800 mb-1.5">{topic.title}</h4>
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-gray-500 bg-gray-50 px-2 py-1 rounded-full">{topic.duration}</span>
                       <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full">{topic.level}</span>
                     </div>
-                  </motion.button>
+                  </motion.div>
                 );
               })}
             </div>

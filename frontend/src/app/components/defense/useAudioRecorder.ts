@@ -48,6 +48,10 @@ export function useAudioRecorder() {
     setIsRecording(true);
   }, []);
 
+  // Stream đang thu — để DefenseRoom vẽ waveform từ mức âm thật (AnalyserNode)
+  // thay vì animation giả. Ổn định qua các render (useCallback) nên không re-trigger effect.
+  const getStream = useCallback(() => streamRef.current, []);
+
   const stop = useCallback((): Promise<Blob> => {
     return new Promise((resolve) => {
       const rec = mediaRecorderRef.current;
@@ -70,5 +74,5 @@ export function useAudioRecorder() {
     });
   }, []);
 
-  return { isRecording, start, stop };
+  return { isRecording, start, stop, getStream };
 }

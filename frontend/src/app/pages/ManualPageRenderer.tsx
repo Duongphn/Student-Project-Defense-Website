@@ -22,6 +22,22 @@ const TermsPage = lazy(() => import('@/app/components/TermsPage').then(m => ({ d
 const PrivacyPage = lazy(() => import('@/app/components/PrivacyPage').then(m => ({ default: m.PrivacyPage })));
 const AdminLayout = lazy(() => import('@/app/components/AdminLayout').then(m => ({ default: m.AdminLayout })));
 
+function NotFoundPage({ onNavigate }: { onNavigate: (page: PageType) => void }) {
+  return (
+    <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4 py-16">
+      <p className="text-6xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">404</p>
+      <h1 className="mt-4 text-2xl font-bold text-gray-800">Không tìm thấy trang</h1>
+      <p className="mt-2 text-gray-500 max-w-md">Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển.</p>
+      <button
+        onClick={() => onNavigate('home')}
+        className="mt-6 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold shadow hover:opacity-90 transition-opacity tc-focus"
+      >
+        Về trang chủ
+      </button>
+    </div>
+  );
+}
+
 interface ManualPageRendererProps {
   page: PageType;
   requestedPage: PageType;
@@ -86,8 +102,10 @@ export function ManualPageRenderer({
       case 'admin':
         if (!user?.isAdmin) return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
         return <AdminLayout onNavigate={onNavigate} />;
+      case 'notfound':
+        return <NotFoundPage onNavigate={onNavigate} />;
       default:
-        return <HomePage onNavigate={onNavigate} isLoggedIn={isLoggedIn} />;
+        return <NotFoundPage onNavigate={onNavigate} />;
     }
   };
 

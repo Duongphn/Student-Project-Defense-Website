@@ -56,8 +56,14 @@ export function SkillMini({ skill, value, empty }: { skill: SkillDef; value: num
         <span style={{ fontSize: 11, fontWeight: 600, color: skill.chipFg }}>{skill.name}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 3 }}>
-        <span style={{ fontSize: 19, fontWeight: 800, color: empty ? 'var(--tc-text-4)' : 'var(--tc-text-1)', letterSpacing: '-0.02em' }}>{empty ? '0' : value}</span>
-        <span style={{ fontSize: 11, color: 'var(--tc-text-4)' }}>/10</span>
+        {empty ? (
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tc-text-4)' }}>Chưa chấm</span>
+        ) : (
+          <>
+            <span style={{ fontSize: 19, fontWeight: 800, color: 'var(--tc-text-1)', letterSpacing: '-0.02em' }}>{value}</span>
+            <span style={{ fontSize: 11, color: 'var(--tc-text-4)' }}>/10</span>
+          </>
+        )}
       </div>
     </div>
   );

@@ -81,8 +81,26 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
   const addInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replaceTargetRef = useRef<string | null>(null);
+  // Ids đang được poll resume (tránh poll trùng nhau).
+  const pollingRef = useRef<Set<string>>(new Set());
 
   const sessionId = typeof localStorage !== 'undefined' ? localStorage.getItem('currentSessionId') : null;
+
+  // File đang phân tích ở backend (mở lại session khi job chưa xong) → poll cho tới
+  // khi hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
+  const watchAnalyzing = async (docId: string) => {
+    if (pollingRef.current.has(docId)) return;
+    pollingRef.current.add(docId);
+    try {
+      const final = await pollStatus(docId);
+      await load();
+      if (final === 'done') await refreshUser();
+    } catch {
+      await load();
+    } finally {
+      pollingRef.current.delete(docId);
+    }
+  };
 
   const load = async () => {
     if (!sessionId) { setLoading(false); return; }
@@ -90,6 +108,9 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const data = await sessionAPI.get(sessionId);
       setSession(data);
       setError('');
+      (data.files || []).forEach((f: SessionFile) => {
+        if (f.status === 'analyzing') watchAnalyzing(f.documentId);
+      });
     } catch (e: any) {
       setError(e?.message || 'Không tải được buổi luyện tập');
     } finally {

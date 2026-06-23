@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Reveal } from '@/app/lib/motion';
 import { User, Mail, BookOpen, FileText, Save, Edit2, Camera, Award, Calendar, TrendingUp, Lock } from 'lucide-react';
-import { toast } from 'sonner';
 import { PageType } from '@/app/App';
 import { useAuth, UserProfile } from '@/contexts/AuthContext';
 import { userAPI, dashboardAPI, MEDIA_BASE } from '@/services/api';
@@ -121,9 +120,9 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
     try {
       await userAPI.uploadAvatar(file);
       await refreshUser();
-      toast.success('Cập nhật ảnh đại diện thành công');
+      notify.success('Cập nhật ảnh đại diện thành công');
     } catch (err: any) {
-      toast.error(err?.message || 'Tải ảnh thất bại');
+      notify.error(err, 'Tải ảnh thất bại');
     } finally {
       setAvatarUploading(false);
     }
@@ -156,23 +155,23 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
 
   const handleChangePassword = async () => {
     if (newPassword !== confirmNewPassword) {
-      toast.error('Mật khẩu xác nhận không khớp');
+      notify.error(null, 'Mật khẩu xác nhận không khớp');
       return;
     }
     if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
-      toast.error('Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số');
+      notify.error(null, 'Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số');
       return;
     }
     setChangingPassword(true);
     try {
       await userAPI.changePassword(currentPassword, newPassword);
-      toast.success('Đổi mật khẩu thành công');
+      notify.success('Đổi mật khẩu thành công');
       setShowPasswordForm(false);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
     } catch (err: any) {
-      toast.error(err.message || 'Đổi mật khẩu thất bại');
+      notify.error(err, 'Đổi mật khẩu thất bại');
     } finally {
       setChangingPassword(false);
     }
@@ -457,11 +456,13 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                       id="email"
                       type="email"
                       value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      disabled={!isEditing}
+                      disabled
+                      readOnly
+                      aria-describedby="email-hint"
                       className="pl-9"
                     />
                   </div>
+                  <p id="email-hint" className="text-xs text-gray-400">Email không thể thay đổi.</p>
                 </div>
               </div>
 

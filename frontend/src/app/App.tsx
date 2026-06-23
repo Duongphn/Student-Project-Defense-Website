@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { OnboardingProvider } from '@/contexts/OnboardingContext';
@@ -33,7 +33,8 @@ export type PageType =
   | 'guide'
   | 'terms'
   | 'privacy'
-  | 'admin';
+  | 'admin'
+  | 'notfound';
 
 // Re-export UserProfile from AuthContext for backward compat
 export type { UserProfile } from '@/contexts/AuthContext';
@@ -41,7 +42,7 @@ export type { UserProfile } from '@/contexts/AuthContext';
 // Pages without the main app header (they have their own branding)
 const AUTH_PAGES: PageType[] = ['login', 'register', 'forgot-password', 'admin'];
 // Pages with footer
-const FOOTER_PAGES: PageType[] = ['home', 'contact', 'guide', 'terms', 'privacy'];
+const FOOTER_PAGES: PageType[] = ['home', 'contact', 'guide', 'terms', 'privacy', 'notfound'];
 const PROTECTED_PAGES: PageType[] = ['dashboard', 'create', 'session', 'upload', 'analysis', 'qa', 'defense', 'english', 'profile', 'admin'];
 
 const PAGE_PATHS: Record<PageType, string> = {
@@ -64,6 +65,7 @@ const PAGE_PATHS: Record<PageType, string> = {
   terms: '/terms',
   privacy: '/privacy',
   admin: '/admin',
+  notfound: '/404',
 };
 
 const PATH_PAGES = Object.entries(PAGE_PATHS).reduce<Record<string, PageType>>((acc, [page, path]) => {
@@ -71,9 +73,11 @@ const PATH_PAGES = Object.entries(PAGE_PATHS).reduce<Record<string, PageType>>((
   return acc;
 }, {});
 
-const getPageFromPath = (pathname: string, loggedIn?: boolean): PageType => {
+const getPageFromPath = (pathname: string): PageType => {
   const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return PATH_PAGES[normalizedPath] ?? (loggedIn ? 'dashboard' : 'home');
+  // URL không khớp route nào → trang 404 thật (giữ nguyên URL), thay vì âm thầm
+  // hiển thị Home/Dashboard ở một địa chỉ sai.
+  return PATH_PAGES[normalizedPath] ?? 'notfound';
 };
 
 const getCurrentBrowserPath = (): string => {
@@ -86,6 +90,10 @@ const getCurrentBrowserPath = (): string => {
 function AppContent() {
   const [browserPath, setBrowserPath] = useState(getCurrentBrowserPath);
   const { user, isLoggedIn, isLoading, logout } = useAuth();
+  // Khôi phục vị trí cuộn khi Back/Forward (mặc định cũ luôn nhảy về đầu trang).
+  const scrollPositions = useRef<Record<string, number>>({});
+  const restoreScrollRef = useRef(0);
+  const activePathRef = useRef(getCurrentBrowserPath());
 
   const navigateToPage = (page: PageType, options?: { allowProtected?: boolean }) => {
     let nextPage = page;
@@ -94,6 +102,7 @@ function AppContent() {
     }
 
     const nextPath = PAGE_PATHS[nextPage];
+    restoreScrollRef.current = 0; // điều hướng tiến (bấm link) → lên đầu trang
     setBrowserPath(nextPath);
 
     if (typeof window !== 'undefined') {
@@ -114,7 +123,7 @@ function AppContent() {
     navigateToPage('home');
   };
 
-  const requestedPage = getPageFromPath(browserPath, isLoggedIn);
+  const requestedPage = getPageFromPath(browserPath);
   const visiblePage: PageType = (() => {
     if (!isLoggedIn && PROTECTED_PAGES.includes(requestedPage)) return 'login';
     // Trang admin chỉ dành cho admin; backend đã chặn data (403) nhưng vẫn ẩn khung
@@ -136,26 +145,52 @@ function AppContent() {
       navigateToPage('dashboard', { allowProtected: true });
       return;
     }
-    const currentPath = getCurrentBrowserPath();
-    if (!PATH_PAGES[currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '')]) {
-      navigateToPage(requestedPage);
-    }
+    // URL không khớp route nào → KHÔNG viết đè URL nữa; giữ nguyên để hiện 404 thật
+    // (trước đây block này ghi đè URL sai về Home/Dashboard, che mất lỗi).
   }, [requestedPage, isLoading, isLoggedIn, user?.isAdmin]);
 
   useEffect(() => {
     const handlePopState = () => {
-      setBrowserPath(getCurrentBrowserPath());
+      const newPath = getCurrentBrowserPath();
+      // Back/Forward → khôi phục vị trí cuộn đã lưu của trang đích (browser-native UX).
+      restoreScrollRef.current = scrollPositions.current[newPath] ?? 0;
+      setBrowserPath(newPath);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Ghi nhớ vị trí cuộn của trang đang xem để khôi phục khi Back/Forward.
   useEffect(() => {
-    window.scrollTo(0, 0);
-    // Page swapped without remount — recalc trigger positions next frame.
-    const id = requestAnimationFrame(() => ScrollTrigger.refresh());
-    return () => cancelAnimationFrame(id);
+    const onScroll = () => { scrollPositions.current[activePathRef.current] = window.scrollY; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    activePathRef.current = getCurrentBrowserPath();
+    const targetY = restoreScrollRef.current;
+    restoreScrollRef.current = 0;
+    // Tiến (bấm link) → lên đầu trang, đơn giản.
+    if (targetY === 0) {
+      window.scrollTo(0, 0);
+      const id = requestAnimationFrame(() => ScrollTrigger.refresh());
+      return () => cancelAnimationFrame(id);
+    }
+    // Back/Forward khôi phục vị trí đã lưu: AnimatePresence mode="wait" mount trang
+    // mới trễ vài frame, nên áp lại scrollTo tới khi nội dung cao đủ và vị trí "dính"
+    // (settled 3 frame liên tiếp) — tránh kẹt ở đầu trang khi nội dung chưa layout.
+    let raf = 0; let tries = 0; let settled = 0;
+    const apply = () => {
+      window.scrollTo(0, targetY);
+      settled = Math.abs(window.scrollY - targetY) <= 2 ? settled + 1 : 0;
+      tries++;
+      if (settled < 3 && tries < 45) raf = requestAnimationFrame(apply);
+      else ScrollTrigger.refresh();
+    };
+    raf = requestAnimationFrame(apply);
+    return () => cancelAnimationFrame(raf);
   }, [visiblePage]);
 
   if (isLoading) {
