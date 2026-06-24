@@ -16,11 +16,20 @@ let _accessTokenExp = 0;
 // Refresh this many seconds before the token actually expires (covers clock
 // skew + in-flight latency).
 const TOKEN_REFRESH_SKEW_S = 30;
+// Circuit-breaker for the refresh flow. Once /auth/refresh returns 401 we KNOW
+// there is no valid session (no/expired refresh cookie). Without this flag every
+// protected request on a logged-out page independently fires /auth/refresh, which
+// quickly trips the backend auth rate limiter (429 storm seen in prod). While set,
+// refreshAccessToken() short-circuits without hitting the network. It is reset the
+// moment a real session appears (setAccessToken on login/register/google/refresh).
+// NOT latched on 429/5xx/network errors — those are transient and must stay retryable.
+let _sessionKnownAbsent = false;
 
 export function getAccessToken(): string | null { return _accessToken; }
 export function setAccessToken(token: string): void {
   _accessToken = token;
   _accessTokenExp = decodeJwtExp(token);
+  _sessionKnownAbsent = false; // a valid token means a session exists — re-arm refresh
 }
 export function clearAccessToken(): void { _accessToken = null; _accessTokenExp = 0; }
 
@@ -45,6 +54,8 @@ let refreshPromise: Promise<string> | null = null;
 
 async function refreshAccessToken(): Promise<string> {
   if (refreshPromise) return refreshPromise;
+  // Logged-out and already proven so by a prior 401 — don't spam /auth/refresh.
+  if (_sessionKnownAbsent) return Promise.reject(new Error('No session'));
 
   refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
     method: 'POST',
@@ -54,6 +65,10 @@ async function refreshAccessToken(): Promise<string> {
     .then(async (res) => {
       if (!res.ok) {
         clearAccessToken();
+        // 401 = no/invalid refresh cookie → latch the breaker so subsequent
+        // protected requests stop retrying refresh. 429/5xx are transient and
+        // must stay retryable, so only latch on 401.
+        if (res.status === 401) _sessionKnownAbsent = true;
         throw new Error('Session expired');
       }
       const json = await res.json();

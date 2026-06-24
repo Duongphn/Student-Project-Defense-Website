@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { ChevronLeft, Check, CheckCircle, AlertCircle, FileText, Eye, X, Loader2 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
@@ -242,6 +242,10 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
   const [subject, setSubject] = useState<SubjectSelection>({});
   const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const inputRef = useRef<HTMLInputElement>(null);
+  // Lets the analysis polling loop bail out once the user navigates away, instead
+  // of running its full ~5-minute setTimeout chain in the background after unmount.
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
   const processUpload = async (file: File) => {
     if (uploading) { notify.error(null, 'Đang tải lên một file khác, vui lòng đợi.'); return; }
@@ -261,12 +265,14 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
 
   const pollStatus = async (id: string, intervalMs = 2000, maxAttempts = 150): Promise<'done' | 'error'> => {
     for (let i = 0; i < maxAttempts; i++) {
+      if (!mountedRef.current) throw new Error('unmounted');
       try {
         const doc: any = await documentAPI.get(id);
         if (doc?.status === 'done') return 'done';
         if (doc?.status === 'error') return 'error';
       } catch { /* retry */ }
       await new Promise((r) => setTimeout(r, intervalMs));
+      if (!mountedRef.current) throw new Error('unmounted');
     }
     throw new Error('Phân tích quá thời gian chờ. Thử lại sau.');
   };
@@ -287,6 +293,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
       await refreshUser?.(); // phân tích chạy nền nên 202 không có creditsRemaining → đồng bộ số dư khi xong
       notify.success('Phân tích hoàn tất');
     } catch (e) {
+      if (!mountedRef.current) return; // navigated away mid-analysis — skip toast/setState
       const fallback = target?.type === 'video'
         ? 'Không thể hoàn tất phân tích video/audio. Thử video ngắn, rõ tiếng hơn.'
         : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
