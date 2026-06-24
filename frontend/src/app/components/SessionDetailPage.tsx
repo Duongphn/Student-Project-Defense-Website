@@ -57,14 +57,21 @@ interface CombinedReport {
   };
 }
 
-const pollStatus = async (id: string, intervalMs = 2000, maxAttempts = 150): Promise<'done' | 'error'> => {
+const pollStatus = async (
+  id: string,
+  isCancelled?: () => boolean,
+  intervalMs = 2000,
+  maxAttempts = 150,
+): Promise<'done' | 'error'> => {
   for (let i = 0; i < maxAttempts; i++) {
+    if (isCancelled?.()) throw new Error('cancelled');
     try {
       const doc: any = await documentAPI.get(id);
       if (doc?.status === 'done') return 'done';
       if (doc?.status === 'error') return 'error';
     } catch { /* retry */ }
     await new Promise((r) => setTimeout(r, intervalMs));
+    if (isCancelled?.()) throw new Error('cancelled');
   }
   throw new Error('Phân tích quá thời gian chờ. Thử lại sau.');
 };
@@ -83,6 +90,8 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
   const replaceTargetRef = useRef<string | null>(null);
   // Ids đang được poll resume (tránh poll trùng nhau).
   const pollingRef = useRef<Set<string>>(new Set());
+  // Cancel in-flight polling loops once the user leaves the page.
+  const mountedRef = useRef(true);
 
   const sessionId = typeof localStorage !== 'undefined' ? localStorage.getItem('currentSessionId') : null;
 
@@ -92,10 +101,12 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
     if (pollingRef.current.has(docId)) return;
     pollingRef.current.add(docId);
     try {
-      const final = await pollStatus(docId);
+      const final = await pollStatus(docId, () => !mountedRef.current);
+      if (!mountedRef.current) return;
       await load();
       if (final === 'done') await refreshUser();
     } catch {
+      if (!mountedRef.current) return;
       await load();
     } finally {
       pollingRef.current.delete(docId);
@@ -118,18 +129,23 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
     }
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => {
+    load();
+    return () => { mountedRef.current = false; };
+    /* eslint-disable-next-line */
+  }, []);
 
   const analyzeDoc = async (docId: string) => {
     setBusy(docId);
     try {
       await documentAPI.analyze(docId, {});
-      const final = await pollStatus(docId);
+      const final = await pollStatus(docId, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
       await refreshUser(); // phân tích chạy nền nên 202 không có creditsRemaining → đồng bộ số dư khi xong
       notify.success('Phân tích hoàn tất');
     } catch (e: any) {
+      if (!mountedRef.current) return; // navigated away mid-analysis — skip toast/setState
       setError(e?.message || 'Phân tích thất bại');
       notify.error(e, 'Phân tích thất bại');
     } finally {
@@ -145,12 +161,13 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const up = await documentAPI.upload(file, { sessionId });
       setBusy(up._id);
       await documentAPI.analyze(up._id, {});
-      const final = await pollStatus(up._id);
+      const final = await pollStatus(up._id, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
       await refreshUser();
       notify.success('Đã thêm và phân tích tài liệu');
     } catch (e: any) {
+      if (!mountedRef.current) return; // navigated away — skip toast/setState
       setError(e?.message || 'Tải lên / phân tích thất bại');
       notify.error(e, 'Tải lên / phân tích thất bại');
     } finally {
@@ -166,12 +183,13 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const up = await documentAPI.upload(file, { sessionId, replacesDocumentId: targetDocId });
       setBusy(up._id);
       await documentAPI.analyze(up._id, {});
-      const final = await pollStatus(up._id);
+      const final = await pollStatus(up._id, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
       await refreshUser();
       notify.success('Đã thay thế và phân tích tài liệu');
     } catch (e: any) {
+      if (!mountedRef.current) return; // navigated away — skip toast/setState
       setError(e?.message || 'Tải lại / phân tích thất bại');
       notify.error(e, 'Tải lại / phân tích thất bại');
     } finally {

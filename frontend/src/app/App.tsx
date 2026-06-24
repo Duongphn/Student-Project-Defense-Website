@@ -193,7 +193,14 @@ function AppContent() {
     return () => cancelAnimationFrame(raf);
   }, [visiblePage]);
 
-  if (isLoading) {
+  // Only block on the initial auth check when the requested page actually needs
+  // auth. Public/marketing pages (home, pricing, contact, legal, auth screens)
+  // paint immediately instead of waiting a full /auth/refresh round-trip behind
+  // the "Đang khởi động…" spinner — that wait was the multi-second render delay
+  // and the blank-shell low-FPS window seen on public pages in the perf report
+  // (e.g. /pricing sat at ~21 DOM nodes until auth resolved). Protected pages
+  // still show the spinner so we never flash login/protected content prematurely.
+  if (isLoading && PROTECTED_PAGES.includes(requestedPage)) {
     return (
       <div className="tc-mesh-bg min-h-screen flex items-center justify-center">
         <motion.div
