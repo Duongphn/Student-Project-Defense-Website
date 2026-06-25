@@ -46,4 +46,8 @@ const p = buildTtsPrompt('Hello MongoDB?', 'lecturer', 'vi');
 assert.ok(p.includes('Hello MongoDB?'), 'prompt phải chứa nội dung câu hỏi');
 assert.ok(p.toLowerCase().includes('giảng viên'), 'prompt lecturer phải nhắc giảng viên');
 
+const pEn = buildTtsPrompt('What is your dataset?', 'classmate', 'en');
+assert.ok(pEn.includes('What is your dataset?'), 'prompt en phải chứa nội dung câu hỏi');
+assert.ok(pEn.toLowerCase().includes('classmate'), 'prompt classmate/en phải nhắc classmate');
+
 console.log('tts.helpers tests passed');
