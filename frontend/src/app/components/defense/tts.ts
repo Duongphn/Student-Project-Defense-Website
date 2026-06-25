@@ -31,26 +31,30 @@ export function prefetchQuestionAudio(defenseId: string, questionIndex: number):
   getAudioUrl(defenseId, questionIndex).catch(() => {});
 }
 
-// Phát object URL; resolve khi xong/lỗi. Safety-net 30s tránh treo flow.
-function playUrl(url: string): Promise<void> {
+// Phát object URL. Resolve `true` nếu nghe được (onended), `false` nếu KHÔNG phát
+// được — onerror (CSP chặn blob:, lỗi giải mã) hoặc play() bị reject (autoplay
+// chặn) — để caller fallback sang giọng trình duyệt thay vì im lặng. Safety-net
+// 30s coi như phát ổn (tránh đọc chồng) phòng audio treo không bắn end/error.
+function playUrl(url: string): Promise<boolean> {
   return new Promise((resolve) => {
     const audio = new Audio(url);
     currentAudio = audio;
     let done = false;
     let safetyTimer: ReturnType<typeof setTimeout> | undefined;
-    const finish = () => {
+    const finish = (ok: boolean) => {
       if (done) return;
       done = true;
       clearTimeout(safetyTimer);
       if (currentAudio === audio) currentAudio = null;
-      resolve();
+      resolve(ok);
     };
-    audio.onended = finish;
-    audio.onerror = finish;
-    // Autoplay bị chặn → reject → finish ngay (không treo).
-    audio.play().catch(finish);
-    // Safety-net: audio treo (không phát được) thì vẫn resolve sau 30s.
-    safetyTimer = setTimeout(finish, 30_000);
+    audio.onended = () => finish(true);
+    // Lỗi nguồn (CSP chặn blob:, giải mã thất bại) → báo bại để fallback.
+    audio.onerror = () => finish(false);
+    // Autoplay/nguồn bị chặn → reject → báo bại để fallback (không treo).
+    audio.play().catch(() => finish(false));
+    // Safety-net: audio treo thì coi như xong (true) để không đọc chồng giọng.
+    safetyTimer = setTimeout(() => finish(true), 30_000);
   });
 }
 
@@ -70,8 +74,10 @@ export async function speakQuestion(opts: SpeakOptions): Promise<void> {
     url = null;
   }
   if (url) {
-    await playUrl(url);
-    return;
+    const played = await playUrl(url);
+    if (played) return;
+    // Phát giọng cloud thất bại (vd CSP chặn blob:, lỗi giải mã) → KHÔNG im lặng,
+    // rơi xuống Web Speech của trình duyệt (không bị CSP chi phối).
   }
   await speakQuestionBrowser(opts.text, opts.lang);
 }
