@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Volume2, Square, AlertCircle, RotateCw, SkipForward } from 'lucide-react';
+import { Volume2, Square, AlertCircle, RotateCw, SkipForward, Loader2 } from 'lucide-react';
 import { defenseAPI } from '@/services/api';
 import { useAudioRecorder } from './useAudioRecorder';
 import { speakQuestion, cancelSpeech, prefetchQuestionAudio, clearAudioCache } from './tts';
@@ -78,6 +78,9 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
   const [currentIndex, setCurrentIndex] = useState(0);
   const [stage, setStage] = useState<Stage>('asking');
   const [secondsLeft, setSecondsLeft] = useState(timePerQuestion);
+  // Giọng Gemini cho câu đầu cần vài giây để sinh (bắt đầu ngay khi vào phòng).
+  // `preparing` = đang tải audio, chưa có tiếng → UI hiện chỉ báo "đang tải giọng đọc".
+  const [preparing, setPreparing] = useState(true);
   const recorder = useAudioRecorder();
   const uploadsRef = useRef<Promise<unknown>[]>([]);
   const stoppingRef = useRef(false);
@@ -104,9 +107,18 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
   useEffect(() => {
     if (stage !== 'asking') return;
     let cancelled = false;
+    setPreparing(true);
     (async () => {
-      await speakQuestion({ defenseId, questionIndex: currentIndex, text: question.question, lang: language });
+      await speakQuestion({
+        defenseId,
+        questionIndex: currentIndex,
+        text: question.question,
+        lang: language,
+        // Có tiếng (cloud hoặc giọng trình duyệt) → tắt chỉ báo "đang tải".
+        onPlaybackStart: () => { if (!cancelled) setPreparing(false); },
+      });
       if (cancelled) return;
+      setPreparing(false); // phòng khi không có tiếng nào phát được
       try {
         await recorder.start();
         setSecondsLeft(timePerQuestion);
@@ -243,9 +255,22 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
 
       {/* Trạng thái */}
       {stage === 'asking' && (
-        <div className="flex items-center justify-center gap-2 text-blue-600 font-medium py-6">
-          <Volume2 className="animate-pulse" size={20} />
-          {judge.name} đang đặt câu hỏi...
+        <div
+          className="flex items-center justify-center gap-2 text-blue-600 font-medium py-6"
+          role="status"
+          aria-live="polite"
+        >
+          {preparing ? (
+            <>
+              <Loader2 className="animate-spin" size={20} aria-hidden="true" />
+              Đang tải giọng đọc...
+            </>
+          ) : (
+            <>
+              <Volume2 className="animate-pulse" size={20} aria-hidden="true" />
+              {judge.name} đang đặt câu hỏi...
+            </>
+          )}
         </div>
       )}
 
