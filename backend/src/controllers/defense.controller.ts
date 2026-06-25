@@ -210,7 +210,9 @@ export const getDefenseReport = asyncHandler(async (req: AuthRequest, res: Respo
 });
 
 // Cache WAV theo "sessionId:questionIndex" — câu hỏi bất biến nên audio tái dùng
-// được cho nghe lại/prefetch mà không gọi lại Gemini. Bounded (xoá cũ nhất khi đầy).
+// được cho nghe lại/prefetch mà không gọi lại Gemini. Bounded theo FIFO (xoá cũ nhất
+// khi đầy), PER-PROCESS: không chia sẻ giữa nhiều instance — mỗi instance tự sinh lại
+// (chấp nhận được vì TTS miễn phí + có fallback).
 const TTS_CACHE = new Map<string, Buffer>();
 const TTS_CACHE_MAX = 200;
 

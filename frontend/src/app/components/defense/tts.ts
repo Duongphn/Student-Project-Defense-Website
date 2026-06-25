@@ -37,9 +37,11 @@ function playUrl(url: string): Promise<void> {
     const audio = new Audio(url);
     currentAudio = audio;
     let done = false;
+    let safetyTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
       if (done) return;
       done = true;
+      clearTimeout(safetyTimer);
       if (currentAudio === audio) currentAudio = null;
       resolve();
     };
@@ -47,7 +49,8 @@ function playUrl(url: string): Promise<void> {
     audio.onerror = finish;
     // Autoplay bị chặn → reject → finish ngay (không treo).
     audio.play().catch(finish);
-    setTimeout(finish, 30_000);
+    // Safety-net: audio treo (không phát được) thì vẫn resolve sau 30s.
+    safetyTimer = setTimeout(finish, 30_000);
   });
 }
 
