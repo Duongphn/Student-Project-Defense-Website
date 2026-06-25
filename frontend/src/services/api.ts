@@ -425,6 +425,42 @@ export const qaAPI = {
 };
 
 // ── Mock Defense API ───────────────────────────────────────────────────────────
+
+// Tải audio TTS (binary). KHÔNG dùng fetchAPI vì nó parse JSON. Trả Blob, hoặc
+// null khi server tắt TTS (204) / lỗi / mạng → caller tự fallback Web Speech.
+async function fetchTTSAudio(path: string): Promise<Blob | null> {
+  let token = getAccessToken();
+  if (token && isTokenNearExpiry()) {
+    try { token = await refreshAccessToken(); } catch { token = null; }
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  try {
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    let res = await fetch(`${API_BASE}${path}`, { headers, credentials: 'include', signal: controller.signal });
+    if (res.status === 401) {
+      try {
+        const newToken = await refreshAccessToken();
+        res = await fetch(`${API_BASE}${path}`, {
+          headers: { Authorization: `Bearer ${newToken}` },
+          credentials: 'include',
+          signal: controller.signal,
+        });
+      } catch {
+        return null;
+      }
+    }
+    if (res.status === 204 || !res.ok) return null;
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : null;
+  } catch {
+    return null; // mạng/timeout → fallback
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const defenseAPI = {
   start: (body: { documentId: string; sessionId?: string; language: 'vi' | 'en'; timePerQuestion: 60 | 90 | 120; majorId?: string; subjectId?: string }) =>
     fetchAPI('/qa/defense/start', { method: 'POST', body: JSON.stringify(body) }, { timeoutMs: AI_TIMEOUT_MS }),
@@ -436,6 +472,8 @@ export const defenseAPI = {
     return fetchAPI(`/qa/defense/${id}/answer`, { method: 'POST', body: form }, { timeoutMs: AI_TIMEOUT_MS });
   },
   getReport: (id: string) => fetchAPI(`/qa/defense/${id}/report`),
+  fetchTTS: (id: string, questionIndex: number): Promise<Blob | null> =>
+    fetchTTSAudio(`/qa/defense/${id}/tts/${questionIndex}`),
 };
 
 // ── English API ────────────────────────────────────────────────────────────────

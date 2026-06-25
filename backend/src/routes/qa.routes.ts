@@ -24,5 +24,8 @@ router.get('/document/:id/score', qaController.getDocumentQAScore);
 router.post('/defense/start', aiLimiter, validate(startDefenseSchema), defenseController.startDefense);
 router.post('/defense/:id/answer', aiLimiter, audioUpload.single('audio'), defenseController.submitDefenseAnswer);
 router.get('/defense/:id/report', defenseController.getDefenseReport);
+// Đọc câu hỏi bằng giọng (Gemini TTS). Rate limit nhẹ: 3 câu + prefetch + nghe lại.
+const ttsLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
+router.get('/defense/:id/tts/:questionIndex', ttsLimiter, defenseController.getDefenseQuestionTTS);
 
 export default router;

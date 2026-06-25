@@ -37,6 +37,14 @@ const envSchema = z.object({
   GRADING_MODEL: z.string().default('gemini-3.1-pro-preview'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
+  // ── Text-to-Speech (Mock Defense) ─────────────────────────────────────────
+  // 'gemini' = đọc bằng Gemini TTS; 'browser' = tắt cloud TTS, FE dùng Web Speech.
+  TTS_PROVIDER: z.enum(['gemini', 'browser']).default('gemini'),
+  // Model preview → pin được để swap khi GA.
+  TTS_MODEL: z.string().default('gemini-2.5-flash-preview-tts'),
+  // Tên giọng prebuilt của Gemini TTS theo persona người hỏi.
+  TTS_VOICE_LECTURER: z.string().default('Kore'),
+  TTS_VOICE_CLASSMATE: z.string().default('Leda'),
   GOOGLE_CLIENT_ID: z.string().optional(),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),

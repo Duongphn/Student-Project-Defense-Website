@@ -11,6 +11,9 @@ import { defenseAnswerSchema } from '../validators/defense.validator';
 import { CREDIT_COSTS } from '../config/credits.config';
 import * as creditService from '../services/credit.service';
 import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
+import { env } from '../config/env';
+import { resolveTtsRequest } from '../services/tts.helpers';
+import { synthesizeSpeech } from '../services/tts.service';
 
 // Spec chốt: buổi bảo vệ thử luôn có đúng 3 câu hỏi.
 const DEFENSE_QUESTION_COUNT = 3;
@@ -204,4 +207,65 @@ export const getDefenseReport = asyncHandler(async (req: AuthRequest, res: Respo
   if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
 
   res.json({ success: true, data: session });
+});
+
+// Cache WAV theo "sessionId:questionIndex" — câu hỏi bất biến nên audio tái dùng
+// được cho nghe lại/prefetch mà không gọi lại Gemini. Bounded theo FIFO (xoá cũ nhất
+// khi đầy), PER-PROCESS: không chia sẻ giữa nhiều instance — mỗi instance tự sinh lại
+// (chấp nhận được vì TTS miễn phí + có fallback).
+const TTS_CACHE = new Map<string, Buffer>();
+const TTS_CACHE_MAX = 200;
+
+function ttsCacheSet(key: string, wav: Buffer): void {
+  if (TTS_CACHE.size >= TTS_CACHE_MAX) {
+    const oldest = TTS_CACHE.keys().next().value;
+    if (oldest !== undefined) TTS_CACHE.delete(oldest);
+  }
+  TTS_CACHE.set(key, wav);
+}
+
+// Đọc câu hỏi bằng Gemini TTS. Trả audio/wav. Miễn phí (không trừ credit).
+// TTS_PROVIDER=browser → 204 để frontend dùng giọng trình duyệt.
+export const getDefenseQuestionTTS = asyncHandler(async (req: AuthRequest, res: Response) => {
+  if (env.TTS_PROVIDER !== 'gemini') {
+    res.status(204).end();
+    return;
+  }
+
+  const questionIndex = Number(req.params.questionIndex);
+  const session = await QASession.findOne({
+    _id: req.params.id,
+    userId: req.user!._id,
+    sessionKind: 'mock_defense',
+  })
+    .select('questions language')
+    .lean();
+  if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
+
+  let info;
+  try {
+    info = resolveTtsRequest(session.questions as { question: string; asker?: string }[], session.language, questionIndex);
+  } catch (err) {
+    // Chỉ RangeError (index sai — gồm NaN khi param không phải số) → 400; lỗi khác
+    // bất ngờ thì ném tiếp để thành 500, không che giấu bug.
+    if (err instanceof RangeError) throw ApiError.badRequest('questionIndex khong hop le');
+    throw err;
+  }
+
+  const cacheKey = `${req.params.id}:${questionIndex}`;
+  let wav = TTS_CACHE.get(cacheKey);
+  if (!wav) {
+    try {
+      wav = await synthesizeSpeech(info.text, info.role, info.language);
+    } catch (err) {
+      console.error('[defense.tts] synthesize failed', err);
+      // 500 → frontend bắt lỗi và fallback Web Speech (không vỡ phiên).
+      throw ApiError.internal('Khong tao duoc giong doc');
+    }
+    ttsCacheSet(cacheKey, wav);
+  }
+
+  res.set('Content-Type', 'audio/wav');
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.send(wav);
 });
