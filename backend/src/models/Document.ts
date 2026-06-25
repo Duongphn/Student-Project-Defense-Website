@@ -12,6 +12,9 @@ export interface IDocument extends MongoDocument {
   analysisResult?: mongoose.Types.ObjectId;
   analysisStartedAt?: Date;
   score?: number;
+  extractedText?: string;
+  extractionMethod?: 'text-layer' | 'vision';
+  extractedPages?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +32,9 @@ const documentSchema = new Schema<IDocument>(
     analysisResult: { type: Schema.Types.ObjectId, ref: 'AnalysisResult' },
     analysisStartedAt: { type: Date },
     score: { type: Number, min: 0, max: 100 },
+    extractedText: { type: String },
+    extractionMethod: { type: String, enum: ['text-layer', 'vision'] },
+    extractedPages: { type: Number },
   },
   { timestamps: true }
 );
