@@ -27,6 +27,8 @@ const envSchema = z.object({
   MEDIA_ANALYSIS_TIMEOUT_MS: z.string().default('180000'),
   // Tác vụ multimodal (audio/video) — ưu tiên model nhanh/rẻ.
   MEDIA_ANALYSIS_MODEL: z.string().default('gemini-3.5-flash'),
+  // Model vision dùng để OCR PDF scan/ảnh khi text-layer rỗng (fallback trích xuất).
+  EXTRACTION_VISION_MODEL: z.string().default('gemini-3.5-flash'),
   // Model cho tác vụ SINH nội dung từ tài liệu (sinh câu hỏi phản biện, sinh bộ từ vựng).
   QUESTION_MODEL: z.string().default('gemini-3.1-pro-preview'),
   // Model cho tác vụ CHẤM điểm (phân tích/chấm tổng, chấm câu trả lời).

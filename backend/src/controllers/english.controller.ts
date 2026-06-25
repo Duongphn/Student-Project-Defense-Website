@@ -292,7 +292,7 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
   // Extract once so we can tell the user WHY a file is rejected (old .ppt, PDF scan,
   // slide toàn ảnh...) thay vì báo "không đủ nội dung chữ" chung chung — đây là điểm
   // gây nhầm "file nhiều chữ nhưng vẫn báo quá ít từ". Lỗi I/O thật → asyncHandler (500).
-  const extracted = await AIService.extractDocumentContent(document.fileUrl, document.type);
+  const extracted = await AIService.extractDocumentContent(document);
   const text = extracted.plainText.trim();
 
   if (text.length < 200) {

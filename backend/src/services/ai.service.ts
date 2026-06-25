@@ -4,6 +4,9 @@ import { logger } from '../config/logger';
 import { DocumentTextExtractor, ExtractedDocumentContent } from './documentTextExtractor.service';
 import { MediaAnalysisService } from './mediaAnalysis.service';
 import { MediaAnalysisResult } from '../types/mediaAnalysis';
+import { VisionExtractor } from './visionExtractor.service';
+import { shouldUseVision } from './visionExtraction.policy';
+import { DocumentModel } from '../models/Document';
 import {
   analysisResponseSchema,
   buildQuestionListSchema,
@@ -176,13 +179,47 @@ function collectScoresByKey(rubric: ReturnType<typeof getRubric>, parsed: any): 
 // ── AIService ─────────────────────────────────────────────────────────────────
 
 export class AIService {
-  static async extractTextFromFile(fileUrl: string, type: string): Promise<string> {
-    const extracted = await this.extractDocumentContent(fileUrl, type);
-    return extracted.plainText || extracted.warnings.join('\n') || `No text content is available for ${type}.`;
+  static async extractTextFromFile(document: any): Promise<string> {
+    const extracted = await this.extractDocumentContent(document);
+    return extracted.plainText || extracted.warnings.join('\n') || `No text content is available for ${document?.type}.`;
   }
 
-  static async extractDocumentContent(fileUrl: string, type: string): Promise<ExtractedDocumentContent> {
-    return DocumentTextExtractor.extract(fileUrl, type);
+  static async extractDocumentContent(document: any): Promise<ExtractedDocumentContent> {
+    // Cache vĩnh viễn: vision OCR tốn phí — chỉ chạy một lần cho mỗi tài liệu (bất biến).
+    // extractedText chỉ được persist khi đi qua đường vision (luôn là PDF) → sourceType 'pdf'.
+    if (document?.extractedText) {
+      return {
+        plainText: document.extractedText,
+        sourceType: 'pdf',
+        pagesOrSlides: document.extractedPages ?? 0,
+        warnings: [],
+      };
+    }
+
+    const base = await DocumentTextExtractor.extract(document.fileUrl, document.type);
+
+    // PDF scan/ảnh: text-layer rỗng/quá ngắn → OCR bằng Gemini vision.
+    if (shouldUseVision(base.sourceType, base.plainText)) {
+      const vision = await VisionExtractor.extractPdfWithVision(document.fileUrl);
+      if (vision.text) {
+        const result: ExtractedDocumentContent = {
+          plainText: vision.text,
+          sourceType: base.sourceType,
+          pagesOrSlides: base.pagesOrSlides,
+          warnings: [...base.warnings, 'Đã OCR nội dung bằng AI vision.'],
+        };
+        // Chỉ persist khi non-empty (bài học empty-extraction-cache). Lỗi persist không chặn.
+        if (document._id) {
+          await DocumentModel.updateOne(
+            { _id: document._id },
+            { $set: { extractedText: result.plainText, extractionMethod: 'vision', extractedPages: result.pagesOrSlides } },
+          ).catch((err) => logger.error({ err, documentId: String(document._id) }, '[extract] persist vision text failed'));
+        }
+        return result;
+      }
+    }
+
+    return base;
   }
 
   // ── A. Document analysis ─────────────────────────────────────────────────
@@ -193,7 +230,7 @@ export class AIService {
     subjectContext?: SubjectContext,
     feedbackLanguage: FeedbackLanguage = 'vi',
   ) {
-    const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
+    const extracted = await this.extractDocumentContent(document);
     const mediaAnalysis = await MediaAnalysisService.analyzeVideoUpload(document);
     const fullText = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
 
@@ -336,7 +373,7 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
     subjectContext?: SubjectContext,
     forcedLanguage?: 'vi' | 'en',
   ) {
-    const extracted = await this.extractDocumentContent(document.fileUrl, document.type);
+    const extracted = await this.extractDocumentContent(document);
     // Không có text thật → chặn TRƯỚC khi gọi AI (tránh sinh câu "no content" và
     // tránh trừ credit cho tài liệu không đọc được). Báo lý do cụ thể cho người dùng.
     if (!extracted.plainText) {
@@ -459,7 +496,7 @@ ${textForPrompt}
   // ── C. Answer grading (Q&A rubric + deterministic score) ─────────────────
 
   static async gradeAnswer(questionObj: any, answer: string, document?: any, feedbackLanguage: FeedbackLanguage = 'vi') {
-    const fullText = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
+    const fullText = document ? await this.extractTextFromFile(document) : '';
     const textContent = fullText.substring(0, MAX_GRADE_DOC_CHARS);
 
     const safeQuote = sanitizeForPrompt(questionObj?.quote || '', 800);
@@ -517,7 +554,7 @@ Return JSON matching the provided schema. Do NOT return an overall score — the
     document: any | null,
     language: 'vi' | 'en',
   ) {
-    const fullText = document ? await this.extractTextFromFile(document.fileUrl, document.type) : '';
+    const fullText = document ? await this.extractTextFromFile(document) : '';
     const textContent = fullText.substring(0, MAX_GRADE_DOC_CHARS);
 
     const safeQuestion = sanitizeForPrompt(questionObj?.question || '', 500);

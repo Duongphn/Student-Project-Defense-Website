@@ -1,11 +1,12 @@
 import fs from 'fs';
 import path from 'path';
-import { FileState, GoogleGenAI } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env';
 import { MediaAnalysisResult } from '../types/mediaAnalysis';
 import { createUnavailableMediaAnalysis, normalizeMediaAnalysisPayload } from './mediaAnalysis.normalizer';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
 import { logger } from '../config/logger';
+import { withTimeout, waitForActiveFile } from '../utils/genaiFiles';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
@@ -15,22 +16,9 @@ const VIDEO_MIME_TYPES: Record<string, string> = {
   '.avi': 'video/x-msvideo',
 };
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function parsePositiveInt(value: string, fallback: number): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_resolve, reject) => {
-      setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
-    }),
-  ]);
 }
 
 function resolveUploadPath(fileUrl: string): string {
@@ -116,25 +104,6 @@ function estimateMp4DurationSeconds(filePath: string): number | undefined {
   }
 
   return undefined;
-}
-
-async function waitForActiveFile(fileName: string, timeoutMs: number) {
-  const startedAt = Date.now();
-  let current = await ai.files.get({ name: fileName });
-
-  while (current.state === FileState.PROCESSING) {
-    if (Date.now() - startedAt > timeoutMs) {
-      throw new Error('Video file processing timed out');
-    }
-    await sleep(2000);
-    current = await ai.files.get({ name: fileName });
-  }
-
-  if (current.state === FileState.FAILED) {
-    throw new Error(current.error?.message || 'Video file processing failed');
-  }
-
-  return current;
 }
 
 function buildPrompt(documentName: string): string {
@@ -239,7 +208,7 @@ export class MediaAnalysisService {
       }
 
       try {
-        const activeFile = await waitForActiveFile(uploadedFile.name, timeoutMs);
+        const activeFile = await waitForActiveFile(ai, uploadedFile.name, timeoutMs);
         if (!activeFile.uri) {
           throw new Error('AI provider did not return a usable uploaded file URI');
         }
