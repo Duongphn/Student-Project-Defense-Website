@@ -243,8 +243,11 @@ export const getDefenseQuestionTTS = asyncHandler(async (req: AuthRequest, res: 
   let info;
   try {
     info = resolveTtsRequest(session.questions as { question: string; asker?: string }[], session.language, questionIndex);
-  } catch {
-    throw ApiError.badRequest('questionIndex khong hop le');
+  } catch (err) {
+    // Chỉ RangeError (index sai — gồm NaN khi param không phải số) → 400; lỗi khác
+    // bất ngờ thì ném tiếp để thành 500, không che giấu bug.
+    if (err instanceof RangeError) throw ApiError.badRequest('questionIndex khong hop le');
+    throw err;
   }
 
   const cacheKey = `${req.params.id}:${questionIndex}`;
