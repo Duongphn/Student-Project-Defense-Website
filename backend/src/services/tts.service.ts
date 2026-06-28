@@ -1,6 +1,7 @@
 import { GoogleGenAI, Modality } from '@google/genai';
 import { env } from '../config/env';
 import { withRetry } from '../utils/retry';
+import { runGemini } from '../utils/concurrency';
 import { DefenseVoiceRole, buildTtsPrompt, pcmToWav } from './tts.helpers';
 
 // LƯU Ý: file này import env + SDK nên KHÔNG được import từ test (sẽ kích hoạt
@@ -22,14 +23,16 @@ export async function synthesizeSpeech(
   const voiceName = voiceForRole(role);
   const prompt = buildTtsPrompt(text, role, language);
   const res = await withRetry(() =>
-    ai.models.generateContent({
-      model: env.TTS_MODEL,
-      contents: prompt,
-      config: {
-        responseModalities: [Modality.AUDIO],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-      },
-    }),
+    runGemini(() =>
+      ai.models.generateContent({
+        model: env.TTS_MODEL,
+        contents: prompt,
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+        },
+      }),
+    ),
   );
   const data = res.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
   if (!data) throw new Error('Gemini TTS không trả audio');

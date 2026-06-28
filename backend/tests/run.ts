@@ -19,6 +19,10 @@ const TESTS_DIR = __dirname;
 // Các test cần một MongoDB đang chạy ở 127.0.0.1:27017.
 const DB_TESTS = new Set(['credit.service.test.ts', 'payment.service.test.ts']);
 
+// Giới hạn buffer output mỗi test. Mặc định của spawnSync chỉ 1 MiB — test in
+// nhiều log sẽ bị Node giết (status=null) và báo FAIL oan; nới rộng để tránh.
+const MAX_BUFFER = 64 * 1024 * 1024; // 64 MiB
+
 const mode = process.argv[2]; // undefined | '--unit' | '--db'
 
 const allFiles = readdirSync(TESTS_DIR)
@@ -50,6 +54,7 @@ for (const file of files) {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd: path.resolve(TESTS_DIR, '..'),
     env: process.env,
+    maxBuffer: MAX_BUFFER,
   });
   const ms = Date.now() - t0;
 
@@ -61,6 +66,10 @@ for (const file of files) {
     // In nguyên output để dễ debug khi fail.
     if (res.stdout?.length) process.stdout.write(res.stdout.toString());
     if (res.stderr?.length) process.stderr.write(res.stderr.toString());
+    // status===null khi process bị kill (signal) hoặc spawn lỗi (ENOENT, vượt
+    // maxBuffer...). Lúc này stdout/stderr thường rỗng nên in lý do ra để debug.
+    if (res.signal) console.error(`  ↳ process bị kill bởi signal ${res.signal}`);
+    if (res.error) console.error(`  ↳ lỗi spawn: ${res.error.message}`);
   }
 }
 

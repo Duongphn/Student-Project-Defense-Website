@@ -4,6 +4,7 @@ import { Volume2, Square, AlertCircle, RotateCw, SkipForward, Loader2 } from 'lu
 import { defenseAPI } from '@/services/api';
 import { useAudioRecorder } from './useAudioRecorder';
 import { speakQuestion, cancelSpeech, prefetchQuestionAudio, clearAudioCache } from './tts';
+import { DefenseAvatar, type AvatarExpression } from './DefenseAvatar';
 import type { DefenseQuestion } from './MockDefensePage';
 
 // Vẽ 5 cột sóng âm theo mức âm THẬT từ mic (AnalyserNode), cập nhật qua DOM ref
@@ -54,9 +55,11 @@ function MicWaveform({ getStream }: { getStream: () => MediaStream | null }) {
 // Bảo vệ thử mô phỏng buổi học trên lớp: người hỏi là giảng viên hoặc bạn cùng lớp.
 // Persona lấy theo `asker` mà backend (chế độ class_presentation) gắn cho mỗi câu;
 // thiếu asker thì mặc định là Giảng viên.
-const PERSONAS: Record<string, { initials: string; color: string }> = {
-  'Giảng viên': { initials: 'GV', color: 'from-blue-500 to-blue-700' },
-  'Bạn cùng lớp': { initials: 'B', color: 'from-purple-500 to-purple-700' },
+// `stops` = cặp màu hex cho khuôn mặt SVG của DefenseAvatar, khớp với gradient
+// tailwind `color` để hai cách hiển thị (avatar động + chấm tiến độ) đồng bộ màu.
+const PERSONAS: Record<string, { initials: string; color: string; stops: [string, string] }> = {
+  'Giảng viên': { initials: 'GV', color: 'from-blue-500 to-blue-700', stops: ['#3b82f6', '#1d4ed8'] },
+  'Bạn cùng lớp': { initials: 'B', color: 'from-purple-500 to-purple-700', stops: ['#a855f7', '#7e22ce'] },
 };
 
 function personaFor(asker?: string) {
@@ -91,17 +94,44 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
   const question = questions[currentIndex];
   const judge = personaFor(question.asker);
 
-  // Prefetch giọng đọc tất cả câu khi vào phòng để giấu độ trễ TTS (số câu cố định,
-  // nhỏ). Dọn object URL khi rời phòng để tránh rò bộ nhớ.
+  // Ánh xạ TRỰC TIẾP state machine -> biểu cảm avatar (trang trí). `preparing` (đang
+  // tải giọng) ưu tiên hơn 'asking' để hiện "đang suy nghĩ" lúc chờ TTS. Không có
+  // tín hiệu điểm trong flow này nên 'happy'/'unconvinced' chưa được dùng — biểu cảm
+  // theo điểm sẽ wire khi DefenseRoom nhận được kết quả chấm.
+  const expression: AvatarExpression = preparing
+    ? 'thinking'
+    : stage === 'asking'
+      ? 'speaking'
+      : stage === 'answering'
+        ? 'listening'
+        : stage === 'finishing'
+          ? 'thinking'
+          : 'idle'; // mic_error
+  const avatarHint = preparing
+    ? 'đang chuẩn bị…'
+    : stage === 'asking'
+      ? 'đang đặt câu hỏi'
+      : stage === 'answering'
+        ? 'đang lắng nghe'
+        : stage === 'mic_error'
+          ? 'đang chờ'
+          : '';
+
+  // Dọn giọng đọc + cache object URL khi rời phòng (tránh rò bộ nhớ). Chạy 1 lần.
   useEffect(() => {
-    questions.forEach((_, i) => prefetchQuestionAudio(defenseId, i));
     return () => {
       cancelSpeech();
       clearAudioCache();
     };
-    // Chỉ chạy một lần khi mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Prefetch CHỈ câu kế tiếp (không bắn đồng loạt tất cả câu) để giảm số call Gemini
+  // đồng thời — nguyên nhân gây 503 "high demand". Câu hiện tại do speakQuestion tự tải.
+  useEffect(() => {
+    const next = currentIndex + 1;
+    if (next < questions.length) prefetchQuestionAudio(defenseId, next);
+  }, [currentIndex, defenseId, questions.length]);
 
   // Giai đoạn hỏi: TTS đọc xong → tự bật thu âm + đồng hồ.
   useEffect(() => {
@@ -217,24 +247,30 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10">
-      {/* Hàng người hỏi: 1 avatar / câu, theo vai trò giảng viên hoặc bạn cùng lớp */}
-      <div className="flex justify-center gap-6 mb-8">
-        {questions.map((q, i) => {
-          const p = personaFor(q.asker);
-          const active = i === currentIndex;
-          return (
-            <div key={i} className={`flex flex-col items-center gap-2 transition-opacity ${active ? '' : 'opacity-40'}`}>
-              <div
-                className={`w-14 h-14 rounded-full bg-gradient-to-br ${p.color} text-white flex items-center justify-center font-bold ${
-                  active ? 'ring-4 ring-blue-200' : ''
+      {/* Người hỏi ảo phản ứng theo trạng thái (TRANG TRÍ — aria-hidden). Trạng thái
+          thật cho trình đọc màn hình nằm ở các khối role="status" bên dưới. */}
+      <div className="flex flex-col items-center gap-3 mb-8">
+        <DefenseAvatar expression={expression} colors={judge.stops} size={108} />
+        <div className="text-center" aria-hidden="true">
+          <p className="font-semibold text-gray-900">{judge.name}</p>
+          {avatarHint && <p className="text-xs text-gray-500">{avatarHint}</p>}
+        </div>
+        {/* Dải tiến độ: 1 chấm / câu, màu theo persona, chấm hiện tại nổi bật */}
+        <div className="flex items-center gap-2" aria-hidden="true">
+          {questions.map((q, i) => {
+            const p = personaFor(q.asker);
+            const active = i === currentIndex;
+            return (
+              <span
+                key={i}
+                title={p.name}
+                className={`rounded-full bg-gradient-to-br ${p.color} transition-all ${
+                  active ? 'w-3 h-3 ring-2 ring-offset-1 ring-blue-200' : 'w-2 h-2 opacity-40'
                 }`}
-              >
-                {p.initials}
-              </div>
-              <span className="text-xs text-gray-600 font-medium">{p.name}</span>
-            </div>
-          );
-        })}
+              />
+            );
+          })}
+        </div>
       </div>
 
       {/* Câu hỏi */}

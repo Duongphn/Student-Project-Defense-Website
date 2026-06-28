@@ -25,6 +25,7 @@ import { VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
 import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitize';
 import { SubjectContext, buildSubjectPromptBlock } from '../config/subjects.config';
 import { withRetry } from '../utils/retry';
+import { runGemini } from '../utils/concurrency';
 import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
 import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection } from '../config/rubrics.config';
 import { buildQaCriteriaScore, renderQaRubricBlock } from '../utils/qaGrading';
@@ -32,12 +33,23 @@ import { ApiError } from '../utils/ApiError';
 import { FeedbackLanguage, buildFeedbackStyleBlock } from './feedbackStyle';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+
+// Mọi lời gọi Gemini đi qua hạn mức đồng thời DÙNG CHUNG (xem utils/concurrency) để
+// tránh 503 "high demand" khi nhiều câu chấm/đọc cùng lúc. Lồng trong withRetry ở
+// caller → mỗi lần retry tự xin lại slot, thời gian backoff KHÔNG giữ slot.
+function genContent(args: Parameters<typeof ai.models.generateContent>[0]) {
+  return runGemini(() => ai.models.generateContent(args));
+}
+
 // Sinh nội dung từ tài liệu (câu hỏi phản biện, bộ từ vựng).
 const QUESTION_MODEL = env.QUESTION_MODEL;
 // Chấm điểm (phân tích/chấm tổng, chấm câu trả lời).
 const GRADING_MODEL = env.GRADING_MODEL;
 // Tác vụ multimodal (audio/video) — ưu tiên model nhanh/rẻ.
 const MEDIA_MODEL = env.MEDIA_ANALYSIS_MODEL;
+// Model media DỰ PHÒNG khi MEDIA_MODEL trả 503/UNAVAILABLE kéo dài (model mới hay
+// quá tải từng đợt dài). gemini-2.5-flash ổn định + hỗ trợ audio. Đổi/tắt qua env.
+const MEDIA_FALLBACK_MODEL = process.env.MEDIA_ANALYSIS_FALLBACK_MODEL ?? 'gemini-2.5-flash';
 const MAX_DOC_CHARS = 150_000;
 const MAX_GRADE_DOC_CHARS = 50_000;
 
@@ -285,7 +297,7 @@ ${mediaEvidence}
 Return JSON matching the provided schema exactly. All criterion scores are integers 0-10.`;
 
     const response = await withRetry(() =>
-      ai.models.generateContent({
+      genContent({
         model: GRADING_MODEL,
         contents: prompt,
         config: {
@@ -441,7 +453,7 @@ ${textForPrompt}
 
     const callModel = async (avoid: string[] = []) => {
       const resp = await withRetry(() =>
-        ai.models.generateContent({
+        genContent({
           model: QUESTION_MODEL,
           contents: buildPrompt(avoid),
           config: { responseMimeType: 'application/json', responseSchema: questionSchema as any, ...GEN_TUNING.questions },
@@ -524,7 +536,7 @@ ${buildFeedbackStyleBlock(feedbackLanguage)}
 Return JSON matching the provided schema. Do NOT return an overall score — the system computes it.`;
 
     const response = await withRetry(() =>
-      ai.models.generateContent({
+      genContent({
         model: GRADING_MODEL,
         contents: prompt,
         config: {
@@ -589,20 +601,48 @@ ${buildFeedbackStyleBlock(language)}
 
 Do NOT return an overall score — the system computes it.`;
 
-    const response = await withRetry(() =>
-      ai.models.generateContent({
-        model: MEDIA_MODEL,
-        contents: [
-          { inlineData: { mimeType, data: audio.toString('base64') } },
-          { text: prompt },
-        ],
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: spokenAnswerResponseSchema as any,
-          ...GEN_TUNING.spoken,
-        },
-      }),
+    // Thử model chính trước; nếu vẫn lỗi (vd 503 "high demand" kéo dài) sau khi đã
+    // retry, hạ xuống model dự phòng ổn định hơn để buổi chấm không "chết" theo model.
+    const mediaModels = [MEDIA_MODEL, MEDIA_FALLBACK_MODEL].filter(
+      (m, i, a) => m && a.indexOf(m) === i,
     );
+    let response: Awaited<ReturnType<typeof genContent>> | undefined;
+    let lastErr: unknown;
+    for (let i = 0; i < mediaModels.length; i++) {
+      const model = mediaModels[i];
+      const isLast = i === mediaModels.length - 1;
+      try {
+        response = await withRetry(
+          () =>
+            genContent({
+              model,
+              contents: [
+                { inlineData: { mimeType, data: audio.toString('base64') } },
+                { text: prompt },
+              ],
+              config: {
+                responseMimeType: 'application/json',
+                responseSchema: spokenAnswerResponseSchema as any,
+                temperature: GEN_TUNING.spoken.temperature,
+                // thinkingLevel chỉ có ở model chính (Gemini 3.x); model dự phòng (2.5)
+                // trả 400 "Thinking level is not supported" nếu gửi → chỉ áp ở model chính.
+                ...(model === MEDIA_MODEL ? { thinkingConfig: GEN_TUNING.spoken.thinkingConfig } : {}),
+              },
+            }),
+          // Còn model dự phòng phía sau → fail nhanh (1 retry) để chuyển sang ngay;
+          // model cuối → retry đầy đủ (mặc định) để chịu được spike tạm thời.
+          isLast ? {} : { retries: 1 },
+        );
+        break;
+      } catch (err) {
+        lastErr = err;
+        logger.warn(
+          { model, err: err instanceof Error ? err.message : String(err) },
+          '[ai.evaluateSpokenAnswer] media model failed, trying next',
+        );
+      }
+    }
+    if (!response) throw lastErr;
 
     try {
       const parsed = zSpokenAnswer.parse(safeJsonParse(response.text || '{}'));
@@ -651,7 +691,7 @@ ${safeText}
 Trả JSON khớp schema được cung cấp.`;
 
     const response = await withRetry(() =>
-      ai.models.generateContent({
+      genContent({
         model: QUESTION_MODEL,
         contents: prompt,
         config: {
