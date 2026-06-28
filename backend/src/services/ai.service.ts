@@ -11,12 +11,14 @@ import {
   analysisResponseSchema,
   buildQuestionListSchema,
   englishSetResponseSchema,
+  followUpQuestionSchema,
   gradeAnswerResponseSchema,
   spokenAnswerResponseSchema,
   QA_CATEGORIES,
   PresentationMode,
   zAnalysis,
   zEnglishSet,
+  zFollowUpQuestion,
   zGradeAnswer,
   zQuestionList,
   zSpokenAnswer,
@@ -31,6 +33,7 @@ import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, Rubric
 import { buildQaCriteriaScore, renderQaRubricBlock } from '../utils/qaGrading';
 import { ApiError } from '../utils/ApiError';
 import { FeedbackLanguage, buildFeedbackStyleBlock } from './feedbackStyle';
+import { buildFollowUpPrompt, extractWeakCriteria } from './defenseFlow';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
@@ -659,6 +662,54 @@ Do NOT return an overall score — the system computes it.`;
       logger.error({ err: e, responseText: response.text?.slice(0, 500) }, '[ai.evaluateSpokenAnswer] schema validation failed');
       throw new Error('AI spoken grading failed to produce valid JSON');
     }
+  }
+
+  // ── C3. Follow-up question (Mock Defense multi-turn) ─────────────────────────
+  // Sinh MỘT câu đào sâu dựa trên lịch sử hội thoại + điểm yếu của câu trả lời vừa
+  // rồi. Giữ ràng buộc grounded-in-document (quote verbatim) + rubric như
+  // generateQuestions, nhưng KHÔNG đổi chữ ký generateQuestions (đang dùng chung).
+  static async generateFollowUpQuestion(
+    history: { question: string; asker?: string; transcript?: string }[],
+    lastAnswerTranscript: string,
+    gradingSignals: { criteria?: { label?: string; name?: string; score: number }[]; aiFeedback?: string },
+    document: any | null,
+    subjectContext?: SubjectContext,
+    language: 'vi' | 'en' = 'vi',
+  ): Promise<{ quote: string; quoteVerified: boolean; question: string; difficulty: 'easy' | 'medium' | 'hard'; category: string }> {
+    const extracted = document ? await this.extractDocumentContent(document) : { plainText: '', warnings: [], sourceType: 'text', pagesOrSlides: 0 } as any;
+    const fullText = extracted.plainText || '';
+    const textForVerify = fullText;
+    const textForPrompt = fullText.substring(0, MAX_DOC_CHARS);
+
+    const categories = QA_CATEGORIES.class_presentation;
+    const prompt = buildFollowUpPrompt({
+      history,
+      lastTranscript: lastAnswerTranscript,
+      weakCriteria: extractWeakCriteria(gradingSignals.criteria || []),
+      aiFeedback: gradingSignals.aiFeedback || '',
+      documentText: textForPrompt,
+      subjectBlock: buildSubjectPromptBlock(subjectContext),
+      categories,
+      language,
+    });
+
+    const resp = await withRetry(() =>
+      genContent({
+        model: QUESTION_MODEL,
+        contents: prompt,
+        config: { responseMimeType: 'application/json', responseSchema: followUpQuestionSchema as any, ...GEN_TUNING.questions },
+      }),
+    );
+
+    const parsed = zFollowUpQuestion.parse(safeJsonParse(resp.text || '{}'));
+    const category = categories.includes(parsed.category as any) ? parsed.category : categories[0];
+    return {
+      quote: parsed.quote || '',
+      quoteVerified: verifyQuote(textForVerify, parsed.quote),
+      question: stripSpeakerPrefix(parsed.question),
+      difficulty: parsed.difficulty,
+      category,
+    };
   }
 
   // ── D. English vocabulary + phrases from document ─────────────────────────
