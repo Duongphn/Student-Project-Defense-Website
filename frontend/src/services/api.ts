@@ -472,8 +472,8 @@ export const defenseAPI = {
     return fetchAPI(`/qa/defense/${id}/answer`, { method: 'POST', body: form }, { timeoutMs: AI_TIMEOUT_MS });
   },
   getReport: (id: string) => fetchAPI(`/qa/defense/${id}/report`),
-  next: (id: string): Promise<{ done: boolean; question?: { question: string; difficulty: string; category: string; asker?: string; isFollowUp?: boolean; parentIndex?: number }; questionIndex?: number; totalAsked: number }> =>
-    fetchAPI(`/qa/defense/${id}/next`, { method: 'POST' }, { timeoutMs: AI_TIMEOUT_MS }),
+  next: (id: string, opts?: { skip?: boolean }): Promise<{ done: boolean; question?: { question: string; difficulty: string; category: string; asker?: string; isFollowUp?: boolean; parentIndex?: number }; questionIndex?: number; totalAsked: number }> =>
+    fetchAPI(`/qa/defense/${id}/next`, { method: 'POST', body: JSON.stringify({ skip: !!opts?.skip }) }, { timeoutMs: AI_TIMEOUT_MS }),
   fetchTTS: (id: string, questionIndex: number): Promise<Blob | null> =>
     fetchTTSAudio(`/qa/defense/${id}/tts/${questionIndex}`),
 };

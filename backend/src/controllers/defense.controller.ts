@@ -206,6 +206,7 @@ export const getDefenseReport = asyncHandler(async (req: AuthRequest, res: Respo
     .lean();
   if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
 
+  if ((session as any).rootQueue) delete (session as any).rootQueue;
   res.json({ success: true, data: session });
 });
 
@@ -219,6 +220,22 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
     sessionKind: 'mock_defense',
   });
   if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
+
+  // Bỏ qua câu hiện tại (vd lỗi mic): đánh dấu câu pending cuối là 'failed' để
+  // decideNextTurn chuyển sang câu kế thay vì phục vụ lại chính nó. Báo cáo đã
+  // hiển thị câu 'failed' là "chưa chấm được".
+  const skipCurrent = req.body?.skip === true || req.body?.skip === 'true';
+  if (skipCurrent && session.questions.length > 0) {
+    const lastIdx = session.questions.length - 1;
+    const last = session.questions[lastIdx];
+    if (last.gradingStatus === 'pending' || last.gradingStatus === 'grading') {
+      await QASession.updateOne(
+        { _id: session._id },
+        { $set: { [`questions.${lastIdx}.gradingStatus`]: 'failed' } },
+      );
+      session.questions[lastIdx].gradingStatus = 'failed';
+    }
+  }
 
   const maxTurns = session.maxTurns ?? 6;
   const decision = decideNextTurn({

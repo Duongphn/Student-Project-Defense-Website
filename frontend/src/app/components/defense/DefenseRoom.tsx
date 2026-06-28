@@ -186,10 +186,10 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
   }, [stage, currentIndex]);
 
   // Lấy lượt kế tiếp từ server (follow-up / câu gốc / kết thúc) rồi chuyển trạng thái.
-  const advance = async () => {
+  const advance = async (skip = false) => {
     setStage('evaluating');
     try {
-      const res = await defenseAPI.next(defenseId);
+      const res = await defenseAPI.next(defenseId, skip ? { skip: true } : undefined);
       if (res.done || !res.question || typeof res.questionIndex !== 'number') {
         setStage('finishing');
         void Promise.allSettled(uploadsRef.current).then(() => onFinished(recordingsRef.current));
@@ -212,8 +212,8 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
 
   // Thử lại câu hiện tại sau khi lỗi mic (đọc lại câu hỏi + xin mic lại).
   const retryQuestion = () => setStage('asking');
-  // Chủ động bỏ qua câu này → vẫn xin lượt kế từ server.
-  const skipQuestion = () => { void advance(); };
+  // Chủ động bỏ qua câu này (lỗi mic) → báo server bỏ câu hiện tại rồi sang câu kế.
+  const skipQuestion = () => { void advance(true); };
 
   const finishAnswer = async () => {
     if (stoppingRef.current) return;
