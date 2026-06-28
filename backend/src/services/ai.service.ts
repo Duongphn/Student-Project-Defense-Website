@@ -701,15 +701,20 @@ Do NOT return an overall score — the system computes it.`;
       }),
     );
 
-    const parsed = zFollowUpQuestion.parse(safeJsonParse(resp.text || '{}'));
-    const category = categories.includes(parsed.category as any) ? parsed.category : categories[0];
-    return {
-      quote: parsed.quote || '',
-      quoteVerified: verifyQuote(textForVerify, parsed.quote),
-      question: stripSpeakerPrefix(parsed.question),
-      difficulty: parsed.difficulty,
-      category,
-    };
+    try {
+      const parsed = zFollowUpQuestion.parse(safeJsonParse(resp.text || '{}'));
+      const category = categories.includes(parsed.category as any) ? parsed.category : categories[0];
+      return {
+        quote: parsed.quote || '',
+        quoteVerified: verifyQuote(textForVerify, parsed.quote),
+        question: stripSpeakerPrefix(parsed.question),
+        difficulty: parsed.difficulty,
+        category,
+      };
+    } catch (e) {
+      logger.error({ err: e, responseText: resp.text?.slice(0, 500) }, '[ai.generateFollowUpQuestion] schema validation failed');
+      throw new Error('AI follow-up generation failed to produce valid JSON');
+    }
   }
 
   // ── D. English vocabulary + phrases from document ─────────────────────────
