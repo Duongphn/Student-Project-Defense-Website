@@ -190,15 +190,6 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
     fresh.answeredCount = graded.length;
     fresh.excellentCount = graded.filter((qq) => qq.aiScore >= 8).length;
     await fresh.save();
-
-    if (graded.length === fresh.totalQuestions) {
-      await Activity.create({
-        userId: req.user!._id,
-        action: 'Hoan thanh buoi bao ve thu',
-        detail: `Diem: ${fresh.averageScore}/10 - ${fresh.excellentCount}/${fresh.totalQuestions} cau xuat sac`,
-        type: 'qa',
-      });
-    }
   }
 
   res.json({ success: true, data: { questionIndex, grading } });
