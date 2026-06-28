@@ -64,6 +64,9 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
     );
     if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi bao ve thu');
 
+    const prepared = questions.map((q) => ({ ...q, gradingStatus: 'pending' as const, isFollowUp: false }));
+    const [firstRoot, ...restRoots] = prepared;
+
     session = await QASession.create({
       userId: req.user!._id,
       documentId: doc._id,
@@ -72,8 +75,11 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
       language,
       timePerQuestion,
       ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
-      questions: questions.map((q) => ({ ...q, gradingStatus: 'pending' })),
-      totalQuestions: questions.length,
+      questions: [firstRoot],
+      rootQueue: restRoots,
+      maxTurns: 6,
+      conversationComplete: false,
+      totalQuestions: 1,
       averageScore: 0,
       excellentCount: 0,
     });
@@ -83,7 +89,9 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
     throw err;
   }
 
-  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining: reservation.balance } });
+  // KHÔNG để lộ rootQueue cho client (chứa câu hỏi sắp tới sẽ làm lộ đề).
+  const { rootQueue: _omit, ...safeSession } = session.toObject();
+  res.status(201).json({ success: true, data: { ...safeSession, creditsRemaining: reservation.balance } });
 });
 
 export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Response) => {
