@@ -18,6 +18,7 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
   const [defenseId, setDefenseId] = useState('');
   const [questions, setQuestions] = useState<DefenseQuestion[]>([]);
   const [config, setConfig] = useState<DefenseConfig>({ language: 'vi', timePerQuestion: 90 });
+  const [maxTurns, setMaxTurns] = useState(6);
   // Blob ghi âm từng câu (chỉ giữ trong phiên, không lưu server) để nghe lại ở report.
   const [recordings, setRecordings] = useState<Record<number, Blob>>({});
 
@@ -29,6 +30,7 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
       category: q.category,
       asker: q.asker,
     })));
+    setMaxTurns(session.maxTurns ?? 6);
     setConfig(cfg);
     setPhase('room');
   };
@@ -36,6 +38,7 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
   const handleRestart = () => {
     setDefenseId('');
     setQuestions([]);
+    setMaxTurns(6);
     setRecordings({});
     setPhase('setup');
   };
@@ -47,6 +50,7 @@ export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) =
         questions={questions}
         language={config.language}
         timePerQuestion={config.timePerQuestion}
+        maxTurns={maxTurns}
         onFinished={(recs) => { setRecordings(recs); setPhase('report'); }}
       />
     );
