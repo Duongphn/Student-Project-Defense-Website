@@ -885,6 +885,24 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
     maxTurns,
   });
 
+  // Finalize NGUYÊN TỬ (chỉ request đầu tiên ghi Activity) rồi trả done.
+  const finalizeDone = async () => {
+    const finalized = await QASession.findOneAndUpdate(
+      { _id: session._id, conversationComplete: { $ne: true } },
+      { $set: { conversationComplete: true, totalQuestions: session.questions.length } },
+      { new: true },
+    );
+    if (finalized) {
+      await Activity.create({
+        userId: req.user!._id,
+        action: 'Hoan thanh buoi bao ve thu',
+        detail: `Diem: ${finalized.averageScore}/10 - ${finalized.excellentCount}/${finalized.questions.length} cau xuat sac`,
+        type: 'qa',
+      });
+    }
+    res.json({ success: true, data: { done: true, totalAsked: session.questions.length } });
+  };
+
   // Trả lại câu cuối chưa trả lời (double-call/refresh).
   if (decision.kind === 'await_existing') {
     const q = session.questions[decision.index];
@@ -900,29 +918,14 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
     return;
   }
 
-  // Kết thúc hội thoại — finalize NGUYÊN TỬ (chỉ request đầu ghi Activity).
   if (decision.kind === 'done') {
-    const finalized = await QASession.findOneAndUpdate(
-      { _id: session._id, conversationComplete: { $ne: true } },
-      { $set: { conversationComplete: true, totalQuestions: session.questions.length } },
-      { new: true },
-    );
-    if (finalized) {
-      const graded = finalized.questions.filter((q) => q.gradingStatus === 'done');
-      await Activity.create({
-        userId: req.user!._id,
-        action: 'Hoan thanh buoi bao ve thu',
-        detail: `Diem: ${finalized.averageScore}/10 - ${finalized.excellentCount}/${finalized.questions.length} cau xuat sac`,
-        type: 'qa',
-      });
-    }
-    res.json({ success: true, data: { done: true, totalAsked: session.questions.length } });
+    await finalizeDone();
     return;
   }
 
-  // Build the next turn object (follow-up or next root).
+  // Build the next turn: a follow-up if asked for and it succeeds, otherwise the next root.
   const expectedLen = session.questions.length;
-  let newTurn: any;
+  let newTurn: any = null;
 
   if (decision.kind === 'serve_followup') {
     const parent = session.questions[decision.parentIndex];
@@ -958,37 +961,25 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
         gradingStatus: 'pending',
       };
     } catch (err) {
-      // Engine follow-up lỗi → KHÔNG vỡ buổi: rơi xuống câu gốc kế nếu còn.
+      // Engine follow-up lỗi → KHÔNG vỡ buổi: rơi xuống câu gốc kế (newTurn vẫn null).
       console.error('[defense.next] follow-up generation failed', err);
       if (session.rootQueue.length === 0) {
-        const finalized = await QASession.findOneAndUpdate(
-          { _id: session._id, conversationComplete: { $ne: true } },
-          { $set: { conversationComplete: true, totalQuestions: session.questions.length } },
-          { new: true },
-        );
-        if (finalized) {
-          await Activity.create({
-            userId: req.user!._id,
-            action: 'Hoan thanh buoi bao ve thu',
-            detail: `Diem: ${finalized.averageScore}/10 - ${finalized.excellentCount}/${finalized.questions.length} cau xuat sac`,
-            type: 'qa',
-          });
-        }
-        res.json({ success: true, data: { done: true, totalAsked: session.questions.length } });
+        await finalizeDone();
         return;
       }
-      newTurn = { ...session.rootQueue[0] && (session.rootQueue[0] as any).toObject ? (session.rootQueue[0] as any).toObject() : session.rootQueue[0], gradingStatus: 'pending', isFollowUp: false };
     }
   }
 
-  if (decision.kind === 'serve_root' || (!newTurn && decision.kind === 'serve_followup')) {
+  // newTurn null ⟺ phục vụ câu gốc kế (serve_root, hoặc follow-up lỗi mà còn gốc).
+  const popRoot = !newTurn;
+  if (popRoot) {
     const next = session.rootQueue[0] as any;
-    newTurn = newTurn || { ...(next.toObject ? next.toObject() : next), gradingStatus: 'pending', isFollowUp: false };
+    const plain = next.toObject ? next.toObject() : next;
+    newTurn = { ...plain, gradingStatus: 'pending', isFollowUp: false, parentIndex: undefined };
   }
 
   // Append NGUYÊN TỬ: chỉ push nếu chưa có ai append vào vị trí expectedLen.
   // Đồng thời pop rootQueue khi phục vụ câu gốc.
-  const popRoot = decision.kind === 'serve_root' || (decision.kind === 'serve_followup' && newTurn.isFollowUp === false);
   const update: any = { $push: { questions: newTurn }, $set: { totalQuestions: expectedLen + 1 } };
   if (popRoot) update.$pop = { rootQueue: -1 };
 
