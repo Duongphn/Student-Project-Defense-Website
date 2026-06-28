@@ -105,10 +105,17 @@ export function DefenseReport({ defenseId, recordings, onNavigate, onRestart }: 
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.08 }}
-            className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6"
+            className={`bg-white rounded-2xl border shadow-sm p-6 ${q.isFollowUp ? 'border-purple-100 sm:ml-6 border-l-4 border-l-purple-300' : 'border-gray-100'}`}
           >
             <div className="flex items-start justify-between gap-4 mb-3">
-              <h3 className="font-semibold text-gray-900">Câu {i + 1}: {q.question}</h3>
+              <div className="min-w-0">
+                {q.isFollowUp && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-100 rounded-full px-2 py-0.5 mb-1">
+                    ↳ Câu hỏi đào sâu{typeof q.parentIndex === 'number' ? ` (từ câu ${q.parentIndex + 1})` : ''}
+                  </span>
+                )}
+                <h3 className="font-semibold text-gray-900">Câu {i + 1}: {q.question}</h3>
+              </div>
               {q.gradingStatus === 'done' && (
                 <span className={`text-xl font-bold shrink-0 ${scoreColor(q.aiScore)}`}>{q.aiScore}/10</span>
               )}
