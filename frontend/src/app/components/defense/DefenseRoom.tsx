@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Volume2, Square, AlertCircle, RotateCw, SkipForward, Loader2 } from 'lucide-react';
 import { defenseAPI } from '@/services/api';
 import { useAudioRecorder } from './useAudioRecorder';
-import { speakQuestion, cancelSpeech, prefetchQuestionAudio, clearAudioCache } from './tts';
+import { speakQuestion, cancelSpeech, clearAudioCache } from './tts';
 import { DefenseAvatar, type AvatarExpression } from './DefenseAvatar';
 import type { DefenseQuestion } from './MockDefensePage';
 
@@ -67,17 +67,19 @@ function personaFor(asker?: string) {
   return { name, ...PERSONAS[name] };
 }
 
-type Stage = 'asking' | 'answering' | 'finishing' | 'mic_error';
+type Stage = 'asking' | 'answering' | 'evaluating' | 'finishing' | 'mic_error';
 
 interface DefenseRoomProps {
   defenseId: string;
-  questions: DefenseQuestion[];
+  questions: DefenseQuestion[]; // chỉ chứa câu gốc đầu tiên khi vào phòng
   language: 'vi' | 'en';
   timePerQuestion: number;
+  maxTurns: number;
   onFinished: (recordings: Record<number, Blob>) => void;
 }
 
-export function DefenseRoom({ defenseId, questions, language, timePerQuestion, onFinished }: DefenseRoomProps) {
+export function DefenseRoom({ defenseId, questions: initialQuestions, language, timePerQuestion, maxTurns, onFinished }: DefenseRoomProps) {
+  const [questions, setQuestions] = useState<DefenseQuestion[]>(initialQuestions);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [stage, setStage] = useState<Stage>('asking');
   const [secondsLeft, setSecondsLeft] = useState(timePerQuestion);
@@ -104,7 +106,7 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
       ? 'speaking'
       : stage === 'answering'
         ? 'listening'
-        : stage === 'finishing'
+        : stage === 'evaluating' || stage === 'finishing'
           ? 'thinking'
           : 'idle'; // mic_error
   const avatarHint = preparing
@@ -113,9 +115,11 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
       ? 'đang đặt câu hỏi'
       : stage === 'answering'
         ? 'đang lắng nghe'
-        : stage === 'mic_error'
-          ? 'đang chờ'
-          : '';
+        : stage === 'evaluating'
+          ? 'đang phân tích…'
+          : stage === 'mic_error'
+            ? 'đang chờ'
+            : '';
 
   // Dọn giọng đọc + cache object URL khi rời phòng (tránh rò bộ nhớ). Chạy 1 lần.
   useEffect(() => {
@@ -125,13 +129,6 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Prefetch CHỈ câu kế tiếp (không bắn đồng loạt tất cả câu) để giảm số call Gemini
-  // đồng thời — nguyên nhân gây 503 "high demand". Câu hiện tại do speakQuestion tự tải.
-  useEffect(() => {
-    const next = currentIndex + 1;
-    if (next < questions.length) prefetchQuestionAudio(defenseId, next);
-  }, [currentIndex, defenseId, questions.length]);
 
   // Giai đoạn hỏi: TTS đọc xong → tự bật thu âm + đồng hồ.
   useEffect(() => {
@@ -188,11 +185,26 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, currentIndex]);
 
-  const goNext = (idx: number) => {
-    if (idx + 1 < questions.length) {
-      setCurrentIndex(idx + 1);
+  // Lấy lượt kế tiếp từ server (follow-up / câu gốc / kết thúc) rồi chuyển trạng thái.
+  const advance = async (skip = false) => {
+    setStage('evaluating');
+    try {
+      const res = await defenseAPI.next(defenseId, skip ? { skip: true } : undefined);
+      if (res.done || !res.question || typeof res.questionIndex !== 'number') {
+        setStage('finishing');
+        void Promise.allSettled(uploadsRef.current).then(() => onFinished(recordingsRef.current));
+        return;
+      }
+      const q = res.question;
+      setQuestions((prev) => {
+        const copy = prev.slice();
+        copy[res.questionIndex!] = { question: q.question, difficulty: q.difficulty, category: q.category, asker: q.asker };
+        return copy;
+      });
+      setCurrentIndex(res.questionIndex);
       setStage('asking');
-    } else {
+    } catch {
+      // /next lỗi mạng → kết thúc buổi an toàn (báo cáo hiện những câu đã chấm).
       setStage('finishing');
       void Promise.allSettled(uploadsRef.current).then(() => onFinished(recordingsRef.current));
     }
@@ -200,8 +212,8 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
 
   // Thử lại câu hiện tại sau khi lỗi mic (đọc lại câu hỏi + xin mic lại).
   const retryQuestion = () => setStage('asking');
-  // Chủ động bỏ qua câu này (báo cáo sẽ hiện "chưa chấm được").
-  const skipQuestion = () => goNext(currentIndex);
+  // Chủ động bỏ qua câu này (lỗi mic) → báo server bỏ câu hiện tại rồi sang câu kế.
+  const skipQuestion = () => { void advance(true); };
 
   const finishAnswer = async () => {
     if (stoppingRef.current) return;
@@ -210,24 +222,19 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
     const blob = await recorder.stop();
     if (blob.size > 0) recordingsRef.current[idx] = blob;
 
-    // Upload + chấm chạy NỀN — buổi tiếp tục câu kế, không bắt người dùng chờ.
-    // Retry 1 lần khi lỗi; vẫn lỗi thì để báo cáo hiện "chưa chấm được".
+    // Chấm INLINE: phải chờ chấm xong (để server có transcript) trước khi xin câu kế.
+    // Retry 1 lần; vẫn lỗi thì để báo cáo hiện "chưa chấm được" cho câu này.
+    setStage('evaluating');
     const upload = (async () => {
       try {
         await defenseAPI.submitAudio(defenseId, idx, blob);
       } catch {
-        try {
-          await defenseAPI.submitAudio(defenseId, idx, blob);
-        } catch {
-          /* gradingStatus phía server còn 'pending'/'failed' → báo cáo ghi rõ */
-        }
+        try { await defenseAPI.submitAudio(defenseId, idx, blob); } catch { /* server giữ pending/failed → báo cáo ghi rõ */ }
       }
     })();
     uploadsRef.current.push(upload);
-
-    // stoppingRef được mở khoá lại khi câu kế bước vào giai đoạn 'answering'
-    // (xem effect đếm ngược) — không reset đồng bộ ở đây để tránh tick cũ re-enter.
-    goNext(idx);
+    await upload;          // đợi chấm xong
+    await advance();       // rồi mới xin lượt kế
   };
 
   const minutes = Math.floor(Math.max(secondsLeft, 0) / 60);
@@ -255,17 +262,19 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
           <p className="font-semibold text-gray-900">{judge.name}</p>
           {avatarHint && <p className="text-xs text-gray-500">{avatarHint}</p>}
         </div>
-        {/* Dải tiến độ: 1 chấm / câu, màu theo persona, chấm hiện tại nổi bật */}
+        {/* Dải tiến độ: 1 chấm / lượt đã hỏi, màu theo persona; tối đa maxTurns lượt */}
         <div className="flex items-center gap-2" aria-hidden="true">
-          {questions.map((q, i) => {
-            const p = personaFor(q.asker);
+          {Array.from({ length: maxTurns }).map((_, i) => {
+            const asked = questions[i];
+            const p = personaFor(asked?.asker);
             const active = i === currentIndex;
+            const exists = i < questions.length;
             return (
               <span
                 key={i}
-                title={p.name}
-                className={`rounded-full bg-gradient-to-br ${p.color} transition-all ${
-                  active ? 'w-3 h-3 ring-2 ring-offset-1 ring-blue-200' : 'w-2 h-2 opacity-40'
+                title={exists ? p.name : 'chưa hỏi'}
+                className={`rounded-full transition-all ${exists ? `bg-gradient-to-br ${p.color}` : 'bg-gray-200'} ${
+                  active ? 'w-3 h-3 ring-2 ring-offset-1 ring-blue-200' : exists ? 'w-2 h-2 opacity-60' : 'w-2 h-2 opacity-30'
                 }`}
               />
             );
@@ -282,7 +291,7 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
       >
         <div className="flex items-center justify-between mb-3">
           <span className="text-sm font-semibold text-blue-700">
-            Câu {currentIndex + 1}/{questions.length} · {judge.name}
+            Câu {currentIndex + 1}{question.asker ? ` · ${judge.name}` : ''}
           </span>
           <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-600">{question.category}</span>
         </div>
@@ -307,6 +316,13 @@ export function DefenseRoom({ defenseId, questions, language, timePerQuestion, o
               {judge.name} đang đặt câu hỏi...
             </>
           )}
+        </div>
+      )}
+
+      {stage === 'evaluating' && (
+        <div className="flex items-center justify-center gap-2 text-purple-600 font-medium py-6" role="status" aria-live="polite">
+          <Loader2 className="animate-spin" size={20} aria-hidden="true" />
+          Đang phân tích câu trả lời...
         </div>
       )}
 

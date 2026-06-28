@@ -23,6 +23,7 @@ router.get('/document/:id/score', qaController.getDocumentQAScore);
 // ── Mock Defense (bảo vệ thử bằng giọng nói) ─────────────────────────────────
 router.post('/defense/start', aiLimiter, validate(startDefenseSchema), defenseController.startDefense);
 router.post('/defense/:id/answer', aiLimiter, audioUpload.single('audio'), defenseController.submitDefenseAnswer);
+router.post('/defense/:id/next', aiLimiter, defenseController.nextDefenseTurn);
 router.get('/defense/:id/report', defenseController.getDefenseReport);
 // Đọc câu hỏi bằng giọng (Gemini TTS). Rate limit nhẹ: 3 câu + prefetch + nghe lại.
 const ttsLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });

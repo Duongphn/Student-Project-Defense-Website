@@ -132,7 +132,7 @@ export function DefenseSetup({ onNavigate, onStarted }: DefenseSetupProps) {
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Phòng bảo vệ thử</h1>
           <p className="text-gray-500 mt-1">
-            Giảng viên và các bạn cùng lớp hỏi 3 câu — bạn trả lời bằng giọng nói, mỗi câu chỉ nói một lần.
+            Giảng viên và các bạn cùng lớp lần lượt đặt câu hỏi, và hỏi đào sâu thêm dựa trên câu trả lời của bạn — bạn trả lời bằng giọng nói, mỗi câu chỉ nói một lần.
           </p>
         </div>
 

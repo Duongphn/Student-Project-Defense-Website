@@ -99,6 +99,18 @@ export function buildQuestionListSchema(mode: PresentationMode) {
   };
 }
 
+// Single follow-up question (Mock Defense multi-turn). class_presentation categories.
+export const followUpQuestionSchema = {
+  type: Type.OBJECT,
+  required: ['question', 'difficulty', 'category'],
+  properties: {
+    quote: { type: Type.STRING, description: 'Exact verbatim quote from the document (>= 8 words)' },
+    question: { type: Type.STRING },
+    difficulty: { type: Type.STRING, enum: ['easy', 'medium', 'hard'] },
+    category: { type: Type.STRING, enum: [...QA_CATEGORIES.class_presentation] },
+  },
+};
+
 export const gradeAnswerResponseSchema = {
   type: Type.OBJECT,
   required: ['criteria', 'aiFeedback', 'betterAnswer'],
@@ -232,6 +244,13 @@ export const zQuestionList = z.array(
     asker: z.enum(['Giảng viên', 'Bạn cùng lớp']).optional(),
   })
 );
+
+export const zFollowUpQuestion = z.object({
+  quote: z.string().optional().default(''),
+  question: z.string(),
+  difficulty: z.enum(['easy', 'medium', 'hard']),
+  category: z.string(),
+});
 
 export const zGradeAnswer = z.object({
   criteria: z
