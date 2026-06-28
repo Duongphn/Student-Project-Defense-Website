@@ -32,6 +32,12 @@ const c = defenseAnswerSchema.safeParse({ questionIndex: '2' });
 assert.equal(c.success, true);
 assert.equal(c.success && c.data.questionIndex, 2);
 
+// answer: index của lượt sau lượt thứ 3 (multi-turn) vẫn hợp lệ.
+assert.equal(defenseAnswerSchema.safeParse({ questionIndex: '5' }).success, true);
+
+// answer: vượt trần an toàn (>=20) → fail.
+assert.equal(defenseAnswerSchema.safeParse({ questionIndex: '20' }).success, false);
+
 // answer: âm → fail.
 assert.equal(defenseAnswerSchema.safeParse({ questionIndex: '-1' }).success, false);
 
