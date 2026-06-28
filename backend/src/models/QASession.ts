@@ -32,6 +32,8 @@ interface IQuestion {
   gradingStatus?: 'pending' | 'grading' | 'done' | 'failed';
   gradingClaimedAt?: Date;
   deliveryFeedback?: IDeliveryFeedback;
+  isFollowUp?: boolean;
+  parentIndex?: number;
 }
 
 export interface IQASession extends MongoDocument {
@@ -45,6 +47,9 @@ export interface IQASession extends MongoDocument {
   language?: 'vi' | 'en';
   timePerQuestion?: number;
   questions: IQuestion[];
+  rootQueue: IQuestion[];
+  maxTurns?: number;
+  conversationComplete?: boolean;
   averageScore: number;
   totalQuestions: number;
   answeredCount: number;
@@ -91,6 +96,8 @@ const questionSchema = new Schema<IQuestion>(
     gradingStatus: { type: String, enum: ['pending', 'grading', 'done', 'failed'], required: false },
     gradingClaimedAt: { type: Date },
     deliveryFeedback: { type: deliveryFeedbackSchema, required: false },
+    isFollowUp: { type: Boolean, required: false },
+    parentIndex: { type: Number, required: false },
   },
   { _id: false }
 );
@@ -107,6 +114,9 @@ const qaSessionSchema = new Schema<IQASession>(
     language: { type: String, enum: ['vi', 'en'] },
     timePerQuestion: { type: Number },
     questions: [questionSchema],
+    rootQueue: { type: [questionSchema], default: [] },
+    maxTurns: { type: Number, default: 6 },
+    conversationComplete: { type: Boolean, default: false },
     averageScore: { type: Number, default: 0 },
     totalQuestions: { type: Number, default: 0 },
     answeredCount: { type: Number, default: 0 },
