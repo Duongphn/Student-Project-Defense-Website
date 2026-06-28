@@ -14,6 +14,7 @@ import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 import { env } from '../config/env';
 import { resolveTtsRequest } from '../services/tts.helpers';
 import { synthesizeSpeech } from '../services/tts.service';
+import { decideNextTurn } from '../services/defenseFlow';
 
 // Spec chốt: buổi bảo vệ thử luôn có đúng 3 câu hỏi.
 const DEFENSE_QUESTION_COUNT = 3;
@@ -206,6 +207,146 @@ export const getDefenseReport = asyncHandler(async (req: AuthRequest, res: Respo
   if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
 
   res.json({ success: true, data: session });
+});
+
+// Quyết định + cấp lượt kế tiếp của hội thoại bảo vệ thử. Gọi SAU khi câu vừa rồi
+// đã chấm xong (frontend await /answer trước). Idempotent: gọi lại khi câu cuối chưa
+// trả lời sẽ trả lại chính câu đó thay vì sinh mới.
+export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const session = await QASession.findOne({
+    _id: req.params.id,
+    userId: req.user!._id,
+    sessionKind: 'mock_defense',
+  });
+  if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
+
+  const maxTurns = session.maxTurns ?? 6;
+  const decision = decideNextTurn({
+    questions: session.questions.map((q) => ({
+      isFollowUp: !!q.isFollowUp,
+      aiScore: q.aiScore,
+      gradingStatus: q.gradingStatus,
+    })),
+    rootQueueLength: session.rootQueue.length,
+    maxTurns,
+  });
+
+  // Finalize NGUYÊN TỬ (chỉ request đầu tiên ghi Activity) rồi trả done.
+  const finalizeDone = async () => {
+    const finalized = await QASession.findOneAndUpdate(
+      { _id: session._id, conversationComplete: { $ne: true } },
+      { $set: { conversationComplete: true, totalQuestions: session.questions.length } },
+      { new: true },
+    );
+    if (finalized) {
+      await Activity.create({
+        userId: req.user!._id,
+        action: 'Hoan thanh buoi bao ve thu',
+        detail: `Diem: ${finalized.averageScore}/10 - ${finalized.excellentCount}/${finalized.questions.length} cau xuat sac`,
+        type: 'qa',
+      });
+    }
+    res.json({ success: true, data: { done: true, totalAsked: session.questions.length } });
+  };
+
+  // Trả lại câu cuối chưa trả lời (double-call/refresh).
+  if (decision.kind === 'await_existing') {
+    const q = session.questions[decision.index];
+    res.json({
+      success: true,
+      data: {
+        done: false,
+        questionIndex: decision.index,
+        totalAsked: session.questions.length,
+        question: { question: q.question, difficulty: q.difficulty, category: q.category, asker: q.asker, isFollowUp: !!q.isFollowUp, parentIndex: q.parentIndex },
+      },
+    });
+    return;
+  }
+
+  if (decision.kind === 'done') {
+    await finalizeDone();
+    return;
+  }
+
+  // Build the next turn: a follow-up if asked for and it succeeds, otherwise the next root.
+  const expectedLen = session.questions.length;
+  let newTurn: any = null;
+
+  if (decision.kind === 'serve_followup') {
+    const parent = session.questions[decision.parentIndex];
+    const doc = session.documentId
+      ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user!._id })
+      : null;
+    const subjectContext = getSubjectContext(session.majorId, session.subjectId);
+    const history = session.questions.map((q) => ({ question: q.question, asker: q.asker, transcript: q.transcript }));
+
+    try {
+      const fu = await AIService.generateFollowUpQuestion(
+        history,
+        parent.transcript || '',
+        { criteria: parent.criteria as any, aiFeedback: parent.aiFeedback },
+        doc,
+        subjectContext,
+        (session.language as 'vi' | 'en') || 'vi',
+      );
+      newTurn = {
+        quote: fu.quote,
+        quoteVerified: fu.quoteVerified,
+        question: fu.question,
+        difficulty: fu.difficulty,
+        category: fu.category,
+        asker: parent.asker, // kế thừa persona câu cha
+        isFollowUp: true,
+        parentIndex: decision.parentIndex,
+        userAnswer: '',
+        aiScore: 0,
+        criteria: [],
+        aiFeedback: '',
+        betterAnswer: '',
+        gradingStatus: 'pending',
+      };
+    } catch (err) {
+      // Engine follow-up lỗi → KHÔNG vỡ buổi: rơi xuống câu gốc kế (newTurn vẫn null).
+      console.error('[defense.next] follow-up generation failed', err);
+      if (session.rootQueue.length === 0) {
+        await finalizeDone();
+        return;
+      }
+    }
+  }
+
+  // newTurn null ⟺ phục vụ câu gốc kế (serve_root, hoặc follow-up lỗi mà còn gốc).
+  const popRoot = !newTurn;
+  if (popRoot) {
+    const next = session.rootQueue[0] as any;
+    const plain = next.toObject ? next.toObject() : next;
+    newTurn = { ...plain, gradingStatus: 'pending', isFollowUp: false, parentIndex: undefined };
+  }
+
+  // Append NGUYÊN TỬ: chỉ push nếu chưa có ai append vào vị trí expectedLen.
+  // Đồng thời pop rootQueue khi phục vụ câu gốc.
+  const update: any = { $push: { questions: newTurn }, $set: { totalQuestions: expectedLen + 1 } };
+  if (popRoot) update.$pop = { rootQueue: -1 };
+
+  const appended = await QASession.findOneAndUpdate(
+    { _id: session._id, [`questions.${expectedLen}`]: { $exists: false } },
+    update,
+    { new: true },
+  );
+
+  // Có request khác đã append trước → đọc lại câu tại expectedLen và trả về (idempotent).
+  const finalSession = appended || (await QASession.findById(session._id));
+  const served = finalSession!.questions[expectedLen];
+  res.json({
+    success: true,
+    data: {
+      done: false,
+      questionIndex: expectedLen,
+      totalAsked: finalSession!.questions.length,
+      question: { question: served.question, difficulty: served.difficulty, category: served.category, asker: served.asker, isFollowUp: !!served.isFollowUp, parentIndex: served.parentIndex },
+    },
+  });
 });
 
 // Cache WAV theo "sessionId:questionIndex" — câu hỏi bất biến nên audio tái dùng
