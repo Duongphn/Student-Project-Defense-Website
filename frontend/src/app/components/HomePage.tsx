@@ -1,10 +1,11 @@
-import { motion } from 'motion/react';
+import { type CSSProperties } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { CheckCircle } from 'lucide-react';
 import { PageType } from '@/app/App';
 import {
   SKILLS, SKILL_ORDER, SESSION_TYPES, getModeTheme, type PresentationMode, type SkillDef,
 } from '@/app/components/thesiscore/tokens';
-import { Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
+import { Chip, PrimaryButton, TCIcon, TCProgressBar } from '@/app/components/thesiscore/primitives';
 import { Reveal, useParallax } from '@/app/lib/motion';
 import { fluid, fz, sp, usePhone } from '@/app/lib/responsive';
 
@@ -13,11 +14,15 @@ interface HomePageProps {
   isLoggedIn: boolean;
 }
 
+const EASE = [0.22, 1, 0.36, 1] as const;
+
 // Landing — markets the product around the two skills, with a context chooser.
 export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
-  const blobA = useParallax(50);
-  const blobB = useParallax(-40);
+  const blobA = useParallax(48);
+  const blobB = useParallax(-36);
+  const panelDrift = useParallax(-26); // subtle scroll drift for the hero product panel
   const phone = usePhone();
+  const reduce = useReducedMotion();
 
   const startSession = (mode?: PresentationMode) => {
     if (mode) localStorage.setItem('createSessionType', mode);
@@ -26,50 +31,73 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
 
   const blob = (s: { top?: string; left?: string; right?: string; bottom?: string; size: number; color: string }) => ({
     position: 'absolute' as const, top: s.top, left: s.left, right: s.right, bottom: s.bottom, width: s.size, height: s.size,
-    background: s.color, borderRadius: '50%', filter: 'blur(72px)', pointerEvents: 'none' as const,
+    background: s.color, borderRadius: '50%', filter: 'blur(76px)', pointerEvents: 'none' as const,
   });
+
+  const heroAlign = phone ? 'center' : 'left';
 
   return (
     <div>
-      {/* HERO */}
-      <section style={{ position: 'relative', overflow: 'hidden', padding: `${fluid(60, 96)} ${sp.gutter} ${fluid(44, 60)}`, textAlign: 'center' }}>
-        <div ref={blobA} className="tc-float" style={blob({ top: '4%', left: '10%', size: 380, color: 'rgba(37,99,235,.14)' })} />
-        <div ref={blobB} className="tc-float" style={{ ...blob({ top: '2%', right: '8%', size: 340, color: 'rgba(124,58,237,.13)' }), animationDelay: '-3s' }} />
-        <div className="tc-float" style={{ ...blob({ bottom: '0%', right: '24%', size: 300, color: 'rgba(251,111,90,.12)' }), animationDelay: '-5s' }} />
-        <div className="tc-float" style={{ ...blob({ bottom: '6%', left: '18%', size: 280, color: 'rgba(20,184,166,.12)' }), animationDelay: '-1.5s' }} />
-        <motion.div
-          style={{ maxWidth: 800, margin: '0 auto', position: 'relative' }}
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      {/* HERO — Editorial Offset: text left-below, product panel right-above */}
+      <section style={{ position: 'relative', overflow: 'hidden', padding: `${fluid(56, 92)} ${sp.gutter} ${fluid(44, 68)}` }}>
+        {/* Ambient mesh — reduced to 2 blobs, opacity ≤ .10 (avoid "AI blob slop") */}
+        <div ref={blobA} className="tc-float" style={blob({ top: '2%', left: '6%', size: 380, color: 'rgba(37,99,235,.10)' })} />
+        <div ref={blobB} className="tc-float" style={{ ...blob({ top: '10%', right: '4%', size: 340, color: 'rgba(124,58,237,.09)' }), animationDelay: '-3s' }} />
+
+        <div
+          style={{
+            maxWidth: 1120, margin: '0 auto', position: 'relative', display: 'grid',
+            gridTemplateColumns: phone ? '1fr' : 'minmax(0,1.04fr) minmax(0,0.96fr)',
+            gap: fluid(28, 56), alignItems: 'center',
+          }}
         >
-          <Chip icon="spark" style={{ marginBottom: 20 }}>AI luyện thuyết trình · Cho sinh viên Việt Nam</Chip>
-          <h1 style={{ fontSize: fz.hero, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.03em', margin: '0 0 18px', color: 'var(--tc-text-1)', textWrap: 'balance' as const }}>
-            Rèn 2 kỹ năng quyết định: <span className="tc-text-gradient">thuyết trình</span> & <span className="tc-text-gradient-sunset">phản biện</span>
-          </h1>
-          <p style={{ fontSize: fz.lead, color: 'var(--tc-text-3)', lineHeight: 1.6, margin: '0 0 32px', maxWidth: 600, marginLeft: 'auto', marginRight: 'auto' }}>
-            Tải tài liệu, AI chấm riêng từng kỹ năng sau mỗi buổi luyện, theo dõi tiến bộ và mô phỏng hỏi đáp phản biện cho mọi loại buổi nói trước đám đông.
-          </p>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap', flexDirection: phone ? 'column' : 'row', alignItems: 'center' }}>
-            <PrimaryButton size="lg" onClick={() => startSession()} style={phone ? { width: '100%', justifyContent: 'center' } : undefined}>
-              {isLoggedIn ? 'Tạo buổi luyện tập' : 'Bắt đầu miễn phí'}
-            </PrimaryButton>
-            {!isLoggedIn && (
-              <button
-                onClick={() => onNavigate('login')}
-                className="tc-focus"
-                style={{ padding: '15px 30px', width: phone ? '100%' : undefined, background: '#fff', color: 'var(--tc-text-2)', fontWeight: 700, fontSize: 15, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                Đăng nhập
-              </button>
-            )}
-          </div>
-        </motion.div>
+          {/* Copy column */}
+          <motion.div
+            style={{ minWidth: 0, textAlign: heroAlign as 'left' | 'center' }}
+            initial={reduce ? false : { opacity: 0, y: 18 }}
+            animate={reduce ? undefined : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: EASE }}
+          >
+            <Chip icon="spark" style={{ marginBottom: 20 }}>AI luyện thuyết trình · Cho sinh viên Việt Nam</Chip>
+            <h1 style={{ fontSize: fz.hero, fontWeight: 800, lineHeight: 1.08, letterSpacing: '-0.03em', margin: '0 0 18px', color: 'var(--tc-text-1)', textWrap: 'balance' as const }}>
+              Rèn 2 kỹ năng quyết định điểm bảo vệ: thuyết trình & <span className="tc-text-gradient-sunset">phản biện</span>
+            </h1>
+            <p style={{ fontSize: fz.lead, color: 'var(--tc-text-3)', lineHeight: 1.6, margin: '0 0 32px', maxWidth: 540, marginLeft: phone ? 'auto' : 0, marginRight: phone ? 'auto' : 0 }}>
+              Tải tài liệu, AI chấm riêng từng kỹ năng sau mỗi buổi luyện và mô phỏng hỏi đáp phản biện cho mọi buổi nói trước đám đông.
+            </p>
+            <div style={{ display: 'flex', gap: 12, justifyContent: phone ? 'center' : 'flex-start', flexWrap: 'wrap', flexDirection: phone ? 'column' : 'row', alignItems: 'center' }}>
+              <PrimaryButton size="lg" onClick={() => startSession()} style={phone ? { width: '100%', justifyContent: 'center' } : undefined}>
+                {isLoggedIn ? 'Tạo buổi luyện tập' : 'Bắt đầu miễn phí'}
+              </PrimaryButton>
+              {!isLoggedIn && (
+                <button
+                  onClick={() => onNavigate('login')}
+                  className="tc-focus"
+                  style={{ padding: '15px 30px', width: phone ? '100%' : undefined, background: '#fff', color: 'var(--tc-text-2)', fontWeight: 700, fontSize: 15, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}
+                >
+                  Đăng nhập
+                </button>
+              )}
+            </div>
+          </motion.div>
+
+          {/* Product UI Panel Stack — the "image": a simulated AI scoring result card */}
+          <motion.div
+            style={{ minWidth: 0, perspective: 1000 }}
+            initial={reduce ? false : { opacity: 0, y: 26, scale: 0.96 }}
+            animate={reduce ? undefined : { opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.65, delay: 0.12, ease: EASE }}
+          >
+            <div ref={panelDrift} style={{ position: 'relative', maxWidth: phone ? 400 : undefined, margin: phone ? '4px auto 0' : 0 }}>
+              <HeroScorePanel phone={phone} />
+            </div>
+          </motion.div>
+        </div>
       </section>
 
-      {/* TRUST STRIP — moved out of the hero (Hero Stack Discipline: max 4 elements) */}
-      <Reveal as="section" preset="fadeUp" style={{ padding: `0 ${sp.gutter} 4px` }}>
-        <div style={{ maxWidth: 800, margin: '0 auto', display: 'flex', gap: 20, justifyContent: 'center', fontSize: fz.small, color: 'var(--tc-text-4)', flexWrap: 'wrap' }}>
+      {/* TRUST STRIP — quiet beat, hairline separator above (Section System cadence) */}
+      <Reveal as="section" preset="fadeUp" style={{ padding: `${fluid(4, 10)} ${sp.gutter} 4px` }}>
+        <div style={{ maxWidth: 800, margin: '0 auto', paddingTop: fluid(14, 22), borderTop: '1px solid var(--tc-border-soft)', display: 'flex', gap: 20, justifyContent: 'center', fontSize: fz.small, color: 'var(--tc-text-4)', flexWrap: 'wrap' }}>
           {['Tặng credits khi đăng ký', 'Phản hồi AI tức thì', 'Tiêu chí riêng cho từng loại buổi'].map((s) => (
             <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <CheckCircle size={14} style={{ color: '#22C55E' }} />{s}
@@ -78,10 +106,14 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
         </div>
       </Reveal>
 
-      {/* TWO SKILLS — the product spine */}
-      <Reveal as="section" preset="fadeUp" style={{ maxWidth: 1040, margin: '0 auto', padding: `8px ${sp.gutter}` }}>
-        <Reveal preset="stagger" childSelector="> *" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 20 }}>
-          {SKILL_ORDER.map((id) => <SkillIntroCard key={id} skill={SKILLS[id]} />)}
+      {/* TWO SKILLS — the product spine (Off-Grid Editorial: rebuttal card drops ~24px) */}
+      <Reveal as="section" preset="fadeUp" style={{ maxWidth: 1040, margin: '0 auto', padding: `${fluid(28, 44)} ${sp.gutter} 8px` }}>
+        <h2 style={{ fontSize: fz.h2, fontWeight: 800, textAlign: 'center', margin: '0 0 6px', letterSpacing: '-0.02em' }}>Hai kỹ năng, chấm tách bạch</h2>
+        <p style={{ textAlign: 'center', color: 'var(--tc-text-3)', margin: `0 auto ${fluid(22, 30)}`, fontSize: fz.body, maxWidth: 540 }}>Thuyết trình và phản biện là hai năng lực khác nhau, nên AI chấm riêng từng kỹ năng để bạn biết chính xác phải cải thiện điều gì.</p>
+        <Reveal preset="stagger" childSelector="> *" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 20, alignItems: 'start' }}>
+          {SKILL_ORDER.map((id, i) => (
+            <SkillIntroCard key={id} skill={SKILLS[id]} style={!phone && i === 1 ? { marginTop: 26 } : undefined} />
+          ))}
         </Reveal>
       </Reveal>
 
@@ -96,47 +128,28 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
         </Reveal>
       </Reveal>
 
-      {/* HOW IT WORKS */}
+      {/* HOW IT WORKS — Bento grid + giant 01–04 second-read numbers */}
       <Reveal as="section" preset="fadeUp" style={{ padding: `${sp.sectionY} ${sp.gutter} ${fluid(40, 56)}` }}>
         <div style={{ maxWidth: 1040, margin: '0 auto' }}>
           <h2 style={{ fontSize: fz.display, fontWeight: 800, textAlign: 'center', margin: '0 0 8px', letterSpacing: '-0.02em' }}>Cách hoạt động</h2>
           <p style={{ textAlign: 'center', color: 'var(--tc-text-3)', margin: `0 auto ${fluid(28, 44)}`, fontSize: fz.lead, maxWidth: 560 }}>Quy trình giống nhau cho mọi bối cảnh, luôn chấm trên 2 kỹ năng: thuyết trình & phản biện.</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))', gap: 28, position: 'relative' }}>
-            {([
-              ['target', '01', 'Chọn bối cảnh', 'Bảo vệ đồ án hay thuyết trình trên lớp, app tự điều chỉnh câu hỏi phản biện.', 'var(--tc-gradient-brand)', 'var(--tc-shadow-blue)', '#3B82F6'],
-              ['upload', '02', 'Tải tài liệu', 'Upload slide, báo cáo hoặc video buổi tập của bạn.', 'linear-gradient(135deg,#7C3AED,#DB2777)', '0 14px 32px -10px rgba(124,58,237,.45)', '#A855F7'],
-              ['presentation', '03', 'AI chấm 2 kỹ năng', 'Nhận điểm riêng cho thuyết trình & phản biện, kèm nhận xét.', 'var(--tc-gradient-coral)', 'var(--tc-shadow-coral)', '#FB6F5A'],
-              ['trend', '04', 'Theo dõi tiến bộ', 'Mọi buổi góp vào tiến trình chung, xem 2 kỹ năng khá lên theo thời gian.', 'var(--tc-gradient-teal)', 'var(--tc-shadow-teal)', '#14B8A6'],
-            ] as const).map(([icon, num, title, desc, grad, shadow, numColor], i) => (
-              <motion.div
-                key={num}
-                style={{ textAlign: 'center', position: 'relative' }}
-                initial={{ opacity: 0, y: 22 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-60px' }}
-                transition={{ duration: 0.5, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <motion.div
-                  whileHover={{ y: -4, rotate: -3 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-                  style={{ width: 64, height: 64, margin: '0 auto 16px', background: grad, color: '#fff', borderRadius: 20, display: 'grid', placeItems: 'center', boxShadow: shadow }}
-                >
-                  <TCIcon name={icon} size={26} />
-                </motion.div>
-                <div className="tabular-nums" style={{ fontSize: 11, fontWeight: 800, color: numColor, letterSpacing: '0.14em', marginBottom: 6 }}>{num}</div>
-                <h3 style={{ fontSize: fz.h3, fontWeight: 700, margin: '0 0 6px' }}>{title}</h3>
-                <p style={{ fontSize: fz.small, color: 'var(--tc-text-3)', lineHeight: 1.5, margin: 0 }}>{desc}</p>
-              </motion.div>
+          <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))', gap: 28 }}>
+            {/* Vertical Rhythm Line — thin connector through the icon row (desktop only) */}
+            {!phone && (
+              <div aria-hidden style={{ position: 'absolute', top: 32, left: '12%', right: '12%', height: 2, background: 'linear-gradient(90deg,transparent,var(--tc-border-strong) 20%,var(--tc-border-strong) 80%,transparent)', zIndex: 0, pointerEvents: 'none' }} />
+            )}
+            {HOW_STEPS.map((step, i) => (
+              <HowStep key={step.num} step={step} index={i} reduce={!!reduce} />
             ))}
           </div>
         </div>
       </Reveal>
 
-      {/* CTA */}
+      {/* CTA — full-bleed brand gradient, single decisive action */}
       <Reveal as="section" preset="fadeUp" style={{ padding: `0 ${sp.gutter} ${sp.sectionY}` }}>
         <div style={{ maxWidth: 920, margin: '0 auto', padding: fluid(28, 48), borderRadius: 28, background: 'var(--tc-gradient-hero)', textAlign: 'center', position: 'relative', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(37,99,235,.45)' }}>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} style={{ position: 'absolute', top: '50%', left: '50%', width: 140 + i * 90, height: 140 + i * 90, border: '1px solid rgba(255,255,255,.10)', borderRadius: '50%', transform: 'translate(-50%,-50%)', pointerEvents: 'none' }} />
+          {[0, 1, 2].map((i) => (
+            <div key={i} style={{ position: 'absolute', top: '50%', left: '50%', width: 180 + i * 110, height: 180 + i * 110, border: '1px solid rgba(255,255,255,.10)', borderRadius: '50%', transform: 'translate(-50%,-50%)', pointerEvents: 'none' }} />
           ))}
           <h2 style={{ fontSize: fz.display, fontWeight: 800, color: '#fff', margin: '0 0 12px', letterSpacing: '-0.02em', position: 'relative' }}>Sẵn sàng cho buổi thuyết trình tiếp theo?</h2>
           <p style={{ fontSize: fz.lead, color: 'rgba(219,234,254,.95)', margin: '0 0 28px', position: 'relative' }}>Tạo tài khoản, nhận credits miễn phí và thử ngay với buổi của bạn.</p>
@@ -151,12 +164,117 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
   );
 }
 
-function SkillIntroCard({ skill }: { skill: SkillDef }) {
+/* ── Hero Product UI Panel Stack ─────────────────────────────────────────
+   A code-built "image": mock of the AI scoring result card. Two score bars +
+   an AI comment line, with a subtly offset back panel for depth (the "stack"). */
+function HeroScorePanel({ phone }: { phone: boolean }) {
+  const rows = [
+    { label: 'Thuyết trình', icon: 'presentation', score: '8.5', pct: 85, grad: 'linear-gradient(90deg,#2563EB,#6366F1)', fg: '#1D4ED8' },
+    { label: 'Phản biện', icon: 'message', score: '7.0', pct: 70, grad: 'var(--tc-gradient-coral)', fg: '#DB2777' },
+  ];
+  return (
+    <div style={{ position: 'relative' }}>
+      {/* Back panel — offset & rotated for a stacked-card feel */}
+      <div
+        aria-hidden
+        style={{ position: 'absolute', inset: 0, borderRadius: 24, background: '#fff', border: '1px solid var(--tc-border-soft)', boxShadow: 'var(--tc-shadow-card)', transform: 'rotate(3.2deg) translate(10px,12px)', opacity: 0.55, zIndex: 0 }}
+      />
+      {/* Front panel — the result card */}
+      <div
+        style={{ position: 'relative', zIndex: 1, background: '#fff', borderRadius: 24, border: '1px solid var(--tc-border-soft)', boxShadow: 'var(--tc-shadow-xl)', padding: fluid(18, 24), transform: phone ? 'none' : 'rotate(-1.6deg)' }}
+      >
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 18 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--tc-gradient-brand)', display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0, boxShadow: 'var(--tc-shadow-blue)' }}>
+              <TCIcon name="spark" size={20} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--tc-text-1)', lineHeight: 1.2 }}>Kết quả buổi luyện</div>
+              <div style={{ fontSize: 11.5, color: 'var(--tc-text-4)', fontWeight: 600 }}>Bảo vệ đồ án · vừa chấm xong</div>
+            </div>
+          </div>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 999, background: '#F0FDF4', color: '#15803D', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
+            <CheckCircle size={12} />AI đã chấm
+          </span>
+        </div>
+
+        {/* Score rows */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+          {rows.map((r) => (
+            <div key={r.label}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 700, color: 'var(--tc-text-2)' }}>
+                  <TCIcon name={r.icon} size={14} style={{ color: r.fg }} />{r.label}
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: r.fg }} className="tabular-nums">
+                  {r.score}<span style={{ fontSize: 11, color: 'var(--tc-text-4)', fontWeight: 700 }}>/10</span>
+                </span>
+              </div>
+              <TCProgressBar value={r.pct} gradient={r.grad} height={9} track="#F1EFEA" />
+            </div>
+          ))}
+        </div>
+
+        {/* AI comment */}
+        <div style={{ marginTop: 18, background: '#FBF9F6', border: '1px solid var(--tc-border-soft)', borderRadius: 14, padding: '13px 14px' }}>
+          <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--tc-text-4)', marginBottom: 5 }}>Nhận xét AI</div>
+          <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55, color: 'var(--tc-text-3)' }}>
+            Mở đầu cuốn hút, luận điểm mạch lạc. Khi bị hỏi dồn, hãy giữ nhịp thở và bám sát trọng tâm để phần phản biện chắc hơn.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── How it works step ────────────────────────────────────────────────── */
+interface HowStepData {
+  icon: string; num: string; title: string; desc: string; grad: string; shadow: string; numColor: string;
+}
+const HOW_STEPS: HowStepData[] = [
+  { icon: 'target', num: '01', title: 'Chọn bối cảnh', desc: 'Bảo vệ đồ án hay thuyết trình trên lớp, app tự điều chỉnh câu hỏi phản biện.', grad: 'var(--tc-gradient-brand)', shadow: 'var(--tc-shadow-blue)', numColor: '#3B82F6' },
+  { icon: 'upload', num: '02', title: 'Tải tài liệu', desc: 'Upload slide, báo cáo hoặc video buổi tập của bạn.', grad: 'linear-gradient(135deg,#7C3AED,#DB2777)', shadow: '0 14px 32px -10px rgba(124,58,237,.45)', numColor: '#A855F7' },
+  { icon: 'presentation', num: '03', title: 'AI chấm 2 kỹ năng', desc: 'Nhận điểm riêng cho thuyết trình & phản biện, kèm nhận xét.', grad: 'var(--tc-gradient-coral)', shadow: 'var(--tc-shadow-coral)', numColor: '#FB6F5A' },
+  { icon: 'trend', num: '04', title: 'Theo dõi tiến bộ', desc: 'Mọi buổi góp vào tiến trình chung, xem 2 kỹ năng khá lên theo thời gian.', grad: 'var(--tc-gradient-teal)', shadow: 'var(--tc-shadow-teal)', numColor: '#14B8A6' },
+];
+
+function HowStep({ step, index, reduce }: { step: HowStepData; index: number; reduce: boolean }) {
+  // Giant number drifts on scroll — alternate direction for rhythm. Reduced-motion safe (useParallax guards it).
+  const numRef = useParallax<HTMLSpanElement>(index % 2 === 0 ? 16 : -16);
+  return (
+    <motion.div
+      style={{ position: 'relative', textAlign: 'center' }}
+      initial={reduce ? false : { opacity: 0, y: 22 }}
+      whileInView={reduce ? undefined : { opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.5, delay: index * 0.09, ease: EASE }}
+    >
+      {/* Second-read moment: oversized faded step number behind the icon */}
+      <div aria-hidden style={{ position: 'absolute', inset: '-26px 0 auto 0', display: 'grid', placeItems: 'center', zIndex: 0, pointerEvents: 'none' }}>
+        <span ref={numRef} className="tabular-nums" style={{ fontSize: fluid(96, 148), fontWeight: 800, lineHeight: 1, color: step.numColor, opacity: 0.08, letterSpacing: '-0.04em' }}>{step.num}</span>
+      </div>
+
+      <motion.div
+        whileHover={{ y: -4, rotate: -3 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 18 }}
+        style={{ position: 'relative', zIndex: 1, width: 64, height: 64, margin: '0 auto 16px', background: step.grad, color: '#fff', borderRadius: 20, display: 'grid', placeItems: 'center', boxShadow: step.shadow }}
+      >
+        <TCIcon name={step.icon} size={26} />
+      </motion.div>
+      <div className="tabular-nums" style={{ position: 'relative', zIndex: 1, fontSize: 11, fontWeight: 800, color: step.numColor, letterSpacing: '0.14em', marginBottom: 6 }}>{step.num}</div>
+      <h3 style={{ position: 'relative', zIndex: 1, fontSize: fz.h3, fontWeight: 700, margin: '0 0 6px' }}>{step.title}</h3>
+      <p style={{ position: 'relative', zIndex: 1, fontSize: fz.small, color: 'var(--tc-text-3)', lineHeight: 1.5, margin: 0 }}>{step.desc}</p>
+    </motion.div>
+  );
+}
+
+function SkillIntroCard({ skill, style }: { skill: SkillDef; style?: CSSProperties }) {
   return (
     <motion.div
       whileHover={{ y: -4 }}
       transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-      style={{ display: 'flex', gap: 16, padding: sp.cardPad, background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 20, boxShadow: 'var(--tc-shadow-card)', borderTop: `3px solid ${skill.accent}` }}
+      style={{ display: 'flex', gap: 16, padding: sp.cardPad, background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 20, boxShadow: 'var(--tc-shadow-card)', borderTop: `3px solid ${skill.accent}`, ...style }}
     >
       <div style={{ width: 52, height: 52, borderRadius: 15, background: `linear-gradient(135deg,${skill.ring1},${skill.ring2})`, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0, boxShadow: `0 10px 22px -8px ${skill.glow}` }}>
         <TCIcon name={skill.icon} size={26} />
