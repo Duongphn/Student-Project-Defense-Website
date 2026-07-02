@@ -11,6 +11,7 @@ import {
 import { PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
 import { fluid, fz, sp, usePhone } from '@/app/lib/responsive';
+import { validateUploadFile, formatElapsed } from '@/app/lib/uploadValidation';
 
 interface CreateProjectPageProps {
   onNavigate: (page: PageType) => void;
@@ -247,8 +248,19 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
+  // Đồng hồ trôi cho lần phân tích đang chạy (cảm nhận tiến trình rõ hơn spinner vô định).
+  const [analysisElapsed, setAnalysisElapsed] = useState(0);
+  useEffect(() => {
+    if (!activeAnalysisId) { setAnalysisElapsed(0); return; }
+    setAnalysisElapsed(0);
+    const t = setInterval(() => setAnalysisElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [activeAnalysisId]);
+
   const processUpload = async (file: File) => {
     if (uploading) { notify.error(null, 'Đang tải lên một file khác, vui lòng đợi.'); return; }
+    const invalid = validateUploadFile(file);
+    if (invalid) { notify.error(null, invalid); return; }
     setUploading(true);
     setUploadProgress(0);
     try {
@@ -383,7 +395,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
               </div>
               <div style={{ flexShrink: 0 }}>
                 {f.status === 'analyzing' ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: theme.accent, fontWeight: 600 }}><Loader2 size={14} className="animate-spin" />Đang phân tích…</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: theme.accent, fontWeight: 600 }}><Loader2 size={14} className="animate-spin" />Đang phân tích…{f.id === activeAnalysisId ? ` ${formatElapsed(analysisElapsed)}` : ''}</span>
                 ) : f.status === 'done' ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#16A34A', fontWeight: 600 }}><CheckCircle size={14} />Đã chấm{typeof f.score === 'number' ? ` · ${f.score}/100` : ''}</span>
                 ) : f.status === 'error' ? (
