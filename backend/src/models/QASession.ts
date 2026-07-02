@@ -43,7 +43,9 @@ export interface IQASession extends MongoDocument {
   majorId?: string;
   subjectId?: string;
   subjectLabel?: string;
-  sessionKind: 'typed' | 'mock_defense';
+  sessionKind: 'typed' | 'mock_defense' | 'english_speaking';
+  // Chủ đề luyện nói (english_speaking) — phiên này không gắn tài liệu.
+  topic?: string;
   language?: 'vi' | 'en';
   timePerQuestion?: number;
   questions: IQuestion[];
@@ -110,7 +112,8 @@ const qaSessionSchema = new Schema<IQASession>(
     majorId: { type: String },
     subjectId: { type: String },
     subjectLabel: { type: String },
-    sessionKind: { type: String, enum: ['typed', 'mock_defense'], default: 'typed', index: true },
+    sessionKind: { type: String, enum: ['typed', 'mock_defense', 'english_speaking'], default: 'typed', index: true },
+    topic: { type: String },
     language: { type: String, enum: ['vi', 'en'] },
     timePerQuestion: { type: Number },
     questions: [questionSchema],

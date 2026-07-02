@@ -16,9 +16,11 @@ import {
 } from '../seed/vocabulary.seed';
 import { DocumentEnglishSet } from '../models/DocumentEnglishSet';
 import { DocumentModel } from '../models/Document';
+import { QASession } from '../models/QASession';
 import { AIService } from '../services/ai.service';
 import { CREDIT_COSTS } from '../config/credits.config';
 import * as creditService from '../services/credit.service';
+import { ApiError } from '../utils/ApiError';
 
 const DOC_KEY_PREFIX = 'doc:';
 
@@ -245,6 +247,81 @@ export const updateProgress = asyncHandler(async (req: AuthRequest, res: Respons
         : 0,
     },
   });
+});
+
+// ── Luyện nói tiếng Anh theo chủ đề (english_speaking) ────────────────────────
+// Tái dùng nguyên engine Mock Defense (answer/next/report/tts trong defense.controller):
+// chỉ khác nguồn câu hỏi (chủ đề luyện tập thay vì tài liệu) và ngôn ngữ luôn là 'en'.
+
+// Số câu hỏi gốc + trần lượt của một buổi luyện nói (ngắn hơn Mock Defense).
+const SPEAKING_QUESTION_COUNT = 3;
+const SPEAKING_MAX_TURNS = 5;
+
+export const startSpeakingPractice = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { specializationId, topicTitle, timePerQuestion } = req.body;
+
+  const specialization = getSpecialization(specializationId);
+  if (!specialization) throw ApiError.notFound('Chuyên ngành không tồn tại');
+
+  // Chủ đề phải thuộc danh sách luyện tập của chuyên ngành (không nhận chủ đề tự do
+  // để prompt luôn nằm trong phạm vi đã thiết kế).
+  const topic = specialization.practiceTopics.find((t) => t.title === topicTitle);
+  if (!topic) throw ApiError.badRequest('Chủ đề luyện tập không hợp lệ');
+
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.START_SPEAKING);
+
+  // Reserve credit NGUYÊN TỬ trước khi gọi AI — chặn double-spend khi 2 request song song.
+  const isAdmin = !!req.user!.isAdmin;
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.START_SPEAKING, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.START_SPEAKING}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
+
+  let session;
+  try {
+    const questions = await AIService.generateSpeakingQuestions(
+      topic.title,
+      specialization.label,
+      topic.level,
+      SPEAKING_QUESTION_COUNT,
+    );
+    if (questions.length === 0) throw ApiError.internal('Không sinh được câu hỏi luyện nói');
+
+    const prepared = questions.map((q) => ({ ...q, gradingStatus: 'pending' as const, isFollowUp: false }));
+    const [firstRoot, ...restRoots] = prepared;
+
+    session = await QASession.create({
+      userId: req.user!._id,
+      sessionKind: 'english_speaking',
+      topic: topic.title,
+      language: 'en',
+      timePerQuestion: timePerQuestion || 90,
+      questions: [firstRoot],
+      rootQueue: restRoots,
+      maxTurns: SPEAKING_MAX_TURNS,
+      conversationComplete: false,
+      totalQuestions: 1,
+      averageScore: 0,
+      excellentCount: 0,
+    });
+
+    await Activity.create({
+      userId: req.user!._id,
+      action: `Bắt đầu luyện nói tiếng Anh`,
+      detail: `Chủ đề: ${topic.title}`,
+      type: 'english',
+    });
+  } catch (err) {
+    // AI/lưu thất bại sau khi đã reserve → hoàn lại credit.
+    await creditService.refund(req.user!._id, CREDIT_COSTS.START_SPEAKING, isAdmin);
+    throw err;
+  }
+
+  // KHÔNG để lộ rootQueue cho client (chứa câu hỏi sắp tới sẽ làm lộ đề).
+  const { rootQueue: _omit, ...safeSession } = session.toObject();
+  res.status(201).json({ success: true, data: { ...safeSession, creditsRemaining: reservation.balance } });
 });
 
 export const getDocumentEnglishSet = asyncHandler(async (req: AuthRequest, res: Response) => {

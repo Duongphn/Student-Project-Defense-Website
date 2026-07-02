@@ -21,6 +21,7 @@ router.get('/sessions/:id', qaController.getSession);
 router.get('/document/:id/score', qaController.getDocumentQAScore);
 
 // ── Mock Defense (bảo vệ thử bằng giọng nói) ─────────────────────────────────
+router.get('/defense', defenseController.listSpokenSessions);
 router.post('/defense/start', aiLimiter, validate(startDefenseSchema), defenseController.startDefense);
 router.post('/defense/:id/answer', aiLimiter, audioUpload.single('audio'), defenseController.submitDefenseAnswer);
 router.post('/defense/:id/next', aiLimiter, defenseController.nextDefenseTurn);

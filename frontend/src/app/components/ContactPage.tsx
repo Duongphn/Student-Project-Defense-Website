@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import {
   Mail, Phone, MapPin, Clock, Send, ArrowLeft, Copy,
-  Facebook, Twitter, Youtube, Github, MessageCircle,
+  MessageCircle, BookOpen,
 } from 'lucide-react';
 import { notify } from '@/app/lib/notify';
 import { PageType } from '@/app/App';
@@ -21,13 +21,6 @@ const CONTACT_CARDS = [
   { icon: Phone, label: 'Điện thoại', value: '(+84) 0966 426 036', href: 'tel:+84966426036', grad: 'var(--tc-gradient-teal)', glow: 'var(--tc-shadow-teal)' },
   { icon: MapPin, label: 'Địa chỉ', value: 'Hà Nội & TP. Hồ Chí Minh, Việt Nam', href: null, grad: 'var(--tc-gradient-coral)', glow: 'var(--tc-shadow-coral)' },
   { icon: Clock, label: 'Giờ hỗ trợ', value: 'Thứ 2 – Thứ 6, 8:00–18:00 (GMT+7)', href: null, grad: 'linear-gradient(135deg,#7C3AED,#DB2777)', glow: '0 14px 32px -10px rgba(124,58,237,.45)' },
-] as const;
-
-const SOCIALS = [
-  { Icon: Facebook, label: 'Facebook', color: '#1877F2' },
-  { Icon: Twitter, label: 'Twitter', color: '#0EA5E9' },
-  { Icon: Youtube, label: 'Youtube', color: '#EF4444' },
-  { Icon: Github, label: 'Github', color: '#374151' },
 ] as const;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -199,21 +192,20 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
               </a>
             </div>
 
+            {/* Card mạng xã hội đã gỡ (link đều là href="#" chết) — thay bằng lối tắt
+                tới Hướng dẫn sử dụng; thêm lại socials khi có trang chính thức. */}
             <div style={{ background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 22, padding: fluid(20, 28), boxShadow: 'var(--tc-shadow-card)' }}>
-              <h3 style={{ fontSize: fz.h3, fontWeight: 800, margin: '0 0 14px' }}>Kết nối mạng xã hội</h3>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                {SOCIALS.map(({ Icon, label, color }) => (
-                  <a
-                    key={label}
-                    href="#"
-                    aria-label={label}
-                    className="tc-focus"
-                    style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', background: 'var(--tc-soft, #F5F4F0)', borderRadius: 12, color, border: '1px solid var(--tc-border-soft)' }}
-                  >
-                    <Icon size={19} />
-                  </a>
-                ))}
-              </div>
+              <h3 style={{ fontSize: fz.h3, fontWeight: 800, margin: '0 0 8px' }}>Tự tìm câu trả lời?</h3>
+              <p style={{ fontSize: fz.small, color: 'var(--tc-text-3)', lineHeight: 1.55, margin: '0 0 14px' }}>
+                Phần lớn thắc mắc về upload, phân tích AI, Q&A và credits đã có trong trang hướng dẫn.
+              </p>
+              <button
+                onClick={() => onNavigate('guide')}
+                className="tc-focus"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', background: 'var(--tc-soft, #F5F4F0)', color: 'var(--tc-text-1)', fontWeight: 700, fontSize: fz.small, borderRadius: 12, border: '1px solid var(--tc-border-soft)', cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                <BookOpen size={15} /> Mở hướng dẫn sử dụng
+              </button>
             </div>
           </div>
         </div>

@@ -99,6 +99,21 @@ export function buildQuestionListSchema(mode: PresentationMode) {
   };
 }
 
+// Câu hỏi luyện nói tiếng Anh theo CHỦ ĐỀ (không có tài liệu → không có quote).
+// Dùng categories của class_presentation để đồng bộ với follow-up engine.
+export const speakingQuestionListSchema = {
+  type: Type.ARRAY,
+  items: {
+    type: Type.OBJECT,
+    required: ['question', 'difficulty', 'category'],
+    properties: {
+      question: { type: Type.STRING },
+      difficulty: { type: Type.STRING, enum: ['easy', 'medium', 'hard'] },
+      category: { type: Type.STRING, enum: [...QA_CATEGORIES.class_presentation] },
+    },
+  },
+};
+
 // Single follow-up question (Mock Defense multi-turn). class_presentation categories.
 export const followUpQuestionSchema = {
   type: Type.OBJECT,
@@ -242,6 +257,14 @@ export const zQuestionList = z.array(
     difficulty: z.enum(['easy', 'medium', 'hard']),
     category: z.string(),
     asker: z.enum(['Giảng viên', 'Bạn cùng lớp']).optional(),
+  })
+);
+
+export const zSpeakingQuestionList = z.array(
+  z.object({
+    question: z.string(),
+    difficulty: z.enum(['easy', 'medium', 'hard']),
+    category: z.string(),
   })
 );
 

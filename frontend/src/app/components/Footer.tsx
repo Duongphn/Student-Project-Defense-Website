@@ -1,17 +1,25 @@
 import { motion } from 'motion/react';
-import { Brain, Mail, Phone, MapPin, Facebook, Youtube, Github, Twitter, ArrowRight } from 'lucide-react';
+import { Brain, Mail, Phone, MapPin, ArrowRight } from 'lucide-react';
 import { PageType } from '@/app/App';
 
 interface FooterProps {
   onNavigate: (page: PageType) => void;
 }
 
-const featureLinks = ['AI Phân tích', 'Giả lập Hội đồng', 'Học tiếng Anh', 'Upload tài liệu', 'Dashboard'];
-const resourceLinks: { label: string; page?: PageType }[] = [
+// Mọi link đều trỏ tới trang thật — trang cần đăng nhập sẽ tự chuyển về Login.
+const featureLinks: { label: string; page: PageType }[] = [
+  { label: 'AI Phân tích', page: 'analysis' },
+  { label: 'Giả lập Hội đồng', page: 'qa' },
+  { label: 'Bảo vệ thử bằng giọng nói', page: 'defense' },
+  { label: 'Học tiếng Anh', page: 'english' },
+  { label: 'Upload tài liệu', page: 'upload' },
+  { label: 'Dashboard', page: 'dashboard' },
+];
+const resourceLinks: { label: string; page: PageType }[] = [
   { label: 'Hướng dẫn sử dụng', page: 'guide' },
-  { label: 'Mẫu câu tiếng Anh' },
-  { label: 'Bộ câu hỏi mẫu' },
-  { label: 'Blog học thuật' },
+  { label: 'Mẫu câu tiếng Anh', page: 'english' },
+  { label: 'Bộ câu hỏi mẫu', page: 'qa' },
+  { label: 'Bảng giá', page: 'pricing' },
   { label: 'Câu hỏi thường gặp', page: 'guide' },
 ];
 
@@ -58,25 +66,7 @@ export function Footer({ onNavigate }: FooterProps) {
             <p className="text-gray-400 text-sm leading-relaxed mb-6">
               Nền tảng AI hàng đầu hỗ trợ sinh viên bảo vệ đồ án và học tiếng Anh chuyên ngành tại Việt Nam.
             </p>
-            <div className="flex gap-2.5">
-              {[
-                { icon: <Facebook size={16} />, color: 'hover:bg-blue-600', label: 'Facebook' },
-                { icon: <Twitter size={16} />, color: 'hover:bg-sky-500', label: 'Twitter' },
-                { icon: <Youtube size={16} />, color: 'hover:bg-red-600', label: 'Youtube' },
-                { icon: <Github size={16} />, color: 'hover:bg-gray-600', label: 'Github' },
-              ].map((social) => (
-                <motion.a
-                  key={social.label}
-                  href="#"
-                  aria-label={social.label}
-                  className={`w-9 h-9 flex items-center justify-center bg-gray-800 rounded-lg text-gray-400 hover:text-white ${social.color} transition-all duration-200`}
-                  whileHover={{ scale: 1.1, y: -2 }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  {social.icon}
-                </motion.a>
-              ))}
-            </div>
+            {/* Icon mạng xã hội đã gỡ: chưa có trang chính thức — thêm lại khi có URL thật. */}
           </div>
 
           {/* Features */}
@@ -84,10 +74,13 @@ export function Footer({ onNavigate }: FooterProps) {
             <h4 className="text-sm font-semibold text-white mb-5 uppercase tracking-wider">Tính năng</h4>
             <ul className="space-y-3">
               {featureLinks.map((item) => (
-                <li key={item}>
-                  <button className="text-sm text-gray-400 hover:text-blue-400 transition-colors flex items-center gap-1.5 group">
+                <li key={item.label}>
+                  <button
+                    onClick={() => onNavigate(item.page)}
+                    className="text-sm text-gray-400 hover:text-blue-400 transition-colors flex items-center gap-1.5 group"
+                  >
                     <span className="w-1 h-1 bg-gray-600 group-hover:bg-blue-400 rounded-full transition-colors" />
-                    {item}
+                    {item.label}
                   </button>
                 </li>
               ))}
@@ -101,7 +94,7 @@ export function Footer({ onNavigate }: FooterProps) {
               {resourceLinks.map((item) => (
                 <li key={item.label}>
                   <button
-                    onClick={item.page ? () => onNavigate(item.page!) : undefined}
+                    onClick={() => onNavigate(item.page)}
                     className="text-sm text-gray-400 hover:text-blue-400 transition-colors flex items-center gap-1.5 group"
                   >
                     <span className="w-1 h-1 bg-gray-600 group-hover:bg-blue-400 rounded-full transition-colors" />
