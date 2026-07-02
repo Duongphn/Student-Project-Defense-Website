@@ -95,6 +95,12 @@ export class AuthService {
 
     let user = await User.findOne({ googleId });
     if (!user) {
+      // Chống chiếm tài khoản: chỉ liên kết/tạo tài khoản khi Google đã xác thực email.
+      // Nếu không kiểm tra, kẻ tấn công có thể tạo Google account khai email chưa verify
+      // của nạn nhân rồi được gắn googleId vào tài khoản local sẵn có.
+      if (!payload.email_verified) {
+        throw ApiError.unauthorized('Email Google chưa được xác thực. Vui lòng dùng email đã xác thực.');
+      }
       // Liên kết với tài khoản local cùng email nếu đã tồn tại
       user = await User.findOne({ email });
       if (user) {

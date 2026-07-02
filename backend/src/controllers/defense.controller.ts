@@ -231,6 +231,14 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
   });
   if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
 
+  // Buổi đã kết thúc (finalize xong) → trả done idempotent, KHÔNG sinh thêm lượt.
+  // Nếu không chặn: một /next đang bay tới sau khi user "Kết thúc buổi" sẽ append câu
+  // mới (và pop root/tốn 1 lượt AI) vào phiên đã hoàn tất → báo cáo có câu "ma".
+  if (session.conversationComplete) {
+    res.json({ success: true, data: { done: true, totalAsked: session.questions.length } });
+    return;
+  }
+
   // Bỏ qua câu hiện tại (vd lỗi mic): đánh dấu câu pending cuối là 'failed' để
   // decideNextTurn chuyển sang câu kế thay vì phục vụ lại chính nó. Báo cáo đã
   // hiển thị câu 'failed' là "chưa chấm được".
@@ -406,14 +414,24 @@ export const listSpokenSessions = asyncHandler(async (req: AuthRequest, res: Res
 // khi đầy), PER-PROCESS: không chia sẻ giữa nhiều instance — mỗi instance tự sinh lại
 // (chấp nhận được vì TTS miễn phí + có fallback).
 const TTS_CACHE = new Map<string, Buffer>();
-const TTS_CACHE_MAX = 200;
+// Giới hạn theo BYTES, không theo số entry: một câu ~15s @24kHz/16-bit mono ~0.7MB, nên
+// 200 entry có thể ngốn ~140MB RSS trên instance nhỏ. Giữ trần ~40MB, chỉnh qua env.
+const TTS_CACHE_MAX_BYTES = Math.max(4_000_000, Number(process.env.TTS_CACHE_MAX_BYTES) || 40_000_000);
+let ttsCacheBytes = 0;
 
 function ttsCacheSet(key: string, wav: Buffer): void {
-  if (TTS_CACHE.size >= TTS_CACHE_MAX) {
-    const oldest = TTS_CACHE.keys().next().value;
-    if (oldest !== undefined) TTS_CACHE.delete(oldest);
+  const existing = TTS_CACHE.get(key);
+  if (existing) ttsCacheBytes -= existing.length;
+  // Xoá entry cũ nhất (FIFO) cho tới khi có đủ chỗ cho buffer mới.
+  while (ttsCacheBytes + wav.length > TTS_CACHE_MAX_BYTES && TTS_CACHE.size > 0) {
+    const oldestKey = TTS_CACHE.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = TTS_CACHE.get(oldestKey);
+    TTS_CACHE.delete(oldestKey);
+    if (oldest) ttsCacheBytes -= oldest.length;
   }
   TTS_CACHE.set(key, wav);
+  ttsCacheBytes += wav.length;
 }
 
 // Đọc câu hỏi bằng Gemini TTS. Trả audio/wav. Miễn phí (không trừ credit).

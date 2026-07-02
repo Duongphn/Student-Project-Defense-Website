@@ -25,7 +25,9 @@ router.get('/phrases', englishController.getPhrases);
 router.get('/progress', englishController.getProgress);
 router.post('/progress', validate(updateProgressSchema), englishController.updateProgress);
 router.get('/documents/:documentId', englishController.getDocumentEnglishSet);
-router.post('/documents/:documentId/generate', englishController.generateDocumentEnglishSet);
+// aiLimiter: route này có thể chạy vision OCR (tốn phí) TRƯỚC khi reserve credit; với
+// PDF scan OCR rỗng thì mỗi lần gọi lại re-OCR mà không tính phí → giới hạn để chặn lạm dụng.
+router.post('/documents/:documentId/generate', aiLimiter, englishController.generateDocumentEnglishSet);
 // Luyện nói theo chủ đề — answer/next/report/tts dùng chung endpoints /qa/defense/:id/*.
 router.post('/speaking/start', aiLimiter, validate(startSpeakingSchema), englishController.startSpeakingPractice);
 

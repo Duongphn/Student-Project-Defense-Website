@@ -3,6 +3,7 @@ import { AnalysisResult } from '../models/AnalysisResult';
 import { DocumentModel } from '../models/Document';
 import { QASession } from '../models/QASession';
 import { Activity } from '../models/Activity';
+import { User } from '../models/User';
 import { AIService } from '../services/ai.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
@@ -36,11 +37,19 @@ async function processAnalysisJob(
   userId: string,
   presentationMode: string,
   isAdmin: boolean,
+  // Dấu thời gian claim của CHÍNH job này (analyzeDocument set khi claim). Dùng để chỉ
+  // commit/refund khi job VẪN sở hữu doc — tránh double-refund/free-analysis khi reaper
+  // đã reclaim một job chạy chậm.
+  claimStartedAt: Date,
   subject?: { majorId?: string; subjectId?: string; subjectLabel?: string },
   feedbackLanguage: 'vi' | 'en' = 'vi',
 ) {
   const doc = await DocumentModel.findById(docId);
-  if (!doc) return;
+  if (!doc) {
+    // Doc bị xoá trước khi job kịp chạy → reaper sẽ không bao giờ refund. Refund tại đây.
+    await creditService.refund(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+    return;
+  }
 
   try {
     const lastAnalysis = await AnalysisResult.findOne({ userId, documentId: doc._id }).sort({ createdAt: -1 });
@@ -58,43 +67,83 @@ async function processAnalysisJob(
       previousScore: lastAnalysis?.overallScore,
     });
 
-    doc.status = 'done';
-    doc.score = Math.round(aiData.overallScore * 10);
-    doc.analysisResult = analysis._id as any;
-    doc.analysisStartedAt = undefined;
-    await doc.save();
+    // Commit CÓ ĐIỀU KIỆN: chỉ ghi 'done' nếu job này vẫn sở hữu doc (status 'analyzing'
+    // + đúng dấu claim). Nếu reaper đã reclaim (→ 'error', đã refund) hoặc doc bị xoá,
+    // commit thất bại → gỡ analysis vừa tạo, và chỉ refund khi doc đã bị XOÁ (reaper
+    // không đụng tới được), tránh double-refund khi reaper đã xử lý.
+    const committed = await DocumentModel.findOneAndUpdate(
+      { _id: docId, status: 'analyzing', analysisStartedAt: claimStartedAt },
+      {
+        status: 'done',
+        score: Math.round(aiData.overallScore * 10),
+        analysisResult: analysis._id,
+        analysisStartedAt: null,
+      },
+      { new: true },
+    );
 
-    // Credit đã được reserve ở analyzeDocument TRƯỚC khi job chạy — không trừ lại ở đây
-    // (tránh double-spend). Job thất bại sẽ refund ở nhánh catch.
+    if (!committed) {
+      await AnalysisResult.deleteOne({ _id: analysis._id }).catch(() => {});
+      const stillExists = await DocumentModel.exists({ _id: docId });
+      if (!stillExists) {
+        await creditService.refund(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+      }
+      logger.warn({ documentId: docId }, '[analyze] Job lost ownership before commit (reaped or deleted)');
+      return;
+    }
 
+    // Credit đã reserve ở analyzeDocument TRƯỚC khi job chạy — không trừ lại (tránh
+    // double-spend). Ghi Activity best-effort: nếu lỗi KHÔNG được undo phân tích đã xong.
     await Activity.create({
       userId,
       action: `Hoan thanh phan tich AI cho "${doc.name}"`,
       detail: `Diem tong: ${aiData.overallScore}/10`,
       type: 'analysis',
-    });
+    }).catch((err) => logger.error({ err, documentId: docId }, '[analyze] Activity log failed (non-fatal)'));
   } catch (error) {
     logger.error({ err: error, documentId: docId }, '[analyze] Job failed');
-    // Phân tích thất bại → hoàn lại credit đã reserve.
-    await creditService.refund(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
-    await DocumentModel.findByIdAndUpdate(docId, { status: 'error', analysisStartedAt: undefined }).catch((err) => {
+    // Chỉ refund + mark 'error' nếu job này VẪN sở hữu doc (chưa bị reaper reclaim/refund).
+    const claimed = await DocumentModel.findOneAndUpdate(
+      { _id: docId, status: 'analyzing', analysisStartedAt: claimStartedAt },
+      { status: 'error', analysisStartedAt: null },
+      { new: true },
+    ).catch((err) => {
       logger.error({ err, documentId: docId }, '[analyze] Failed to mark document as error after job failure');
+      return null;
     });
+    if (claimed) {
+      await creditService.refund(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+    }
   }
 }
 
 // Cron quét doc bị stuck ở 'analyzing' quá lâu (server crash giữa chừng).
-// Set về 'error' để user thấy và có thể re-trigger.
+// Set về 'error' để user thấy và có thể re-trigger, VÀ hoàn lại credit đã reserve —
+// nếu không, mỗi lần server chết giữa job là user mất credit trắng.
 export async function reapStuckAnalyses(): Promise<number> {
   const threshold = new Date(Date.now() - STUCK_TIMEOUT_MS);
-  const result = await DocumentModel.updateMany(
-    { status: 'analyzing', analysisStartedAt: { $lt: threshold } },
-    { status: 'error', analysisStartedAt: null },
-  );
-  if (result.modifiedCount > 0) {
-    logger.warn(`[analyze] Reaped ${result.modifiedCount} stuck analyzing jobs`);
+  const stuck = await DocumentModel.find({ status: 'analyzing', analysisStartedAt: { $lt: threshold } })
+    .select('_id userId')
+    .lean();
+
+  let reaped = 0;
+  for (const d of stuck) {
+    // Claim nguyên tử: chỉ request reap được doc mới refund → không double-refund khi một
+    // job đang hoàn tất chạy đồng thời (job dùng cùng điều kiện analysisStartedAt).
+    const claimed = await DocumentModel.findOneAndUpdate(
+      { _id: d._id, status: 'analyzing', analysisStartedAt: { $lt: threshold } },
+      { status: 'error', analysisStartedAt: null },
+    );
+    if (!claimed) continue;
+    reaped++;
+    const owner = await User.findById(d.userId).select('isAdmin').lean();
+    await creditService.refund(d.userId, CREDIT_COSTS.ANALYZE_DOCUMENT, !!owner?.isAdmin);
   }
-  return result.modifiedCount;
+
+  if (reaped > 0) {
+    logger.warn(`[analyze] Reaped ${reaped} stuck analyzing jobs (credits refunded)`);
+  }
+  return reaped;
 }
 
 export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -142,9 +191,10 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
   const feedbackLanguage: 'vi' | 'en' = req.body?.feedbackLanguage === 'en' ? 'en' : 'vi';
 
   // Fire-and-forget. HTTP request trả về ngay; FE polling status qua GET /:id.
-  // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing'.
+  // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing' → reaper refund.
   // Khi scale lớn cần queue persistent (BullMQ + Redis).
-  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, isAdmin, {
+  // Truyền analysisStartedAt vừa claim để job chỉ commit/refund khi còn sở hữu doc.
+  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, isAdmin, doc.analysisStartedAt!, {
     majorId,
     subjectId,
     subjectLabel,

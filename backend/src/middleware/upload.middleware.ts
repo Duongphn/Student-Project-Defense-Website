@@ -5,6 +5,7 @@ import { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env';
 import { ALLOWED_EXTENSIONS } from '../utils/constants';
 import { getUploadDir } from '../utils/uploadPaths';
+import { ApiError } from '../utils/ApiError';
 
 const uploadDir = getUploadDir();
 
@@ -24,7 +25,9 @@ const fileFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterC
   if (ALLOWED_EXTENSIONS.includes(ext as any)) {
     cb(null, true);
   } else {
-    cb(new Error(`Không hỗ trợ định dạng file ${ext}. Cho phép: ${ALLOWED_EXTENSIONS.join(', ')}`));
+    // ApiError (không phải Error thuần) để error middleware trả 400 kèm thông báo, thay vì
+    // nuốt thành 500 "Lỗi hệ thống" + track sai thành lỗi server.
+    cb(ApiError.badRequest(`Không hỗ trợ định dạng file ${ext}. Cho phép: ${ALLOWED_EXTENSIONS.join(', ')}`));
   }
 };
 
