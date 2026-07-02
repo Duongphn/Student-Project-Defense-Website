@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 import { FeedbackLanguageToggle, FeedbackLanguage } from '@/app/components/FeedbackLanguageToggle';
 import { notify } from '@/app/lib/notify';
+import { ACCEPTED_EXTENSIONS, validateUploadFile, formatElapsed } from '@/app/lib/uploadValidation';
 
 interface UploadPageProps {
   onNavigate: (page: PageType) => void;
@@ -71,23 +72,6 @@ const fileTypeConfig = {
     desc: 'Tải lên dàn ý hoặc script bài nói',
   },
 };
-
-// Khớp giới hạn backend (MAX_FILE_SIZE 500MB + ALLOWED_EXTENSIONS) để chặn sớm
-// phía client — tránh upload file sai/quá lớn rồi mới bị server từ chối.
-const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
-const ACCEPTED_EXTENSIONS = ['.ppt', '.pptx', '.pdf', '.mp4', '.avi', '.mov', '.txt', '.doc', '.docx'];
-
-function validateFile(file: File): string | null {
-  const dot = file.name.lastIndexOf('.');
-  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
-  if (!ACCEPTED_EXTENSIONS.includes(ext)) {
-    return `Định dạng ${ext || 'file này'} không được hỗ trợ. Cho phép: ${ACCEPTED_EXTENSIONS.join(', ')}.`;
-  }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return `File vượt quá dung lượng cho phép (tối đa 500 MB).`;
-  }
-  return null;
-}
 
 export function UploadPage({ onNavigate }: UploadPageProps) {
   const { refreshUser } = useAuth();
@@ -174,8 +158,6 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     }
   };
 
-  const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
   const handleUploadClick = (accept?: string) => {
     if (uploading) return;
     if (fileInputRef.current) {
@@ -190,7 +172,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       notify.error(null, 'Đang tải lên một file khác, vui lòng đợi.');
       return;
     }
-    const validationError = validateFile(file);
+    const validationError = validateUploadFile(file);
     if (validationError) {
       notify.error(null, validationError);
       return;
