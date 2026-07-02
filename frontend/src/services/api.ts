@@ -461,9 +461,27 @@ async function fetchTTSAudio(path: string): Promise<Blob | null> {
   }
 }
 
+export interface SpokenSessionSummary {
+  _id: string;
+  createdAt: string;
+  averageScore: number;
+  answeredCount?: number;
+  totalQuestions: number;
+  conversationComplete?: boolean;
+  documentId?: { _id: string; name: string; type?: string } | null;
+  subjectLabel?: string;
+  topic?: string;
+  language?: 'vi' | 'en';
+  timePerQuestion?: number;
+  maxTurns?: number;
+}
+
 export const defenseAPI = {
-  start: (body: { documentId: string; sessionId?: string; language: 'vi' | 'en'; timePerQuestion: 60 | 90 | 120; majorId?: string; subjectId?: string }) =>
+  start: (body: { documentId: string; sessionId?: string; language: 'vi' | 'en'; timePerQuestion: 60 | 90 | 120; majorId?: string; subjectId?: string; maxTurns?: 4 | 6 | 8 }) =>
     fetchAPI('/qa/defense/start', { method: 'POST', body: JSON.stringify(body) }, { timeoutMs: AI_TIMEOUT_MS }),
+  // Lịch sử phiên nói (mock_defense mặc định; english_speaking cho luyện nói).
+  list: (kind?: 'mock_defense' | 'english_speaking'): Promise<SpokenSessionSummary[]> =>
+    fetchAPI(`/qa/defense${kind === 'english_speaking' ? '?kind=english_speaking' : ''}`),
   submitAudio: (id: string, questionIndex: number, audio: Blob) => {
     const form = new FormData();
     form.append('questionIndex', String(questionIndex));
@@ -472,8 +490,8 @@ export const defenseAPI = {
     return fetchAPI(`/qa/defense/${id}/answer`, { method: 'POST', body: form }, { timeoutMs: AI_TIMEOUT_MS });
   },
   getReport: (id: string) => fetchAPI(`/qa/defense/${id}/report`),
-  next: (id: string, opts?: { skip?: boolean }): Promise<{ done: boolean; question?: { question: string; difficulty: string; category: string; asker?: string; isFollowUp?: boolean; parentIndex?: number }; questionIndex?: number; totalAsked: number }> =>
-    fetchAPI(`/qa/defense/${id}/next`, { method: 'POST', body: JSON.stringify({ skip: !!opts?.skip }) }, { timeoutMs: AI_TIMEOUT_MS }),
+  next: (id: string, opts?: { skip?: boolean; end?: boolean }): Promise<{ done: boolean; question?: { question: string; difficulty: string; category: string; asker?: string; isFollowUp?: boolean; parentIndex?: number }; questionIndex?: number; totalAsked: number }> =>
+    fetchAPI(`/qa/defense/${id}/next`, { method: 'POST', body: JSON.stringify({ skip: !!opts?.skip, end: !!opts?.end }) }, { timeoutMs: AI_TIMEOUT_MS }),
   fetchTTS: (id: string, questionIndex: number): Promise<Blob | null> =>
     fetchTTSAudio(`/qa/defense/${id}/tts/${questionIndex}`),
 };
@@ -511,6 +529,10 @@ export const englishAPI = {
   getDocumentSet: (documentId: string) => fetchAPI(`/english/documents/${documentId}`),
   generateDocumentSet: (documentId: string, force = false) =>
     fetchAPI(`/english/documents/${documentId}/generate${force ? '?force=true' : ''}`, { method: 'POST' }, { timeoutMs: AI_TIMEOUT_MS }),
+  // Luyện nói theo chủ đề — trả về QASession (english_speaking); các bước sau
+  // (answer/next/report/tts) dùng defenseAPI với id phiên này.
+  startSpeaking: (body: { specializationId: string; topicTitle: string; timePerQuestion?: 60 | 90 | 120 }) =>
+    fetchAPI('/english/speaking/start', { method: 'POST', body: JSON.stringify(body) }, { timeoutMs: AI_TIMEOUT_MS }),
 };
 
 // ── Dashboard API ──────────────────────────────────────────────────────────────

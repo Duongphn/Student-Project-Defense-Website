@@ -4,10 +4,15 @@ import { Reveal } from '@/app/lib/motion';
 import {
   BookOpen, Volume2, Mic, CheckCircle, Star, TrendingUp,
   Brain, Target, Zap, Play, FileText, RefreshCw, Loader2,
+  History, FileBarChart, AlertTriangle,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
-import { documentAPI, englishAPI } from '@/services/api';
+import { documentAPI, englishAPI, defenseAPI, SpokenSessionSummary } from '@/services/api';
+import { DefenseRoom } from '@/app/components/defense/DefenseRoom';
+import { DefenseReport } from '@/app/components/defense/DefenseReport';
+import { ensureMicAccess } from '@/app/components/defense/DefenseSetup';
+import type { DefenseQuestion } from '@/app/components/defense/MockDefensePage';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -66,6 +71,19 @@ interface DocumentEnglishSet {
 type StatusFilter = 'all' | 'learned' | 'unlearned';
 type LevelFilter = 'all' | Vocabulary['level'];
 type DocStatus = 'idle' | 'none' | 'loaded';
+
+// Trạng thái phiên luyện nói theo chủ đề (english_speaking) — tái dùng phòng
+// và báo cáo của Mock Defense với các endpoint /qa/defense/:id/*.
+interface SpeakingState {
+  phase: 'idle' | 'room' | 'report';
+  id: string;
+  questions: DefenseQuestion[];
+  timePerQuestion: number;
+  maxTurns: number;
+  resume: boolean;
+}
+
+const SPEAKING_IDLE: SpeakingState = { phase: 'idle', id: '', questions: [], timePerQuestion: 90, maxTurns: 5, resume: false };
 
 const STORAGE_KEY = 'english-learning-specialization';
 const DEFAULT_SPECIALIZATION_ID = 'software-engineering';
@@ -162,6 +180,82 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   // We use a ref (not state) so the static effect doesn't need it in its dep array.
   const selectedDocumentIdRef = useRef(selectedDocumentId);
   selectedDocumentIdRef.current = selectedDocumentId;
+
+  // ── Luyện nói theo chủ đề ─────────────────────────────────────────────────
+  const [speaking, setSpeaking] = useState<SpeakingState>(SPEAKING_IDLE);
+  const [speakingRecordings, setSpeakingRecordings] = useState<Record<number, Blob>>({});
+  const [startingTopic, setStartingTopic] = useState('');
+  const [speakingError, setSpeakingError] = useState('');
+  const [speakingHistory, setSpeakingHistory] = useState<SpokenSessionSummary[]>([]);
+
+  const loadSpeakingHistory = useCallback(() => {
+    defenseAPI.list('english_speaking').then((items) => setSpeakingHistory(items || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadSpeakingHistory();
+  }, [loadSpeakingHistory]);
+
+  const startSpeakingTopic = async (topicTitle: string) => {
+    setSpeakingError('');
+    const micError = await ensureMicAccess();
+    if (micError) {
+      setSpeakingError(micError);
+      return;
+    }
+    setStartingTopic(topicTitle);
+    try {
+      const session = await englishAPI.startSpeaking({ specializationId: selectedSpecialization, topicTitle });
+      setSpeakingRecordings({});
+      setSpeaking({
+        phase: 'room',
+        id: session._id,
+        questions: (session.questions || []).map((q: any) => ({ question: q.question, difficulty: q.difficulty, category: q.category, asker: q.asker })),
+        timePerQuestion: session.timePerQuestion || 90,
+        maxTurns: session.maxTurns ?? 5,
+        resume: false,
+      });
+    } catch (e) {
+      notify.error(e, 'Không tạo được buổi luyện nói. Vui lòng thử lại.');
+    } finally {
+      setStartingTopic('');
+    }
+  };
+
+  // Tiếp tục phiên luyện nói dở (vd sau refresh) từ lịch sử.
+  const resumeSpeakingSession = async (id: string) => {
+    setSpeakingError('');
+    const micError = await ensureMicAccess();
+    if (micError) {
+      setSpeakingError(micError);
+      return;
+    }
+    try {
+      const report = await defenseAPI.getReport(id);
+      setSpeakingRecordings({});
+      setSpeaking({
+        phase: 'room',
+        id,
+        questions: (report.questions || []).map((q: any) => ({ question: q.question, difficulty: q.difficulty, category: q.category, asker: q.asker })),
+        timePerQuestion: report.timePerQuestion || 90,
+        maxTurns: report.maxTurns ?? 5,
+        resume: true,
+      });
+    } catch (e) {
+      notify.error(e, 'Không tải được phiên luyện nói. Vui lòng thử lại.');
+    }
+  };
+
+  const openSpeakingReport = (id: string) => {
+    setSpeakingRecordings({});
+    setSpeaking({ ...SPEAKING_IDLE, phase: 'report', id });
+  };
+
+  const exitSpeaking = () => {
+    setSpeaking(SPEAKING_IDLE);
+    setSpeakingRecordings({});
+    loadSpeakingHistory(); // phiên vừa xong/dở xuất hiện ngay trong lịch sử
+  };
 
   // Helper: load progress for a given specialization key and apply to state
   const loadProgress = useCallback(async (specKey: string, vocabLength: number) => {
@@ -400,6 +494,35 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   const practiceTopics = selectedSpecializationInfo?.practiceTopics || [];
   const learnedCount = learnedWords.size;
   const isDocMode = selectedDocumentId !== '';
+
+  // Đang trong phòng luyện nói / xem báo cáo → chiếm toàn trang (cần tập trung).
+  if (speaking.phase === 'room') {
+    return (
+      <DefenseRoom
+        defenseId={speaking.id}
+        questions={speaking.questions}
+        language="en"
+        timePerQuestion={speaking.timePerQuestion}
+        maxTurns={speaking.maxTurns}
+        resume={speaking.resume}
+        onFinished={(recs) => {
+          setSpeakingRecordings(recs);
+          setSpeaking((s) => ({ ...s, phase: 'report' }));
+        }}
+      />
+    );
+  }
+  if (speaking.phase === 'report') {
+    return (
+      <DefenseReport
+        defenseId={speaking.id}
+        recordings={speakingRecordings}
+        title="Kết quả luyện nói tiếng Anh"
+        onNavigate={onNavigate}
+        onRestart={exitSpeaking}
+      />
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -751,56 +874,108 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                 <Mic className="w-10 h-10 text-white" />
               </motion.div>
               <h3 className="text-2xl font-bold text-white mb-2">Luyện nói thuyết trình với AI</h3>
-              <p className="text-blue-100 mb-6 max-w-md mx-auto">
-                Chọn chủ đề phù hợp chuyên ngành để luyện trình bày và phản biện bằng tiếng Anh.
+              <p className="text-blue-100 mb-2 max-w-md mx-auto">
+                Chọn một chủ đề bên dưới — AI đặt câu hỏi bằng tiếng Anh, bạn trả lời bằng giọng nói và nhận chấm điểm chi tiết từng câu.
               </p>
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="inline-flex items-center gap-2 px-7 py-3.5 bg-white/90 text-blue-700 font-bold rounded-xl shadow-lg cursor-not-allowed opacity-80"
-              >
-                <Play className="w-5 h-5" aria-hidden="true" />
-                Bắt đầu luyện nói
-                <span className="ml-1 text-[11px] font-semibold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">Sắp ra mắt</span>
-              </button>
-              <p className="text-blue-100/90 text-xs mt-3">Tính năng luyện nói tương tác đang được phát triển và sẽ sớm ra mắt.</p>
+              <p className="text-blue-100/90 text-xs">Mỗi buổi gồm 3 câu hỏi + câu hỏi đào sâu · 3 credits/buổi</p>
             </div>
           </div>
+
+          {speakingError && (
+            <div className="flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <span>{speakingError}</span>
+            </div>
+          )}
 
           <div>
             <div className="flex items-center gap-2 mb-4">
               <h3 className="text-lg font-bold text-gray-800">Chủ đề luyện tập</h3>
-              <span className="text-[11px] font-semibold bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Sắp ra mắt</span>
             </div>
             <div className="grid md:grid-cols-2 gap-4">
               {practiceTopics.map((topic, index) => {
                 const Icon = [Brain, Target, TrendingUp, Zap][index % 4];
+                const isStarting = startingTopic === topic.title;
 
                 return (
-                  <motion.div
+                  <motion.button
                     key={topic.title}
-                    className="text-left bg-white p-5 rounded-xl border border-gray-100 shadow-sm opacity-70"
+                    type="button"
+                    onClick={() => void startSpeakingTopic(topic.title)}
+                    disabled={!!startingTopic}
+                    className="text-left bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:border-blue-300 hover:shadow-md transition-all disabled:opacity-60 tc-focus"
                     initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 0.7, y: 0 }}
+                    animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.08 }}
                   >
                     <div className="flex items-center justify-between mb-3">
                       <div className="w-11 h-11 bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-xl flex items-center justify-center">
                         <Icon size={20} aria-hidden="true" />
                       </div>
-                      <span className="text-[11px] font-medium text-gray-400 bg-gray-50 px-2 py-1 rounded-full">Sắp ra mắt</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-1 rounded-full">
+                        {isStarting ? (
+                          <>
+                            <Loader2 size={11} className="animate-spin" aria-hidden="true" /> Đang chuẩn bị...
+                          </>
+                        ) : (
+                          <>
+                            <Play size={11} aria-hidden="true" /> Bắt đầu
+                          </>
+                        )}
+                      </span>
                     </div>
                     <h4 className="font-bold text-gray-800 mb-1.5">{topic.title}</h4>
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-gray-500 bg-gray-50 px-2 py-1 rounded-full">{topic.duration}</span>
                       <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full">{topic.level}</span>
                     </div>
-                  </motion.div>
+                  </motion.button>
                 );
               })}
             </div>
           </div>
+
+          {speakingHistory.length > 0 && (
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <History size={16} className="text-gray-400" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-gray-700">Buổi luyện nói gần đây</h3>
+              </div>
+              <div className="space-y-2">
+                {speakingHistory.slice(0, 5).map((s) => {
+                  const done = !!s.conversationComplete;
+                  const date = new Date(s.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+                  return (
+                    <div key={s._id} className="flex items-center justify-between gap-3 bg-white border border-gray-100 rounded-xl px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-800 truncate">{s.topic || 'Buổi luyện nói'}</p>
+                        <p className="text-xs text-gray-400">
+                          {date}
+                          {done ? ` · Điểm ${s.averageScore}/10` : ' · Đang dở'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!done && (
+                          <button
+                            onClick={() => void resumeSpeakingSession(s._id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-semibold hover:opacity-90 transition-opacity"
+                          >
+                            <Play size={12} aria-hidden="true" /> Tiếp tục
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openSpeakingReport(s._id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 font-medium hover:bg-gray-50 transition-colors"
+                        >
+                          <FileBarChart size={12} aria-hidden="true" /> Báo cáo
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <Card>
             <CardHeader>

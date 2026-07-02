@@ -16,14 +16,24 @@ import { resolveTtsRequest } from '../services/tts.helpers';
 import { synthesizeSpeech } from '../services/tts.service';
 import { decideNextTurn } from '../services/defenseFlow';
 
-// Spec chốt: buổi bảo vệ thử luôn có đúng 3 câu hỏi.
+// Số câu hỏi GỐC của buổi bảo vệ thử. Buổi là hội thoại nhiều lượt: mỗi câu gốc
+// có thể có câu hỏi đào sâu (follow-up), tổng số lượt bị chặn bởi maxTurns.
 const DEFENSE_QUESTION_COUNT = 3;
+
+// Các loại phiên NÓI dùng chung engine này (answer/next/report/tts):
+// mock_defense (bảo vệ thử theo tài liệu) + english_speaking (luyện nói theo chủ đề).
+const SPOKEN_KINDS = ['mock_defense', 'english_speaking'] as const;
+const SPOKEN_KIND_FILTER = { $in: [...SPOKEN_KINDS] };
+
+// maxTurns hợp lệ cho một buổi (chọn ở màn setup; mặc định 6).
+export const DEFENSE_MAX_TURNS_OPTIONS = [4, 6, 8] as const;
 
 // Claim 'grading' quá hạn này coi như chết (server crash giữa chừng) → cho phép chấm lại.
 const STALE_GRADING_MS = 3 * 60 * 1000;
 
 export const startDefense = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { documentId, sessionId, language, timePerQuestion, majorId, subjectId } = req.body;
+  const { documentId, sessionId, language, timePerQuestion, majorId, subjectId, maxTurns } = req.body;
+  const sessionMaxTurns = DEFENSE_MAX_TURNS_OPTIONS.includes(maxTurns) ? maxTurns : 6;
 
   const doc = await DocumentModel.findOne({ _id: documentId, userId: req.user!._id });
   if (!doc) throw ApiError.notFound('Tai lieu khong ton tai');
@@ -78,7 +88,7 @@ export const startDefense = asyncHandler(async (req: AuthRequest, res: Response)
       ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
       questions: [firstRoot],
       rootQueue: restRoots,
-      maxTurns: 6,
+      maxTurns: sessionMaxTurns,
       conversationComplete: false,
       totalQuestions: 1,
       averageScore: 0,
@@ -112,7 +122,7 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
     {
       _id: req.params.id,
       userId: req.user!._id,
-      sessionKind: 'mock_defense',
+      sessionKind: SPOKEN_KIND_FILTER,
       $or: [
         { [`questions.${questionIndex}.gradingStatus`]: { $in: ['pending', 'failed'] } },
         {
@@ -134,7 +144,7 @@ export const submitDefenseAnswer = asyncHandler(async (req: AuthRequest, res: Re
     const exists = await QASession.findOne({
       _id: req.params.id,
       userId: req.user!._id,
-      sessionKind: 'mock_defense',
+      sessionKind: SPOKEN_KIND_FILTER,
     }).select('_id');
     if (!exists) throw ApiError.notFound('Phien bao ve thu khong ton tai');
     throw ApiError.badRequest('Cau hoi khong hop le hoac da/dang duoc cham');
@@ -200,7 +210,7 @@ export const getDefenseReport = asyncHandler(async (req: AuthRequest, res: Respo
   const session = await QASession.findOne({
     _id: req.params.id,
     userId: req.user!._id,
-    sessionKind: 'mock_defense',
+    sessionKind: SPOKEN_KIND_FILTER,
   })
     .populate('documentId', 'name type')
     .lean();
@@ -217,14 +227,17 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
   const session = await QASession.findOne({
     _id: req.params.id,
     userId: req.user!._id,
-    sessionKind: 'mock_defense',
+    sessionKind: SPOKEN_KIND_FILTER,
   });
   if (!session) throw ApiError.notFound('Phien bao ve thu khong ton tai');
 
   // Bỏ qua câu hiện tại (vd lỗi mic): đánh dấu câu pending cuối là 'failed' để
   // decideNextTurn chuyển sang câu kế thay vì phục vụ lại chính nó. Báo cáo đã
   // hiển thị câu 'failed' là "chưa chấm được".
-  const skipCurrent = req.body?.skip === true || req.body?.skip === 'true';
+  // `end` = người dùng chủ động kết thúc buổi sớm: cũng đánh dấu câu dở là 'failed'
+  // rồi finalize ngay — các câu đã chấm vẫn vào báo cáo.
+  const endNow = req.body?.end === true || req.body?.end === 'true';
+  const skipCurrent = endNow || req.body?.skip === true || req.body?.skip === 'true';
   if (skipCurrent && session.questions.length > 0) {
     const lastIdx = session.questions.length - 1;
     const last = session.questions[lastIdx];
@@ -249,6 +262,7 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
   });
 
   // Finalize NGUYÊN TỬ (chỉ request đầu tiên ghi Activity) rồi trả done.
+  const isSpeaking = session.sessionKind === 'english_speaking';
   const finalizeDone = async () => {
     const finalized = await QASession.findOneAndUpdate(
       { _id: session._id, conversationComplete: { $ne: true } },
@@ -258,13 +272,21 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
     if (finalized) {
       await Activity.create({
         userId: req.user!._id,
-        action: 'Hoan thanh buoi bao ve thu',
-        detail: `Diem: ${finalized.averageScore}/10 - ${finalized.excellentCount}/${finalized.questions.length} cau xuat sac`,
-        type: 'qa',
+        action: isSpeaking ? 'Hoàn thành buổi luyện nói tiếng Anh' : 'Hoan thanh buoi bao ve thu',
+        detail: isSpeaking
+          ? `${session.topic ? `Chủ đề: ${session.topic} — ` : ''}Điểm: ${finalized.averageScore}/10`
+          : `Diem: ${finalized.averageScore}/10 - ${finalized.excellentCount}/${finalized.questions.length} cau xuat sac`,
+        type: isSpeaking ? 'english' : 'qa',
       });
     }
     res.json({ success: true, data: { done: true, totalAsked: session.questions.length } });
   };
+
+  // Kết thúc sớm theo yêu cầu người dùng — không sinh thêm lượt nào nữa.
+  if (endNow) {
+    await finalizeDone();
+    return;
+  }
 
   // Trả lại câu cuối chưa trả lời (double-call/refresh).
   if (decision.kind === 'await_existing') {
@@ -366,6 +388,19 @@ export const nextDefenseTurn = asyncHandler(async (req: AuthRequest, res: Respon
   });
 });
 
+// Lịch sử phiên nói của user (mặc định mock_defense; ?kind=english_speaking cho
+// luyện nói). Dùng cho danh sách "phiên gần đây": xem lại báo cáo + tiếp tục phiên dở.
+export const listSpokenSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const kind = req.query.kind === 'english_speaking' ? 'english_speaking' : 'mock_defense';
+  const sessions = await QASession.find({ userId: req.user!._id, sessionKind: kind })
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .select('createdAt averageScore answeredCount totalQuestions conversationComplete documentId subjectLabel topic language timePerQuestion maxTurns')
+    .populate('documentId', 'name type')
+    .lean();
+  res.json({ success: true, data: sessions });
+});
+
 // Cache WAV theo "sessionId:questionIndex" — câu hỏi bất biến nên audio tái dùng
 // được cho nghe lại/prefetch mà không gọi lại Gemini. Bounded theo FIFO (xoá cũ nhất
 // khi đầy), PER-PROCESS: không chia sẻ giữa nhiều instance — mỗi instance tự sinh lại
@@ -393,7 +428,7 @@ export const getDefenseQuestionTTS = asyncHandler(async (req: AuthRequest, res: 
   const session = await QASession.findOne({
     _id: req.params.id,
     userId: req.user!._id,
-    sessionKind: 'mock_defense',
+    sessionKind: SPOKEN_KIND_FILTER,
   })
     .select('questions language')
     .lean();

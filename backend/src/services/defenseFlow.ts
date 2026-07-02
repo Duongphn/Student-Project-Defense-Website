@@ -85,7 +85,17 @@ export function buildFollowUpPrompt(args: {
       ? 'Write the follow-up question in Vietnamese.'
       : 'Write the follow-up question in English.';
 
-  return `SYSTEM: You are a lecturer in a class presentation. The student just gave a SPOKEN answer that was weak or unclear. Ask ONE deeper follow-up question that probes the specific weakness, staying grounded in the document.
+  // Phiên có tài liệu (Mock Defense) → follow-up phải bám quote verbatim.
+  // Phiên KHÔNG có tài liệu (Luyện nói theo chủ đề) → bám vào chính câu trả lời.
+  const hasDocument = documentText.trim().length > 0;
+  const groundingRule = hasDocument
+    ? 'Include a "quote" field with EXACT VERBATIM text from the document (≥ 8 words), copied character-for-character. Do NOT paraphrase.'
+    : 'There is NO document. Leave "quote" empty. Ground the follow-up in a specific phrase or claim from the student\'s own answer above.';
+  const documentBlock = hasDocument
+    ? `\n\nDocument:\n"""\n${documentText}\n"""`
+    : '';
+
+  return `SYSTEM: You are a lecturer in a class presentation. The student just gave a SPOKEN answer that was weak or unclear. Ask ONE deeper follow-up question that probes the specific weakness${hasDocument ? ', staying grounded in the document' : ''}.
 
 CONVERSATION SO FAR:
 ${historyBlock}
@@ -101,13 +111,8 @@ Grader note: ${aiFeedback || '(none)'}
 ${subjectBlock}
 RULES:
 1. Output a SINGLE follow-up question that drills into the weakest/unclear point above.
-2. Include a "quote" field with EXACT VERBATIM text from the document (≥ 8 words), copied character-for-character. Do NOT paraphrase.
+2. ${groundingRule}
 3. Do not repeat an earlier question. Do not ask generic theory — tie it to a specific claim, limit, assumption, or data point.
 4. ${languageRule}
-5. category MUST be one of: ${categories.join(', ')}.
-
-Document:
-"""
-${documentText}
-"""`;
+5. category MUST be one of: ${categories.join(', ')}.${documentBlock}`;
 }

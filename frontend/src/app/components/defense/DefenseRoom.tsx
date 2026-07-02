@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Volume2, Square, AlertCircle, RotateCw, SkipForward, Loader2 } from 'lucide-react';
+import { Volume2, Square, AlertCircle, RotateCw, SkipForward, Loader2, LogOut } from 'lucide-react';
 import { defenseAPI } from '@/services/api';
 import { useAudioRecorder } from './useAudioRecorder';
 import { speakQuestion, cancelSpeech, clearAudioCache } from './tts';
@@ -71,21 +71,30 @@ type Stage = 'asking' | 'answering' | 'evaluating' | 'finishing' | 'mic_error';
 
 interface DefenseRoomProps {
   defenseId: string;
-  questions: DefenseQuestion[]; // chỉ chứa câu gốc đầu tiên khi vào phòng
+  questions: DefenseQuestion[]; // chỉ chứa câu gốc đầu tiên khi vào phòng (đầy đủ khi resume)
   language: 'vi' | 'en';
   timePerQuestion: number;
   maxTurns: number;
+  // Mở lại phiên dở (sau refresh/thoát): không đọc lại câu 0 mà hỏi server lượt
+  // hiện tại qua /next (idempotent — trả lại câu chưa trả lời hoặc câu kế).
+  resume?: boolean;
   onFinished: (recordings: Record<number, Blob>) => void;
 }
 
-export function DefenseRoom({ defenseId, questions: initialQuestions, language, timePerQuestion, maxTurns, onFinished }: DefenseRoomProps) {
+export function DefenseRoom({ defenseId, questions: initialQuestions, language, timePerQuestion, maxTurns, resume, onFinished }: DefenseRoomProps) {
   const [questions, setQuestions] = useState<DefenseQuestion[]>(initialQuestions);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [stage, setStage] = useState<Stage>('asking');
+  const [currentIndex, setCurrentIndex] = useState(resume ? Math.max(initialQuestions.length - 1, 0) : 0);
+  const [stage, setStage] = useState<Stage>(resume ? 'evaluating' : 'asking');
   const [secondsLeft, setSecondsLeft] = useState(timePerQuestion);
   // Giọng Gemini cho câu đầu cần vài giây để sinh (bắt đầu ngay khi vào phòng).
   // `preparing` = đang tải audio, chưa có tiếng → UI hiện chỉ báo "đang tải giọng đọc".
-  const [preparing, setPreparing] = useState(true);
+  const [preparing, setPreparing] = useState(!resume);
+  // Phản ứng của người hỏi theo điểm câu vừa chấm (happy/unconvinced) — hiện trong
+  // lúc chờ lượt kế, xoá khi câu mới bắt đầu.
+  const [reaction, setReaction] = useState<AvatarExpression | null>(null);
+  // Nút kết thúc sớm dùng xác nhận 2 bước (bấm lần 2 mới kết thúc) — không dùng
+  // window.confirm để khỏi chặn event loop trình duyệt.
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const recorder = useAudioRecorder();
   const uploadsRef = useRef<Promise<unknown>[]>([]);
   const stoppingRef = useRef(false);
@@ -94,12 +103,11 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
   const recordingsRef = useRef<Record<number, Blob>>({});
 
   const question = questions[currentIndex];
-  const judge = personaFor(question.asker);
+  const judge = personaFor(question?.asker);
 
   // Ánh xạ TRỰC TIẾP state machine -> biểu cảm avatar (trang trí). `preparing` (đang
-  // tải giọng) ưu tiên hơn 'asking' để hiện "đang suy nghĩ" lúc chờ TTS. Không có
-  // tín hiệu điểm trong flow này nên 'happy'/'unconvinced' chưa được dùng — biểu cảm
-  // theo điểm sẽ wire khi DefenseRoom nhận được kết quả chấm.
+  // tải giọng) ưu tiên hơn 'asking' để hiện "đang suy nghĩ" lúc chờ TTS. Khi có điểm
+  // câu vừa chấm, `reaction` (happy/unconvinced) đè lên 'thinking' lúc chờ lượt kế.
   const expression: AvatarExpression = preparing
     ? 'thinking'
     : stage === 'asking'
@@ -107,7 +115,7 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
       : stage === 'answering'
         ? 'listening'
         : stage === 'evaluating' || stage === 'finishing'
-          ? 'thinking'
+          ? (reaction ?? 'thinking')
           : 'idle'; // mic_error
   const avatarHint = preparing
     ? 'đang chuẩn bị…'
@@ -129,6 +137,30 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Đang trong buổi mà reload/đóng tab là mất bản ghi client-side — chặn bằng hộp
+  // thoại xác nhận của trình duyệt. Phiên trên server vẫn resume lại được.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+
+  // Resume: hỏi server lượt hiện tại thay vì đọc lại câu 0. /next idempotent nên
+  // an toàn kể cả khi câu cuối chưa trả lời (trả lại đúng câu đó).
+  useEffect(() => {
+    if (resume) void advance();
+    // Chạy đúng 1 lần khi vào phòng ở chế độ resume.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Đổi trạng thái/câu → thu lại xác nhận "kết thúc sớm" đang mở.
+  useEffect(() => {
+    setConfirmEnd(false);
+  }, [stage, currentIndex]);
 
   // Giai đoạn hỏi: TTS đọc xong → tự bật thu âm + đồng hồ.
   useEffect(() => {
@@ -189,7 +221,14 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
   const advance = async (skip = false) => {
     setStage('evaluating');
     try {
-      const res = await defenseAPI.next(defenseId, skip ? { skip: true } : undefined);
+      let res;
+      try {
+        res = await defenseAPI.next(defenseId, skip ? { skip: true } : undefined);
+      } catch {
+        // Rớt mạng thoáng qua không nên kết thúc cả buổi — thử lại đúng 1 lần
+        // (endpoint idempotent). Vẫn lỗi thì rơi xuống catch ngoài.
+        res = await defenseAPI.next(defenseId, skip ? { skip: true } : undefined);
+      }
       if (res.done || !res.question || typeof res.questionIndex !== 'number') {
         setStage('finishing');
         void Promise.allSettled(uploadsRef.current).then(() => onFinished(recordingsRef.current));
@@ -201,13 +240,29 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
         copy[res.questionIndex!] = { question: q.question, difficulty: q.difficulty, category: q.category, asker: q.asker };
         return copy;
       });
+      setReaction(null); // câu mới → người hỏi trở về trạng thái trung tính
       setCurrentIndex(res.questionIndex);
       setStage('asking');
     } catch {
-      // /next lỗi mạng → kết thúc buổi an toàn (báo cáo hiện những câu đã chấm).
+      // /next lỗi cả sau retry → kết thúc buổi an toàn (báo cáo hiện những câu đã chấm).
       setStage('finishing');
       void Promise.allSettled(uploadsRef.current).then(() => onFinished(recordingsRef.current));
     }
+  };
+
+  // Người dùng chủ động kết thúc buổi: bỏ câu đang dở (server đánh dấu 'failed'),
+  // finalize ngay — các câu đã chấm vẫn vào báo cáo.
+  const endSession = async () => {
+    stoppingRef.current = true; // chặn tick đồng hồ bắn finishAnswer song song
+    cancelSpeech();
+    setStage('finishing');
+    try {
+      await recorder.stop(); // bỏ bản ghi dở (nếu đang thu)
+    } catch { /* mic đã tắt */ }
+    try {
+      await defenseAPI.next(defenseId, { end: true });
+    } catch { /* lỗi mạng: phiên còn dở trên server → vẫn "Tiếp tục" được từ lịch sử */ }
+    void Promise.allSettled(uploadsRef.current).then(() => onFinished(recordingsRef.current));
   };
 
   // Thử lại câu hiện tại sau khi lỗi mic (đọc lại câu hỏi + xin mic lại).
@@ -227,14 +282,23 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
     setStage('evaluating');
     const upload = (async () => {
       try {
-        await defenseAPI.submitAudio(defenseId, idx, blob);
+        return await defenseAPI.submitAudio(defenseId, idx, blob);
       } catch {
-        try { await defenseAPI.submitAudio(defenseId, idx, blob); } catch { /* server giữ pending/failed → báo cáo ghi rõ */ }
+        try {
+          return await defenseAPI.submitAudio(defenseId, idx, blob);
+        } catch {
+          return null; // server giữ pending/failed → báo cáo ghi rõ
+        }
       }
     })();
     uploadsRef.current.push(upload);
-    await upload;          // đợi chấm xong
-    await advance();       // rồi mới xin lượt kế
+    const result = await upload; // đợi chấm xong
+    // Người hỏi phản ứng theo điểm câu vừa chấm — hiện trong lúc chờ lượt kế.
+    const score = result?.grading?.aiScore;
+    if (typeof score === 'number') {
+      setReaction(score >= 7 ? 'happy' : score < 5 ? 'unconvinced' : null);
+    }
+    await advance(); // rồi mới xin lượt kế
   };
 
   const minutes = Math.floor(Math.max(secondsLeft, 0) / 60);
@@ -378,6 +442,34 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
           </div>
         </div>
       )}
+
+      {/* Kết thúc sớm — xác nhận 2 bước, câu đang dở bị bỏ, các câu đã chấm vẫn vào báo cáo */}
+      <div className="mt-10 text-center">
+        {confirmEnd ? (
+          <div className="inline-flex flex-wrap items-center justify-center gap-3">
+            <span className="text-sm text-gray-500">Kết thúc ngay? Câu đang dở sẽ không được chấm.</span>
+            <button
+              onClick={() => void endSession()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors"
+            >
+              <LogOut size={14} /> Kết thúc buổi
+            </button>
+            <button
+              onClick={() => setConfirmEnd(false)}
+              className="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors"
+            >
+              Tiếp tục
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirmEnd(true)}
+            className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-red-600 transition-colors"
+          >
+            <LogOut size={14} /> Kết thúc buổi sớm
+          </button>
+        )}
+      </div>
     </div>
   );
 }

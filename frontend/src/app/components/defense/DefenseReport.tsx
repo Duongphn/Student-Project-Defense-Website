@@ -8,6 +8,8 @@ import { Button } from '@/app/components/ui/button';
 interface DefenseReportProps {
   defenseId: string;
   recordings?: Record<number, Blob>;
+  // Tiêu đề tuỳ ngữ cảnh — mặc định Mock Defense; Luyện nói tiếng Anh truyền đè.
+  title?: string;
   onNavigate: (page: PageType) => void;
   onRestart: () => void;
 }
@@ -32,7 +34,7 @@ function scoreColor(score: number): string {
   return 'text-red-600';
 }
 
-export function DefenseReport({ defenseId, recordings, onNavigate, onRestart }: DefenseReportProps) {
+export function DefenseReport({ defenseId, recordings, title = 'Kết quả buổi bảo vệ thử', onNavigate, onRestart }: DefenseReportProps) {
   const [report, setReport] = useState<any>(null);
   const [error, setError] = useState('');
 
@@ -76,8 +78,8 @@ export function DefenseReport({ defenseId, recordings, onNavigate, onRestart }: 
         <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 text-white mb-4">
           <Trophy size={26} />
         </div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-1">Kết quả buổi bảo vệ thử</h1>
-        <p className="text-gray-500 text-sm mb-5">{report.documentId?.name || ''}</p>
+        <h1 className="text-2xl font-bold text-gray-900 mb-1">{title}</h1>
+        <p className="text-gray-500 text-sm mb-5">{report.topic || report.documentId?.name || ''}</p>
         {graded.length === 0 ? (
           <>
             <p className="text-lg font-semibold text-amber-600">Chưa có câu nào được chấm</p>

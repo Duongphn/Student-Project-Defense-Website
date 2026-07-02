@@ -13,6 +13,7 @@ import {
   englishSetResponseSchema,
   followUpQuestionSchema,
   gradeAnswerResponseSchema,
+  speakingQuestionListSchema,
   spokenAnswerResponseSchema,
   QA_CATEGORIES,
   PresentationMode,
@@ -21,6 +22,7 @@ import {
   zFollowUpQuestion,
   zGradeAnswer,
   zQuestionList,
+  zSpeakingQuestionList,
   zSpokenAnswer,
 } from './ai.schemas';
 import { VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
@@ -53,6 +55,20 @@ const MEDIA_MODEL = env.MEDIA_ANALYSIS_MODEL;
 // Model media DỰ PHÒNG khi MEDIA_MODEL trả 503/UNAVAILABLE kéo dài (model mới hay
 // quá tải từng đợt dài). gemini-2.5-flash ổn định + hỗ trợ audio. Đổi/tắt qua env.
 const MEDIA_FALLBACK_MODEL = process.env.MEDIA_ANALYSIS_FALLBACK_MODEL ?? 'gemini-2.5-flash';
+
+// thinkingLevel chỉ có ở Gemini 3.x — model khác trả 400 "Thinking level is not
+// supported". Gate theo NĂNG LỰC model (tên), không theo "có phải model chính":
+// nhờ đó gemini-2.5-flash làm media model vẫn chấm được (chạy không có thinking).
+function supportsThinkingLevel(model: string): boolean {
+  return /gemini-3/i.test(model);
+}
+
+if (!supportsThinkingLevel(MEDIA_MODEL)) {
+  logger.warn(
+    { MEDIA_MODEL },
+    '[ai] MEDIA_ANALYSIS_MODEL không hỗ trợ thinkingLevel — chấm câu nói vẫn chạy nhưng không dùng thinking. Đổi sang model Gemini 3.x nếu muốn chấm sâu hơn.',
+  );
+}
 const MAX_DOC_CHARS = 150_000;
 const MAX_GRADE_DOC_CHARS = 50_000;
 
@@ -627,9 +643,9 @@ Do NOT return an overall score — the system computes it.`;
                 responseMimeType: 'application/json',
                 responseSchema: spokenAnswerResponseSchema as any,
                 temperature: GEN_TUNING.spoken.temperature,
-                // thinkingLevel chỉ có ở model chính (Gemini 3.x); model dự phòng (2.5)
-                // trả 400 "Thinking level is not supported" nếu gửi → chỉ áp ở model chính.
-                ...(model === MEDIA_MODEL ? { thinkingConfig: GEN_TUNING.spoken.thinkingConfig } : {}),
+                // thinkingLevel gate theo năng lực model — gửi cho model không hỗ trợ
+                // (vd 2.5-flash) là 400 INVALID_ARGUMENT chết cả lượt chấm.
+                ...(supportsThinkingLevel(model) ? { thinkingConfig: GEN_TUNING.spoken.thinkingConfig } : {}),
               },
             }),
           // Còn model dự phòng phía sau → fail nhanh (1 retry) để chuyển sang ngay;
@@ -714,6 +730,58 @@ Do NOT return an overall score — the system computes it.`;
     } catch (e) {
       logger.error({ err: e, responseText: resp.text?.slice(0, 500) }, '[ai.generateFollowUpQuestion] schema validation failed');
       throw new Error('AI follow-up generation failed to produce valid JSON');
+    }
+  }
+
+  // ── C3. Speaking practice questions (Luyện nói tiếng Anh theo chủ đề) ──────
+  // Không có tài liệu: câu hỏi bám vào CHỦ ĐỀ + chuyên ngành, luôn bằng tiếng Anh.
+  // Trả về cùng shape với generateQuestions để tái dùng nguyên flow Mock Defense.
+  static async generateSpeakingQuestions(
+    topic: string,
+    specializationLabel: string,
+    level: string,
+    count: number,
+  ): Promise<{ question: string; difficulty: 'easy' | 'medium' | 'hard'; category: string; asker: string }[]> {
+    const safeTopic = sanitizeForPrompt(topic, 200);
+    const safeSpec = sanitizeForPrompt(specializationLabel, 100);
+    const categories = QA_CATEGORIES.class_presentation;
+
+    const prompt = `SYSTEM: You are an English presentation coach for Vietnamese university students. Generate ${count} SPOKEN practice questions for this practice topic.
+
+PRACTICE TOPIC: "${safeTopic}"
+FIELD OF STUDY: ${safeSpec}
+STUDENT LEVEL: ${level || 'Intermediate'}
+
+RULES:
+1. Write ALL questions in English. The student will ANSWER out loud in English.
+2. Questions must be answerable WITHOUT any specific document — they practice the skill in the topic (e.g. opening a presentation, describing a chart, defending a decision) applied to the student's field.
+3. Keep each question 1-2 sentences, natural spoken style, concrete enough to answer in 60-90 seconds.
+4. Order from easier to harder. difficulty MUST be one of: easy, medium, hard.
+5. category MUST be one of: ${categories.join(', ')}.`;
+
+    const response = await withRetry(() =>
+      genContent({
+        model: QUESTION_MODEL,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: speakingQuestionListSchema as any,
+          ...GEN_TUNING.questions,
+        },
+      }),
+    );
+
+    try {
+      const parsed = zSpeakingQuestionList.parse(safeJsonParse(response.text || '[]'));
+      return parsed.slice(0, count).map((q) => ({
+        question: stripSpeakerPrefix(q.question),
+        difficulty: q.difficulty,
+        category: categories.includes(q.category as any) ? q.category : categories[0],
+        asker: 'Giảng viên',
+      }));
+    } catch (e) {
+      logger.error({ err: e, responseText: response.text?.slice(0, 500) }, '[ai.generateSpeakingQuestions] schema validation failed');
+      throw new Error('AI speaking question generation failed to produce valid JSON');
     }
   }
 
