@@ -4,6 +4,8 @@ import { User } from '../models/User';
 import { DocumentModel } from '../models/Document';
 import { AnalysisResult } from '../models/AnalysisResult';
 import { QASession } from '../models/QASession';
+import { CreditGrant } from '../models/CreditGrant';
+import { ApiError } from '../utils/ApiError';
 
 interface ErrorEntry {
   statusCode: number;
@@ -173,6 +175,7 @@ export class AdminService {
       email: user.email,
       university: user.university,
       isLocked: user.isLocked || false,
+      credits: user.credits ?? 0,
       englishLevel: user.englishLevel,
       presentationMode: user.presentationMode,
       documentCount: docCount,
@@ -200,6 +203,74 @@ export class AdminService {
     ).select('_id name email isLocked');
     if (!user) return null;
     return user;
+  }
+
+  /**
+   * Cấp (amount > 0) hoặc thu hồi (amount < 0) credit cho user thường.
+   * Update nguyên tử trên User.credits: khi trừ, điều kiện `credits >= |amount|`
+   * đảm bảo số dư không bao giờ âm kể cả khi user đang tiêu credit song song
+   * (cùng pattern với reserve/charge trong credit.service).
+   */
+  static async grantCredits(userId: string, amount: number, note: string, adminId: string) {
+    const filter: any = { _id: userId, isAdmin: { $ne: true } };
+    if (amount < 0) filter.credits = { $gte: -amount };
+
+    const user = await User.findOneAndUpdate(
+      filter,
+      { $inc: { credits: amount } },
+      { new: true }
+    ).select('_id name email credits');
+
+    if (!user) {
+      // Phân biệt "user không tồn tại / là admin" với "số dư không đủ để trừ".
+      if (amount < 0) {
+        const exists = await User.findOne({ _id: userId, isAdmin: { $ne: true } })
+          .select('credits')
+          .lean();
+        if (exists) {
+          throw ApiError.badRequest(
+            `Số dư không đủ để trừ: user còn ${exists.credits ?? 0}, yêu cầu trừ ${-amount}`
+          );
+        }
+      }
+      return null;
+    }
+
+    const grant = await CreditGrant.create({
+      userId: user._id,
+      adminId,
+      amount,
+      note,
+      balanceAfter: user.credits,
+    });
+
+    return {
+      credits: user.credits,
+      grant: {
+        _id: grant._id,
+        amount: grant.amount,
+        note: grant.note,
+        balanceAfter: grant.balanceAfter,
+        createdAt: grant.createdAt,
+      },
+    };
+  }
+
+  static async getCreditHistory(userId: string, limit = 10) {
+    const grants = await CreditGrant.find({ userId })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .populate('adminId', 'name')
+      .lean();
+
+    return grants.map((g: any) => ({
+      _id: g._id,
+      amount: g.amount,
+      note: g.note,
+      balanceAfter: g.balanceAfter,
+      adminName: g.adminId?.name || 'Admin',
+      createdAt: g.createdAt,
+    }));
   }
 
   static async getDocumentStats(period: Period) {

@@ -17,6 +17,8 @@ router.get('/stats', adminController.getStats);
 router.get('/users', adminController.getUsers);
 router.get('/users/:id', adminController.getUserById);
 router.patch('/users/:id/lock', adminController.lockUser);
+router.post('/users/:id/credits', adminController.grantCredits);
+router.get('/users/:id/credits/history', adminController.getCreditHistory);
 router.get('/documents', adminController.getDocumentStats);
 router.get('/system', adminController.getSystemHealth);
 router.get('/feedback', adminController.getFeedback);

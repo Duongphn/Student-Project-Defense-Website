@@ -562,6 +562,9 @@ export const adminAPI = {
   getUserById: (id: string) => fetchAPI(`/admin/users/${id}`),
   lockUser: (id: string, locked: boolean) =>
     fetchAPI(`/admin/users/${id}/lock`, { method: 'PATCH', body: JSON.stringify({ locked }) }),
+  grantCredits: (id: string, amount: number, note?: string) =>
+    fetchAPI(`/admin/users/${id}/credits`, { method: 'POST', body: JSON.stringify({ amount, note }) }),
+  getCreditHistory: (id: string) => fetchAPI(`/admin/users/${id}/credits/history`),
   getDocumentStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/documents?period=${period}`),
   getSystemHealth: () => fetchAPI('/admin/system'),
