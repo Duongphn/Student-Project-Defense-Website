@@ -45,6 +45,15 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
     });
   }
 
+  // Mongoose CastError (vd :id không phải ObjectId hợp lệ) → 400, không phải 500.
+  // Tránh log/track sai thành lỗi hệ thống khi client gửi param rác.
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: 'Tham số không hợp lệ',
+    });
+  }
+
   // Mongoose duplicate key
   if ((err as any).code === 11000) {
     return res.status(409).json({

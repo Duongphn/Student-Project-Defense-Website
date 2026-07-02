@@ -307,12 +307,14 @@ export const startSpeakingPractice = asyncHandler(async (req: AuthRequest, res: 
       excellentCount: 0,
     });
 
+    // Best-effort: phiên đã tạo + đã tính phí; lỗi ghi Activity KHÔNG được rơi vào catch
+    // để refund (sẽ thành "được hoàn tiền nhưng phiên vẫn dùng được" = miễn phí).
     await Activity.create({
       userId: req.user!._id,
       action: `Bắt đầu luyện nói tiếng Anh`,
       detail: `Chủ đề: ${topic.title}`,
       type: 'english',
-    });
+    }).catch(() => {});
   } catch (err) {
     // AI/lưu thất bại sau khi đã reserve → hoàn lại credit.
     await creditService.refund(req.user!._id, CREDIT_COSTS.START_SPEAKING, isAdmin);
@@ -419,12 +421,14 @@ export const generateDocumentEnglishSet = asyncHandler(async (req: AuthRequest, 
       throw err;
     }
 
+    // Best-effort: artifact (DocumentEnglishSet) đã tạo + đã tính phí; lỗi ghi Activity
+    // KHÔNG được rơi vào catch để refund (sẽ thành "trả tiền rồi vẫn được hoàn" + có sản phẩm).
     await Activity.create({
       userId: req.user!._id,
       action: `Sinh từ vựng tiếng Anh từ tài liệu "${document.name}"`,
       detail: `${vocabulary.length} từ vựng · ${phrases.length} mẫu câu`,
       type: 'english',
-    });
+    }).catch(() => {});
   } catch (err) {
     // AI/lưu thất bại sau khi đã reserve → hoàn lại credit.
     await creditService.refund(req.user!._id, CREDIT_COSTS.GENERATE_ENGLISH_SET, isAdmin);

@@ -29,6 +29,7 @@ import { VocabEntry, PhraseEntry } from '../models/DocumentEnglishSet';
 import { sanitizeForPrompt, sanitizeListForPrompt } from '../utils/promptSanitize';
 import { SubjectContext, buildSubjectPromptBlock } from '../config/subjects.config';
 import { withRetry } from '../utils/retry';
+import { withTimeout } from '../utils/genaiFiles';
 import { runGemini } from '../utils/concurrency';
 import { questionSimilarity, verifyQuote } from '../utils/quoteVerify';
 import { getRubric, renderRubricForPrompt, aggregateScores, scoreToLevel, RubricSection } from '../config/rubrics.config';
@@ -39,11 +40,20 @@ import { buildFollowUpPrompt, extractWeakCriteria } from './defenseFlow';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
+// Trần thời gian cho MỘT lời gọi text Gemini. Không có timeout, một request treo
+// (undici ~300s) nhân với 4 lần retry có thể vượt STUCK_TIMEOUT_MS (10') của job phân
+// tích → reaper reclaim job còn sống → double-spend/flapping. Giữ đủ nhỏ để tổng thời
+// gian (5 lần × timeout + backoff) < 10'. Lỗi "timed out" khớp /timeout/i nên vẫn được
+// withRetry coi là tạm thời và thử lại.
+const TEXT_GEN_TIMEOUT_MS = Math.max(10_000, Number(process.env.TEXT_GEN_TIMEOUT_MS) || 90_000);
+
 // Mọi lời gọi Gemini đi qua hạn mức đồng thời DÙNG CHUNG (xem utils/concurrency) để
 // tránh 503 "high demand" khi nhiều câu chấm/đọc cùng lúc. Lồng trong withRetry ở
 // caller → mỗi lần retry tự xin lại slot, thời gian backoff KHÔNG giữ slot.
 function genContent(args: Parameters<typeof ai.models.generateContent>[0]) {
-  return runGemini(() => ai.models.generateContent(args));
+  return runGemini(() =>
+    withTimeout(ai.models.generateContent(args), TEXT_GEN_TIMEOUT_MS, 'gemini generateContent'),
+  );
 }
 
 // Sinh nội dung từ tài liệu (câu hỏi phản biện, bộ từ vựng).
@@ -263,6 +273,17 @@ export class AIService {
   ) {
     const extracted = await this.extractDocumentContent(document);
     const mediaAnalysis = await MediaAnalysisService.analyzeVideoUpload(document);
+
+    // Không có text thật VÀ không có video → chặn TRƯỚC khi gọi AI để không trừ credit
+    // cho tài liệu không đọc được (mirror generateQuestions). Video vẫn cho qua vì chấm
+    // từ media. Lỗi này rơi vào catch của processAnalysisJob → refund + mark 'error'.
+    if (!mediaAnalysis && !extracted.plainText) {
+      const reason = extracted.warnings[0] || 'Không trích xuất được nội dung văn bản từ tài liệu.';
+      throw ApiError.badRequest(
+        `${reason} Hãy dùng file có chữ chọn được (PDF/PPTX/TXT) — PDF scan hoặc ảnh, .ppt cũ sẽ không đọc được.`,
+      );
+    }
+
     const fullText = extracted.plainText || extracted.warnings.join('\n') || 'No document text could be extracted.';
 
     const totalChars = fullText.length;
@@ -585,7 +606,8 @@ Return JSON matching the provided schema. Do NOT return an overall score — the
     document: any | null,
     language: 'vi' | 'en',
   ) {
-    const fullText = document ? await this.extractTextFromFile(document) : '';
+    const hasDocument = !!document;
+    const fullText = hasDocument ? await this.extractTextFromFile(document) : '';
     const textContent = fullText.substring(0, MAX_GRADE_DOC_CHARS);
 
     const safeQuestion = sanitizeForPrompt(questionObj?.question || '', 500);
@@ -593,28 +615,36 @@ Return JSON matching the provided schema. Do NOT return an overall score — the
 
     const qaRubricBlock = renderQaRubricBlock();
 
-    const prompt = `You are a thesis defense committee member grading a student's SPOKEN answer (audio attached).
+    // Buổi luyện nói (english_speaking) KHÔNG có tài liệu: đổi persona sang huấn luyện
+    // viên tiếng Anh và diễn giải lại tiêu chí "evidence" (vốn là "bám tài liệu", 25%)
+    // thành "ví dụ cụ thể + bám chủ đề" — nếu không, 25% điểm luôn bị dìm vì không có
+    // tài liệu để dẫn chứng.
+    const personaLine = hasDocument
+      ? "You are a thesis defense committee member grading a student's SPOKEN answer (audio attached)."
+      : "You are an English speaking coach grading a student's SPOKEN practice answer (audio attached).";
+    const documentBlock = hasDocument
+      ? `Student document (context):\n"""\n${textContent}\n"""\n\n`
+      : 'There is NO source document — this is an open speaking-practice answer.\n\n';
+    const evidenceRule = hasDocument
+      ? ''
+      : `\nNOTE: There is no document. For the "evidence" criterion, judge the use of concrete examples, specifics, and relevance to the question/topic — do NOT penalize the student for not citing a document.\n`;
 
-Student document (context):
-"""
-${textContent}
-"""
+    const prompt = `${personaLine}
 
-Question asked: "${safeQuestion}"
+${documentBlock}Question asked: "${safeQuestion}"
 The student was asked to answer in ${answerLanguage}.
 
 TASKS:
-1. "transcript": transcribe the audio VERBATIM. KEEP filler words and hesitations (ơ, à, ừm, uh, um...) — do NOT clean them up.
-2. Score EACH criterion 0-10 on the CONTENT of the answer against the closest anchor, return {key, evidence, reasoning, score}:
-${qaRubricBlock}
-3. "delivery": judge HOW the student spoke based on the audio itself:
+1. FIRST decide whether the audio actually contains intelligible spoken words. If it is silent, only background noise, or you cannot clearly hear speech, set "noSpeechDetected"=true, "transcript"="", and EVERY criterion score to 0. NEVER invent, guess, or infer an answer from the question or document context — transcribe ONLY what is actually spoken.
+2. If speech IS present, set "noSpeechDetected"=false and "transcript": transcribe the audio VERBATIM. KEEP filler words and hesitations (ơ, à, ừm, uh, um...) — do NOT clean them up.
+3. Score EACH criterion 0-10 on the CONTENT of the answer against the closest anchor, return {key, evidence, reasoning, score}:
+${qaRubricBlock}${evidenceRule}
+4. "delivery": judge HOW the student spoke based on the audio itself:
    - fillerWords: how many filler words/hesitations, with examples.
    - pace: too fast / too slow / good, estimate words-per-minute.
    - lengthAssessment: too short / adequate / rambling.
    - confidence: hesitant or assured, based on voice.
-4. "aiFeedback": overall feedback on the answer. "betterAnswer": a model answer in ${answerLanguage}.
-
-If the audio is silent or inaudible, return transcript="" and score all criteria 0.
+5. "aiFeedback": overall feedback on the answer. "betterAnswer": a model answer in ${answerLanguage}.
 
 ${buildFeedbackStyleBlock(language)}
 
@@ -665,6 +695,33 @@ Do NOT return an overall score — the system computes it.`;
 
     try {
       const parsed = zSpokenAnswer.parse(safeJsonParse(response.text || '{}'));
+
+      // Chống Gemini "bịa" transcript cho audio im lặng/không có giọng (đã thấy: 90s im
+      // lặng → transcript hoàn hảo 7.4/10). Nếu model báo không có giọng, HOẶC transcript
+      // rỗng (mà điểm > 0 là mâu thuẫn bất khả) → ép điểm 0, KHÔNG tin điểm model tự chấm.
+      const noSpeech = parsed.noSpeechDetected || parsed.transcript.trim() === '';
+      if (noSpeech) {
+        const { criteria } = buildQaCriteriaScore([]); // tất cả tiêu chí = 0
+        const msg =
+          language === 'vi'
+            ? 'Không phát hiện giọng nói rõ ràng trong bản ghi. Hãy kiểm tra micro và trả lời lại.'
+            : 'No intelligible speech was detected in the recording. Please check your microphone and try again.';
+        return {
+          transcript: '',
+          aiScore: 0,
+          criteria,
+          aiFeedback: msg,
+          betterAnswer: parsed.betterAnswer || '',
+          delivery: {
+            fillerWords: language === 'vi' ? 'Không có âm thanh để đánh giá.' : 'No audio to assess.',
+            pace: '',
+            lengthAssessment:
+              language === 'vi' ? 'Không phát hiện giọng nói.' : 'No speech detected.',
+            confidence: '',
+          },
+        };
+      }
+
       const { aiScore, criteria } = buildQaCriteriaScore(parsed.criteria);
       return {
         transcript: parsed.transcript,

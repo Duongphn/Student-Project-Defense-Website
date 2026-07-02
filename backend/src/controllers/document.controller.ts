@@ -38,16 +38,24 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
   // Khôi phục tên file tiếng Việt (multer giải mã latin1 → mojibake).
   const originalName = decodeMultipartFilename(req.file.originalname);
 
-  const doc = await DocumentModel.create({
-    userId: req.user!._id,
-    ...(sessionId ? { sessionId } : {}),
-    ...(replacesDocumentId ? { replacesDocumentId } : {}),
-    name: originalName,
-    type: getFileType(originalName),
-    fileUrl: `/uploads/${req.file.filename}`,
-    fileSize: formatFileSize(req.file.size),
-    status: 'uploaded',
-  });
+  let doc;
+  try {
+    doc = await DocumentModel.create({
+      userId: req.user!._id,
+      ...(sessionId ? { sessionId } : {}),
+      ...(replacesDocumentId ? { replacesDocumentId } : {}),
+      name: originalName,
+      type: getFileType(originalName),
+      fileUrl: `/uploads/${req.file.filename}`,
+      fileSize: formatFileSize(req.file.size),
+      status: 'uploaded',
+    });
+  } catch (err) {
+    // DB write hỏng (vd sessionId/replacesDocumentId sai ObjectId) → xoá file multer đã
+    // lưu để không rác ổ đĩa vĩnh viễn.
+    fs.promises.unlink(req.file.path).catch(() => {});
+    throw err;
+  }
 
   await Activity.create({
     userId: req.user!._id,
@@ -61,17 +69,21 @@ export const uploadDocument = asyncHandler(async (req: AuthRequest, res: Respons
 
 export const getDocuments = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { limit, offset } = parsePagination(req);
+  // Loại extractedText (OCR toàn văn, có thể hàng trăm KB) — FE không đọc, và endpoint
+  // getDocument bị FE poll 2s/lần trong lúc phân tích.
   const docs = await DocumentModel.find({ userId: req.user!._id })
     .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)
+    .select('-extractedText')
     .lean();
 
   res.json({ success: true, data: docs });
 });
 
 export const getDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user!._id });
+  // FE poll endpoint này 2s/lần khi phân tích → loại extractedText (nặng, FE không đọc).
+  const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user!._id }).select('-extractedText');
   if (!doc) throw ApiError.notFound('Tài liệu không tồn tại');
 
   res.json({ success: true, data: doc });

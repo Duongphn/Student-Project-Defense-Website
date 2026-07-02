@@ -42,7 +42,9 @@ export function decideNextTurn(state: {
     turns < maxTurns;
   if (canFollowUp) return { kind: 'serve_followup', parentIndex: turns - 1 };
 
-  if (rootQueueLength > 0) return { kind: 'serve_root' };
+  // serve_root cũng phải tôn trọng maxTurns — nếu không, tổng số lượt vượt quá cap người
+  // dùng chọn (FE chỉ render maxTurns chấm tiến độ → lượt dư mất chấm active).
+  if (rootQueueLength > 0 && turns < maxTurns) return { kind: 'serve_root' };
   return { kind: 'done' };
 }
 

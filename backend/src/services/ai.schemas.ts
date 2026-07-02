@@ -152,8 +152,13 @@ export const gradeAnswerResponseSchema = {
 
 export const spokenAnswerResponseSchema = {
   type: Type.OBJECT,
-  required: ['transcript', 'criteria', 'aiFeedback', 'betterAnswer', 'delivery'],
+  required: ['noSpeechDetected', 'transcript', 'criteria', 'aiFeedback', 'betterAnswer', 'delivery'],
   properties: {
+    noSpeechDetected: {
+      type: Type.BOOLEAN,
+      description:
+        'TRUE if the audio is silent, noise-only, or contains no intelligible spoken words. When TRUE, transcript MUST be "" and every criterion score MUST be 0. Never infer an answer from the question or document context.',
+    },
     transcript: {
       type: Type.STRING,
       description: 'Verbatim transcript of the student audio. KEEP filler words and hesitations (ơ, à, ừm, uh, um...).',
@@ -289,6 +294,7 @@ export const zGradeAnswer = z.object({
 });
 
 export const zSpokenAnswer = zGradeAnswer.extend({
+  noSpeechDetected: z.boolean().default(false),
   transcript: z.string().default(''),
   delivery: z
     .object({

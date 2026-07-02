@@ -97,14 +97,21 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
   const session = await QASession.findOne({ _id: sessionId, userId: req.user!._id });
   if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
 
-  // Phien bao ve thu cham bang giong noi qua /qa/defense — khong nhan cau tra loi go tay.
-  if (session.sessionKind === 'mock_defense') {
-    throw ApiError.badRequest('Phien nay la buoi bao ve thu - khong ho tro tra loi go tay');
+  // Các phiên NÓI (bảo vệ thử + luyện nói tiếng Anh) chấm qua /qa/defense bằng giọng
+  // nói — không nhận câu trả lời gõ tay. Nếu lọt english_speaking vào đây, doc fallback
+  // sẽ chấm bằng tài liệu KHÔNG liên quan và làm hỏng thống kê phiên nói.
+  if (session.sessionKind === 'mock_defense' || session.sessionKind === 'english_speaking') {
+    throw ApiError.badRequest('Phien nay cham bang giong noi - khong ho tro tra loi go tay');
   }
 
   if (questionIndex >= session.questions.length) throw ApiError.badRequest('Cau hoi khong hop le');
 
   const question = session.questions[questionIndex];
+  // Chặn chấm lại câu đã trả lời: chấm Q&A là MIỄN PHÍ, nếu không chặn user có thể lặp
+  // vô hạn cùng một câu để gọi Gemini Pro miễn phí (một buổi 3 credit → không giới hạn).
+  if (question.userAnswer && question.userAnswer.trim() !== '') {
+    throw ApiError.badRequest('Cau nay da duoc cham - khong the cham lai.');
+  }
   const doc = session.documentId
     ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user!._id })
     : await DocumentModel.findOne({ userId: req.user!._id }).sort({ createdAt: -1 });
@@ -168,8 +175,13 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { limit, offset } = parsePagination(req);
   const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : undefined;
-  // QA Simulator chi hien thi phien go tay — phien mock_defense co trang bao cao rieng.
-  const filter: Record<string, unknown> = { userId: req.user!._id, sessionKind: { $ne: 'mock_defense' } };
+  // QA Simulator chi hien thi phien go tay — phien NOI (mock_defense + english_speaking)
+  // co trang bao cao rieng va khong duoc lot vao day (english_speaking khong co documentId
+  // → hien thi ten tai lieu rong + click vao se cham sai).
+  const filter: Record<string, unknown> = {
+    userId: req.user!._id,
+    sessionKind: { $nin: ['mock_defense', 'english_speaking'] },
+  };
   if (sessionId) filter.sessionId = sessionId;
 
   const sessions = await QASession.find(filter)
@@ -184,7 +196,10 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
 });
 
 export const getSession = asyncHandler(async (req: AuthRequest, res: Response) => {
+  // Loại rootQueue khỏi response: với phiên NÓI nó chứa câu hỏi sắp tới (lộ đề). Các
+  // endpoint dành riêng (startDefense/getDefenseReport/listSpokenSessions) đều đã strip.
   const session = await QASession.findOne({ _id: req.params.id, userId: req.user!._id })
+    .select('-rootQueue')
     .populate('documentId', 'name type')
     .lean();
   if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
