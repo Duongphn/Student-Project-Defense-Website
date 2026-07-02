@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   Zap, Sparkles, BookOpen, Award, Users, Check, ArrowRight,
   FileText, Mic, MessageSquare, ClipboardCheck, Upload as UploadIcon,
@@ -7,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { PageType } from '@/app/App';
 import type { UserProfile } from '@/contexts/AuthContext';
+import { PaymentModal } from './PaymentModal';
 
 interface PricingPageProps {
   onNavigate: (page: PageType) => void;
@@ -27,7 +29,6 @@ type Tier = {
   priceSub?: string;
   credits: number;
   perCredit?: number;
-  validity?: string;
   description: string;
   features: string[];
   cta: string;
@@ -43,7 +44,6 @@ const tiers: Tier[] = [
     priceLabel: 'Miễn phí',
     priceSub: 'Khi tạo tài khoản mới',
     credits: 10,
-    validity: 'Có hiệu lực 7 ngày',
     description:
       'Tự động kích hoạt cho mọi tài khoản mới — dùng thử AI phân tích, Q&A và học từ vựng trước khi nạp tiền.',
     features: [
@@ -66,7 +66,6 @@ const tiers: Tier[] = [
       '15 credits',
       'AI phân tích nội dung + slide',
       '1 phiên Mock Defense bằng giọng nói',
-      'Hết hạn sau 30 ngày',
     ],
     cta: 'Mua gói Cấp Tốc',
     Icon: Zap,
@@ -84,7 +83,6 @@ const tiers: Tier[] = [
       '30 credits',
       'Tất cả tính năng AI',
       'Lưu lịch sử phân tích 30 ngày',
-      'Hết hạn sau 60 ngày',
     ],
     cta: 'Mua gói Tiêu Chuẩn',
     Icon: BookOpen,
@@ -125,7 +123,6 @@ const tiers: Tier[] = [
       'Phân tích Q&A theo từng thành viên',
       'Kho dữ liệu chung của nhóm',
       'Hỗ trợ kỹ thuật ưu tiên',
-      'Hết hạn sau 12 tháng',
     ],
     cta: 'Mua gói Nhóm',
     Icon: Users,
@@ -255,18 +252,27 @@ const usageRows: Array<{
   },
   {
     feat: 'Mock Defense & Q&A bằng Voice',
-    desc: 'AI nói câu hỏi học thuật bám sát ngành học, sinh viên trả lời bằng giọng nói realtime.',
+    desc: 'AI hỏi 3 câu bám sát tài liệu rồi hỏi đào sâu theo câu trả lời của bạn — trả lời bằng giọng nói realtime.',
     cost: 5,
-    unit: '/ phiên 3 câu',
+    unit: '/ phiên (3 câu gốc + đào sâu)',
     Icon: Mic,
     tintBg: 'bg-violet-50',
     tintFg: 'text-violet-600',
   },
   {
+    feat: 'Luyện nói tiếng Anh theo chủ đề',
+    desc: 'AI đặt câu hỏi tiếng Anh theo chủ đề luyện tập, chấm nội dung lẫn cách trình bày từng câu nói.',
+    cost: 3,
+    unit: '/ buổi luyện',
+    Icon: Mic,
+    tintBg: 'bg-teal-50',
+    tintFg: 'text-teal-600',
+  },
+  {
     feat: 'AI chấm điểm theo Rubric chuyên ngành',
-    desc: 'Đánh giá câu trả lời và bài thuyết trình theo thang điểm chuẩn (PR, Logistics, Luật, Khoá luận…).',
-    cost: 4,
-    unit: '/ lần chấm',
+    desc: 'Đánh giá từng câu trả lời theo thang điểm chuẩn — đã gồm trong giá phiên Q&A / Mock Defense / Luyện nói.',
+    cost: 0,
+    unit: 'Đã gồm trong phiên',
     Icon: ClipboardCheck,
     tintBg: 'bg-orange-50',
     tintFg: 'text-orange-600',
@@ -276,11 +282,11 @@ const usageRows: Array<{
 const faqs = [
   {
     q: 'Credits có hết hạn không?',
-    a: 'Có — mỗi gói có hạn riêng (Cấp Tốc 30 ngày, Tiêu Chuẩn 60 ngày, Student Pro 6 tháng, Nhóm 12 tháng). Hết hạn, số credits còn lại sẽ bị xoá.',
+    a: 'Không — credits không có thời gian hết hạn. Số credits bạn nạp sẽ luôn còn trong tài khoản cho đến khi dùng hết.',
   },
   {
     q: 'Mình có thể mua nhiều gói cùng lúc không?',
-    a: 'Được — credits từ các gói khác nhau sẽ cộng dồn vào số dư. Credits được trừ theo thứ tự gần hết hạn nhất trước.',
+    a: 'Được — credits từ các gói khác nhau sẽ cộng dồn vào số dư và dùng chung, không phân biệt gói nào.',
   },
   {
     q: 'Gói Trải nghiệm 10 credits có thể mua thêm không?',
@@ -302,11 +308,21 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
   // Guests see landing mode with Starter Pack banner + tier.
   const [view, setView] = useState<'landing' | 'topup'>(isLoggedIn ? 'topup' : 'landing');
   const isInApp = view === 'topup';
+  const [buyTier, setBuyTier] = useState<Tier | null>(null);
 
   const visibleTiers = useMemo(
     () => tiers.filter((t) => (isInApp ? !t.starterOnly : true)),
     [isInApp],
   );
+
+  const handleBuy = (tier: Tier) => {
+    if (tier.starterOnly) return;
+    if (!isLoggedIn) {
+      onNavigate('login');
+      return;
+    }
+    setBuyTier(tier);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#FAFAFE] via-white to-white">
@@ -327,6 +343,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
             <div className="mb-5 inline-flex rounded-full border border-gray-200 bg-white/80 p-1 text-xs font-semibold backdrop-blur">
               <button
                 onClick={() => setView('topup')}
+                aria-pressed={isInApp}
                 className={`rounded-full px-3.5 py-1.5 transition ${
                   isInApp ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
                 }`}
@@ -335,6 +352,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
               </button>
               <button
                 onClick={() => setView('landing')}
+                aria-pressed={!isInApp}
                 className={`rounded-full px-3.5 py-1.5 transition ${
                   !isInApp ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
                 }`}
@@ -393,7 +411,7 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
                 Tài khoản mới được tặng 10 credits miễn phí · Starter Pack
               </p>
               <p className="mt-0.5 text-[13px] leading-snug text-emerald-700">
-                Tự động kích hoạt khi bạn đăng nhập lần đầu — có hiệu lực 7 ngày, đủ trải nghiệm 1
+                Tự động kích hoạt khi bạn đăng nhập lần đầu — đủ trải nghiệm 1
                 lần AI + 1 phiên Q&A trước khi quyết định nạp credits.
               </p>
             </div>
@@ -472,13 +490,13 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
       <section id="tier-grid" className="mx-auto max-w-7xl px-6 pb-16">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
           {visibleTiers.map((tier) => (
-            <TierCard key={tier.id} tier={tier} isInApp={isInApp} />
+            <TierCard key={tier.id} tier={tier} isInApp={isInApp} onBuy={handleBuy} />
           ))}
         </div>
       </section>
 
       {/* ─── Credit usage table ───────────────── */}
-      <section className="border-t border-gray-100 bg-gradient-to-b from-gray-50/70 to-white px-6 py-20">
+      <Reveal as="section" preset="fadeUp" className="border-t border-gray-100 bg-gradient-to-b from-gray-50/70 to-white px-6 py-20">
         <div className="mx-auto max-w-4xl">
           <div className="mb-9 text-center">
             <h2 className="m-0 mb-2 text-[30px] font-extrabold tracking-tight text-gray-900">
@@ -530,14 +548,14 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
             sẽ được hoàn lại tự động.
           </p>
         </div>
-      </section>
+      </Reveal>
 
       {/* ─── FAQ ──────────────────────────────── */}
       <FaqSection />
 
       {/* ─── Bottom CTA ───────────────────────── */}
       {!isInApp && (
-        <section className="px-6 pb-20 pt-6">
+        <Reveal as="section" preset="fadeUp" className="px-6 pb-20 pt-6">
           <div className="relative mx-auto flex max-w-5xl flex-col items-center justify-between gap-6 overflow-hidden rounded-3xl bg-gradient-to-br from-blue-600 via-blue-700 to-purple-700 px-10 py-10 text-white shadow-[0_30px_60px_-20px_rgba(37,99,235,.45)] sm:flex-row sm:px-12">
             <div
               className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full"
@@ -564,18 +582,34 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
               </button>
             </div>
           </div>
-        </section>
+        </Reveal>
       )}
 
       <footer className="px-6 pb-9 pt-2 text-center text-xs text-gray-400">
         © 2026 ThesisCore · Giá đã bao gồm VAT · Hỗ trợ: support@thesiscore.vn
       </footer>
+
+      {buyTier && (
+        <PaymentModal
+          packageId={buyTier.id}
+          packageName={buyTier.name}
+          onClose={() => setBuyTier(null)}
+        />
+      )}
     </div>
   );
 }
 
 // ─── Tier card ────────────────────────────────────────────────────────────────
-function TierCard({ tier, isInApp: _isInApp }: { tier: Tier; isInApp: boolean }) {
+function TierCard({
+  tier,
+  isInApp: _isInApp,
+  onBuy,
+}: {
+  tier: Tier;
+  isInApp: boolean;
+  onBuy: (tier: Tier) => void;
+}) {
   const s = tierStyles[tier.id];
   const isGroup = tier.big;
   const isStarter = tier.starterOnly;
@@ -714,9 +748,6 @@ function TierCard({ tier, isInApp: _isInApp }: { tier: Tier; isInApp: boolean })
               ≈ {vnd(tier.perCredit)}đ/credit
             </span>
           )}
-          {tier.validity && (
-            <span className="font-mono text-[11.5px] text-gray-400">{tier.validity}</span>
-          )}
         </div>
       </div>
 
@@ -755,6 +786,7 @@ function TierCard({ tier, isInApp: _isInApp }: { tier: Tier; isInApp: boolean })
       {/* CTA */}
       <button
         disabled={isStarter}
+        onClick={() => onBuy(tier)}
         className={`relative inline-flex w-full items-center justify-center gap-2 rounded-xl font-bold transition active:scale-[0.98] ${
           isGroup ? 'px-5 py-4 text-[15px]' : 'px-4 py-3 text-[13.5px]'
         } ${s.ctaClass} ${

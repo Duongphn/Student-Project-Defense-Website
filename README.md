@@ -144,7 +144,9 @@ Tạo file `backend/.env` từ file mẫu `backend/.env.example`:
 | `MAX_VIDEO_ANALYSIS_FILE_SIZE` | Dung lượng video tối đa cho AI media analysis (bytes) | `209715200` (200 MB) |
 | `MAX_VIDEO_DURATION_SECONDS` | Ngưỡng thời lượng video khuyến nghị để AI cảnh báo | `600` |
 | `MEDIA_ANALYSIS_TIMEOUT_MS` | Timeout cho upload/phân tích media qua AI provider | `180000` |
-| `MEDIA_ANALYSIS_MODEL` | Gemini model dùng cho phân tích video upload | `gemini-2.5-flash` |
+| `MEDIA_ANALYSIS_MODEL` | Gemini model cho tác vụ multimodal (phân tích video/audio) | `gemini-2.5-flash` |
+| `QUESTION_MODEL` | Gemini model cho tác vụ sinh nội dung từ tài liệu (sinh câu hỏi phản biện, sinh từ vựng) — có thể nâng lên `gemini-3.1-pro-preview` | `gemini-2.5-flash` |
+| `GRADING_MODEL` | Gemini model cho tác vụ chấm điểm (chấm tổng, chấm câu trả lời) — có thể nâng lên `gemini-3.1-pro-preview` | `gemini-2.5-flash` |
 | `FRONTEND_URL` | URL frontend (CORS) | `http://localhost:5173` |
 
 ---

@@ -174,3 +174,21 @@ export function verdictBand(score: number): string {
   if (score >= 5.5) return 'Trung bình';
   return 'Cần cải thiện';
 }
+
+/** Verdict band → colors for session cards (score bar, status pill, left border). */
+export function verdictColor(score: number): { bar: string; pillBg: string; pillFg: string; border: string } {
+  if (score >= 8.5) return { bar: '#16A34A', pillBg: '#F0FDF4', pillFg: '#15803D', border: '#16A34A' };
+  if (score >= 7)   return { bar: '#2563EB', pillBg: '#EFF6FF', pillFg: '#1D4ED8', border: '#2563EB' };
+  if (score >= 5.5) return { bar: '#D97706', pillBg: '#FFFBEB', pillFg: '#B45309', border: '#D97706' };
+  return { bar: '#DC2626', pillBg: '#FEF2F2', pillFg: '#DC2626', border: '#DC2626' };
+}
+
+/** Soft accent palette for dashboard stat tiles (icon chip background / foreground). */
+export interface TileAccent { bg: string; fg: string }
+export const TILE_ACCENTS: Record<string, TileAccent> = {
+  amber:  { bg: '#FFFBEB', fg: '#B45309' },
+  blue:   { bg: '#EFF6FF', fg: '#1D4ED8' },
+  indigo: { bg: '#EEF2FF', fg: '#4338CA' },
+  teal:   { bg: '#F0FDFA', fg: '#0F766E' },
+  orange: { bg: '#FFF7ED', fg: '#C2410C' },
+};

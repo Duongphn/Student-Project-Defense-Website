@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   BookOpen, Volume2, Mic, CheckCircle, Star, TrendingUp,
-  Brain, Target, Zap, Play, ChevronRight, FileText, RefreshCw, Loader2,
+  Brain, Target, Zap, Play, FileText, RefreshCw, Loader2,
+  History, FileBarChart, AlertTriangle,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
-import { documentAPI, englishAPI } from '@/services/api';
+import { documentAPI, englishAPI, defenseAPI, SpokenSessionSummary } from '@/services/api';
+import { DefenseRoom } from '@/app/components/defense/DefenseRoom';
+import { DefenseReport } from '@/app/components/defense/DefenseReport';
+import { ensureMicAccess } from '@/app/components/defense/DefenseSetup';
+import type { DefenseQuestion } from '@/app/components/defense/MockDefensePage';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -65,6 +71,19 @@ interface DocumentEnglishSet {
 type StatusFilter = 'all' | 'learned' | 'unlearned';
 type LevelFilter = 'all' | Vocabulary['level'];
 type DocStatus = 'idle' | 'none' | 'loaded';
+
+// Trạng thái phiên luyện nói theo chủ đề (english_speaking) — tái dùng phòng
+// và báo cáo của Mock Defense với các endpoint /qa/defense/:id/*.
+interface SpeakingState {
+  phase: 'idle' | 'room' | 'report';
+  id: string;
+  questions: DefenseQuestion[];
+  timePerQuestion: number;
+  maxTurns: number;
+  resume: boolean;
+}
+
+const SPEAKING_IDLE: SpeakingState = { phase: 'idle', id: '', questions: [], timePerQuestion: 90, maxTurns: 5, resume: false };
 
 const STORAGE_KEY = 'english-learning-specialization';
 const DEFAULT_SPECIALIZATION_ID = 'software-engineering';
@@ -161,6 +180,82 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   // We use a ref (not state) so the static effect doesn't need it in its dep array.
   const selectedDocumentIdRef = useRef(selectedDocumentId);
   selectedDocumentIdRef.current = selectedDocumentId;
+
+  // ── Luyện nói theo chủ đề ─────────────────────────────────────────────────
+  const [speaking, setSpeaking] = useState<SpeakingState>(SPEAKING_IDLE);
+  const [speakingRecordings, setSpeakingRecordings] = useState<Record<number, Blob>>({});
+  const [startingTopic, setStartingTopic] = useState('');
+  const [speakingError, setSpeakingError] = useState('');
+  const [speakingHistory, setSpeakingHistory] = useState<SpokenSessionSummary[]>([]);
+
+  const loadSpeakingHistory = useCallback(() => {
+    defenseAPI.list('english_speaking').then((items) => setSpeakingHistory(items || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadSpeakingHistory();
+  }, [loadSpeakingHistory]);
+
+  const startSpeakingTopic = async (topicTitle: string) => {
+    setSpeakingError('');
+    const micError = await ensureMicAccess();
+    if (micError) {
+      setSpeakingError(micError);
+      return;
+    }
+    setStartingTopic(topicTitle);
+    try {
+      const session = await englishAPI.startSpeaking({ specializationId: selectedSpecialization, topicTitle });
+      setSpeakingRecordings({});
+      setSpeaking({
+        phase: 'room',
+        id: session._id,
+        questions: (session.questions || []).map((q: any) => ({ question: q.question, difficulty: q.difficulty, category: q.category, asker: q.asker })),
+        timePerQuestion: session.timePerQuestion || 90,
+        maxTurns: session.maxTurns ?? 5,
+        resume: false,
+      });
+    } catch (e) {
+      notify.error(e, 'Không tạo được buổi luyện nói. Vui lòng thử lại.');
+    } finally {
+      setStartingTopic('');
+    }
+  };
+
+  // Tiếp tục phiên luyện nói dở (vd sau refresh) từ lịch sử.
+  const resumeSpeakingSession = async (id: string) => {
+    setSpeakingError('');
+    const micError = await ensureMicAccess();
+    if (micError) {
+      setSpeakingError(micError);
+      return;
+    }
+    try {
+      const report = await defenseAPI.getReport(id);
+      setSpeakingRecordings({});
+      setSpeaking({
+        phase: 'room',
+        id,
+        questions: (report.questions || []).map((q: any) => ({ question: q.question, difficulty: q.difficulty, category: q.category, asker: q.asker })),
+        timePerQuestion: report.timePerQuestion || 90,
+        maxTurns: report.maxTurns ?? 5,
+        resume: true,
+      });
+    } catch (e) {
+      notify.error(e, 'Không tải được phiên luyện nói. Vui lòng thử lại.');
+    }
+  };
+
+  const openSpeakingReport = (id: string) => {
+    setSpeakingRecordings({});
+    setSpeaking({ ...SPEAKING_IDLE, phase: 'report', id });
+  };
+
+  const exitSpeaking = () => {
+    setSpeaking(SPEAKING_IDLE);
+    setSpeakingRecordings({});
+    loadSpeakingHistory(); // phiên vừa xong/dở xuất hiện ngay trong lịch sử
+  };
 
   // Helper: load progress for a given specialization key and apply to state
   const loadProgress = useCallback(async (specKey: string, vocabLength: number) => {
@@ -361,9 +456,20 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
     }
   };
 
+  // Nạp sẵn danh sách giọng đọc: lần phát đầu (đặc biệt Chrome) getVoices() có thể
+  // rỗng → 'voiceschanged' điền vào sau, tránh phát im hoặc chọn nhầm giọng tiếng Việt.
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+    const load = () => { voicesRef.current = window.speechSynthesis.getVoices(); };
+    load();
+    window.speechSynthesis.addEventListener?.('voiceschanged', load);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load);
+  }, []);
+
   const playAudio = (text: string) => {
     if (!('speechSynthesis' in window)) {
-      setError('Trinh duyet khong ho tro phat am tu dong.');
+      setError('Trình duyệt không hỗ trợ phát âm tự động.');
       return;
     }
 
@@ -371,21 +477,56 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
 
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'en-US';
+    const enVoice = voicesRef.current.find((v) => v.lang?.toLowerCase().startsWith('en'));
+    if (enVoice) utterance.voice = enVoice;
     utterance.rate = 0.9;
-    utterance.onend = () => setPlayingWord(null);
-    utterance.onerror = () => setPlayingWord(null);
+    let done = false;
+    const clear = () => { if (!done) { done = true; setPlayingWord(null); } };
+    utterance.onend = clear;
+    utterance.onerror = clear;
 
     setPlayingWord(text);
     window.speechSynthesis.speak(utterance);
+    // An toàn: vài trình duyệt không bắn onend → tự bỏ highlight sau ước lượng thời lượng.
+    setTimeout(clear, Math.max(3000, text.length * 120));
   };
 
   const practiceTopics = selectedSpecializationInfo?.practiceTopics || [];
   const learnedCount = learnedWords.size;
   const isDocMode = selectedDocumentId !== '';
 
+  // Đang trong phòng luyện nói / xem báo cáo → chiếm toàn trang (cần tập trung).
+  if (speaking.phase === 'room') {
+    return (
+      <DefenseRoom
+        defenseId={speaking.id}
+        questions={speaking.questions}
+        language="en"
+        timePerQuestion={speaking.timePerQuestion}
+        maxTurns={speaking.maxTurns}
+        resume={speaking.resume}
+        onFinished={(recs) => {
+          setSpeakingRecordings(recs);
+          setSpeaking((s) => ({ ...s, phase: 'report' }));
+        }}
+      />
+    );
+  }
+  if (speaking.phase === 'report') {
+    return (
+      <DefenseReport
+        defenseId={speaking.id}
+        recordings={speakingRecordings}
+        title="Kết quả luyện nói tiếng Anh"
+        onNavigate={onNavigate}
+        onRestart={exitSpeaking}
+      />
+    );
+  }
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <Reveal preset="fadeUp" className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-800 mb-1">Tiếng Anh thuyết trình</h1>
           <p className="text-gray-500">
@@ -435,14 +576,14 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             </select>
           </label>
         </div>
-      </div>
+      </Reveal>
 
       {/* Specialization description — only in static mode */}
       {!isDocMode && selectedSpecializationInfo && (
-        <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm text-blue-900">
+        <Reveal preset="fadeUp" className="mb-6 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm text-blue-900">
           <span className="font-semibold">{selectedSpecializationInfo.label}:</span>{' '}
           {selectedSpecializationInfo.description}
-        </div>
+        </Reveal>
       )}
 
       {/* Document mode panels */}
@@ -458,9 +599,9 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               type="button"
               onClick={() => handleGenerate(false)}
               disabled={docLoading}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60 tc-focus"
             >
-              <Zap className="w-4 h-4" />
+              <Zap className="w-4 h-4" aria-hidden="true" />
               Sinh nội dung từ tài liệu
             </button>
           </div>
@@ -477,9 +618,9 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             type="button"
             onClick={() => handleGenerate(true)}
             disabled={docLoading}
-            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition-colors disabled:opacity-60"
+            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition-colors disabled:opacity-60 tc-focus"
           >
-            {docLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            {docLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
             Sinh lại
           </button>
         </div>
@@ -503,7 +644,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         </div>
       )}
 
-      <div className="grid sm:grid-cols-3 gap-4 mb-8">
+      <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-3 gap-4 mb-8" deps={[vocabulary, phrases, learnedCount]}>
         <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <BookOpen className="w-6 h-6 text-blue-600" />
@@ -543,7 +684,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
           <p className="text-sm text-gray-500 mb-2">Trình độ hồ sơ</p>
           <p className="text-xs text-green-600 font-medium">Có thể lọc bài học riêng</p>
         </motion.div>
-      </div>
+      </Reveal>
 
       <Tabs defaultValue="vocabulary" className="space-y-6">
         <TabsList className="grid w-full grid-cols-3 h-11">
@@ -553,13 +694,14 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
         </TabsList>
 
         <TabsContent value="vocabulary" className="space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
+          <Reveal preset="fadeUp" className="flex flex-wrap items-center gap-3">
             <span className="text-sm text-gray-500">Trạng thái:</span>
             {(['all', 'learned', 'unlearned'] as const).map((filter) => (
               <button
                 key={filter}
                 onClick={() => setStatusFilter(filter)}
-                className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
+                aria-pressed={statusFilter === filter}
+                className={`text-xs px-3 py-1.5 rounded-full border transition-all tc-focus ${
                   statusFilter === filter
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'
@@ -569,7 +711,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               </button>
             ))}
             <span className="ml-auto text-xs text-gray-400">{filteredVocabulary.length} từ</span>
-          </div>
+          </Reveal>
 
           {loading ? (
             <div className="space-y-3">
@@ -618,7 +760,8 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                         <p className="text-gray-700 mb-2 font-medium">{vocab.meaning}</p>
                         <button
                           type="button"
-                          className={`block w-full text-left text-sm text-gray-500 italic bg-gray-50 px-3 py-2 rounded-lg border-l-2 border-blue-300 transition-all ${
+                          aria-expanded={activeFlashcard === vocab.word}
+                          className={`block w-full text-left text-sm text-gray-500 italic bg-gray-50 px-3 py-2 rounded-lg border-l-2 border-blue-300 transition-all tc-focus ${
                             activeFlashcard === vocab.word ? '' : 'hover:bg-blue-50/50'
                           }`}
                           onClick={() => setActiveFlashcard(activeFlashcard === vocab.word ? null : vocab.word)}
@@ -697,11 +840,11 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                       </div>
                       <button
                         type="button"
-                        className="p-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all text-blue-600 opacity-0 group-hover:opacity-100"
+                        className="p-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all text-blue-600 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 tc-focus"
                         onClick={() => playAudio(phrase.english)}
                         aria-label={`Nghe mẫu câu ${phrase.english}`}
                       >
-                        <Volume2 className="w-4 h-4" />
+                        <Volume2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                     <p className="text-sm text-gray-600 italic bg-white/80 px-3 py-2 rounded-lg">
@@ -731,43 +874,55 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                 <Mic className="w-10 h-10 text-white" />
               </motion.div>
               <h3 className="text-2xl font-bold text-white mb-2">Luyện nói thuyết trình với AI</h3>
-              <p className="text-blue-100 mb-6 max-w-md mx-auto">
-                Chọn chủ đề phù hợp chuyên ngành để luyện trình bày và phản biện bằng tiếng Anh.
+              <p className="text-blue-100 mb-2 max-w-md mx-auto">
+                Chọn một chủ đề bên dưới — AI đặt câu hỏi bằng tiếng Anh, bạn trả lời bằng giọng nói và nhận chấm điểm chi tiết từng câu.
               </p>
-              <motion.button
-                type="button"
-                className="inline-flex items-center gap-2 px-7 py-3.5 bg-white text-blue-700 font-bold rounded-xl shadow-lg"
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                <Play className="w-5 h-5" />
-                Bắt đầu luyện nói
-              </motion.button>
+              <p className="text-blue-100/90 text-xs">Mỗi buổi gồm 3 câu hỏi + câu hỏi đào sâu · 3 credits/buổi</p>
             </div>
           </div>
 
+          {speakingError && (
+            <div className="flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <span>{speakingError}</span>
+            </div>
+          )}
+
           <div>
-            <h3 className="text-lg font-bold text-gray-800 mb-4">Chủ đề luyện tập</h3>
+            <div className="flex items-center gap-2 mb-4">
+              <h3 className="text-lg font-bold text-gray-800">Chủ đề luyện tập</h3>
+            </div>
             <div className="grid md:grid-cols-2 gap-4">
               {practiceTopics.map((topic, index) => {
                 const Icon = [Brain, Target, TrendingUp, Zap][index % 4];
+                const isStarting = startingTopic === topic.title;
 
                 return (
                   <motion.button
                     key={topic.title}
                     type="button"
-                    className="text-left bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-all group"
-                    whileHover={{ y: -3, scale: 1.01 }}
-                    whileTap={{ scale: 0.97 }}
+                    onClick={() => void startSpeakingTopic(topic.title)}
+                    disabled={!!startingTopic}
+                    className="text-left bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:border-blue-300 hover:shadow-md transition-all disabled:opacity-60 tc-focus"
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.08 }}
                   >
                     <div className="flex items-center justify-between mb-3">
-                      <div className="w-11 h-11 bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                        <Icon size={20} />
+                      <div className="w-11 h-11 bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-xl flex items-center justify-center">
+                        <Icon size={20} aria-hidden="true" />
                       </div>
-                      <ChevronRight size={18} className="text-gray-300 group-hover:text-blue-500 group-hover:translate-x-1 transition-all" />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-1 rounded-full">
+                        {isStarting ? (
+                          <>
+                            <Loader2 size={11} className="animate-spin" aria-hidden="true" /> Đang chuẩn bị...
+                          </>
+                        ) : (
+                          <>
+                            <Play size={11} aria-hidden="true" /> Bắt đầu
+                          </>
+                        )}
+                      </span>
                     </div>
                     <h4 className="font-bold text-gray-800 mb-1.5">{topic.title}</h4>
                     <div className="flex items-center gap-3">
@@ -779,6 +934,48 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               })}
             </div>
           </div>
+
+          {speakingHistory.length > 0 && (
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <History size={16} className="text-gray-400" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-gray-700">Buổi luyện nói gần đây</h3>
+              </div>
+              <div className="space-y-2">
+                {speakingHistory.slice(0, 5).map((s) => {
+                  const done = !!s.conversationComplete;
+                  const date = new Date(s.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+                  return (
+                    <div key={s._id} className="flex items-center justify-between gap-3 bg-white border border-gray-100 rounded-xl px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-800 truncate">{s.topic || 'Buổi luyện nói'}</p>
+                        <p className="text-xs text-gray-400">
+                          {date}
+                          {done ? ` · Điểm ${s.averageScore}/10` : ' · Đang dở'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!done && (
+                          <button
+                            onClick={() => void resumeSpeakingSession(s._id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-semibold hover:opacity-90 transition-opacity"
+                          >
+                            <Play size={12} aria-hidden="true" /> Tiếp tục
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openSpeakingReport(s._id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 font-medium hover:bg-gray-50 transition-colors"
+                        >
+                          <FileBarChart size={12} aria-hidden="true" /> Báo cáo
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <Card>
             <CardHeader>

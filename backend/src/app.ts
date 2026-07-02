@@ -1,4 +1,5 @@
 import express from 'express';
+import path from 'path';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -10,6 +11,7 @@ import { logger, httpLogger, requestIdMiddleware } from './config/logger';
 import { initSentry, Sentry } from './config/sentry';
 import { errorHandler } from './middleware/error.middleware';
 import { reapStuckAnalyses } from './controllers/analysis.controller';
+import { getUploadDir } from './utils/uploadPaths';
 
 initSentry();
 
@@ -25,8 +27,15 @@ import dashboardRoutes from './routes/dashboard.routes';
 import adminRoutes from './routes/admin.routes';
 import feedbackRoutes from './routes/feedback.routes';
 import subjectsRoutes from './routes/subjects.routes';
+import paymentRoutes from './routes/payment.routes';
 
 const app = express();
+
+// Behind Render's reverse proxy (TLS terminated upstream). Trust exactly 1 hop
+// so express-rate-limit keys on the real client IP (req.ip) instead of bucketing
+// every user under the proxy IP. Numeric 1 (not `true`) to avoid the spoofable
+// trust-all bypass.
+app.set('trust proxy', 1);
 
 // Request ID phải set trước mọi middleware khác để header luôn xuất hiện
 // kể cả khi rate-limit/helmet/error handler short-circuit response.
@@ -51,8 +60,13 @@ app.use(
 // Middleware
 app.use(cors(corsOptions));
 app.use(cookieParser());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+
+// Serve ONLY uploaded avatars statically (NOT the whole upload root — documents
+// there are auth-protected via their download route). helmet's
+// crossOriginResourcePolicy is already 'cross-origin' for FE <img> loads.
+app.use('/uploads/avatars', express.static(path.join(getUploadDir(), 'avatars')));
 
 // Health check (liveness + readiness): trả 503 khi MongoDB không connected
 // để load balancer / Render auto-restart hoặc remove khỏi pool.
@@ -81,6 +95,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/subjects', subjectsRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // 404 handler
 app.use((_req, res) => {
@@ -95,6 +110,19 @@ app.use((err: any, _req: any, _res: any, next: any) => {
 
 // Error handler
 app.use(errorHandler);
+
+// Global safety net: log + report mọi rejection/exception lọt ra ngoài handler
+// (vd job fire-and-forget `void processAnalysisJob(...)` hoặc setInterval reaper) thay
+// vì để Node chỉ in cảnh báo rồi có thể crash im lặng. Không tự exit ở unhandledRejection
+// để một lỗi không nghiêm trọng không làm sập cả server.
+process.on('unhandledRejection', (reason) => {
+  logger.error({ err: reason }, 'Unhandled promise rejection');
+  if (env.SENTRY_DSN) Sentry.captureException(reason);
+});
+process.on('uncaughtException', (err) => {
+  logger.fatal({ err }, 'Uncaught exception');
+  if (env.SENTRY_DSN) Sentry.captureException(err);
+});
 
 // Start server
 const PORT = parseInt(env.PORT);

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   Mic, Send, ThumbsUp, ThumbsDown, Sparkles, Upload,
   User, Bot, Trophy, RotateCcw, ChevronRight, PlayCircle, Eye,
@@ -12,6 +13,7 @@ import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
 import { EmptyState } from '@/app/components/EmptyState';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
+import { FeedbackLanguageToggle, FeedbackLanguage } from '@/app/components/FeedbackLanguageToggle';
 import { SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { Chip, TCIcon, PrimaryButton } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
@@ -25,6 +27,8 @@ interface CriterionScore {
   label: string;
   sublabel: string;
   score: number;
+  evidence?: string;
+  reasoning?: string;
 }
 
 interface Answer {
@@ -43,6 +47,7 @@ interface Question {
   category: string;
   quote?: string;
   quoteVerified?: boolean;
+  asker?: string;
 }
 
 interface SourceDocument {
@@ -125,6 +130,9 @@ function CriterionBar({ criterion, delay = 0 }: { criterion: CriterionScore; del
           transition={{ duration: 0.8, delay, ease: 'easeOut' }}
         />
       </div>
+      {criterion.reasoning && (
+        <p className="mt-1 text-xs text-gray-500 leading-relaxed">{criterion.reasoning}</p>
+      )}
     </div>
   );
 }
@@ -219,6 +227,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [loadingQuestions, setLoadingQuestions] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [subject, setSubject] = useState<SubjectSelection>({});
+  const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const [setupError, setSetupError] = useState('');
   const [speechError, setSpeechError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -274,6 +283,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     question: q.question,
     difficulty: q.difficulty || 'medium',
     category: q.category || 'General',
+    asker: q.asker,
   }));
 
   const generateSession = async () => {
@@ -285,7 +295,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setLoadingQuestions(true);
     setSetupError('');
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined, feedbackLanguage);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       setAnswers([]);
@@ -317,6 +327,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
         category: q.category || 'General',
         quote: q.quote,
         quoteVerified: q.quoteVerified,
+        asker: q.asker,
       }));
       setQuestions(qs);
 
@@ -420,7 +431,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     setUserAnswer('');
     setLoadingQuestions(true);
     try {
-      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined);
+      const session = await qaAPI.generate(5, 'mixed', selectedDocumentId, subject, currentSessionId || undefined, feedbackLanguage);
       setSessionId(session._id);
       setQuestions(mapQuestions(session.questions));
       notify.success('Đã tạo bộ câu hỏi mới');
@@ -542,7 +553,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       <div style={{ maxWidth: 880, margin: '0 auto', padding: '24px 24px 40px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-            <button onClick={() => setReviewSession(null)} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
+            <button aria-label="Quay lại danh sách phiên" className="tc-focus" onClick={() => setReviewSession(null)} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
               <TCIcon name="chevleft" size={16} />
             </button>
             <div style={{ minWidth: 0 }}>
@@ -615,7 +626,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
         </div>
 
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
-          <button onClick={() => setReviewSession(null)} style={{ padding: '11px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button onClick={() => setReviewSession(null)} className="tc-focus" style={{ padding: '11px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
             Quay lại
           </button>
         </div>
@@ -626,7 +637,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   if (!hasStarted) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-6">
+        <Reveal preset="fadeUp" className="mb-6">
           <h1 className="text-3xl font-bold text-gray-800 mb-1">{copy.title}</h1>
           <p className="text-gray-500">{copy.subtitle}</p>
           {sessionTitle && (
@@ -634,7 +645,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               Buổi: {sessionTitle}
             </p>
           )}
-        </div>
+        </Reveal>
         <Card>
           <CardHeader>
             <CardTitle>Chọn tài liệu để luyện Q&A</CardTitle>
@@ -669,6 +680,15 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               <p className="mb-1.5 text-sm font-medium text-gray-700">Ngành / Môn học (tùy chọn)</p>
               <SubjectSelector value={subject} onChange={setSubject} disabled={loadingQuestions} />
             </div>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-gray-700">Ngôn ngữ câu hỏi & nhận xét</p>
+              <FeedbackLanguageToggle
+                value={feedbackLanguage}
+                onChange={setFeedbackLanguage}
+                disabled={loadingQuestions}
+                hint="Câu hỏi, đáp án mẫu và nhận xét sẽ dùng ngôn ngữ này."
+              />
+            </div>
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
               <Button onClick={generateSession} disabled={!selectedDocumentId} className="bg-gradient-to-r from-blue-600 to-purple-600">
@@ -692,7 +712,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                         <PlayCircle size={15} className="text-amber-500" />
                         Phiên chưa hoàn thành
                       </h3>
-                      <div className="space-y-2">
+                      <Reveal preset="stagger" childSelector="> *" deps={[recentSessions]} className="space-y-2">
                         {incomplete.slice(0, 3).map((session: any) => {
                           const answered = typeof session.answeredCount === 'number' ? session.answeredCount : 0;
                           const total = session.totalQuestions;
@@ -726,19 +746,19 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                             </div>
                           );
                         })}
-                      </div>
+                      </Reveal>
                     </div>
                   )}
 
                   {completed.length > 0 && (
                     <div>
                       <h3 className="text-sm font-semibold text-gray-700 mb-2">Lịch sử Q&A</h3>
-                      <div className="space-y-2">
+                      <Reveal preset="stagger" childSelector="> *" deps={[recentSessions]} className="space-y-2">
                         {completed.slice(0, 5).map((session: any) => (
                           <button
                             key={session._id}
                             onClick={() => openReview(session._id)}
-                            className="w-full flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-left hover:border-blue-200 hover:bg-blue-50/40 transition-colors"
+                            className="w-full flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-left hover:border-blue-200 hover:bg-blue-50/40 transition-colors tc-focus"
                           >
                             <div className="flex-1 min-w-0 mr-2">
                               <span className="text-gray-600 truncate block">
@@ -759,7 +779,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                             </span>
                           </button>
                         ))}
-                      </div>
+                      </Reveal>
                     </div>
                   )}
                 </div>
@@ -796,17 +816,17 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
           <h1 className="text-3xl font-bold text-gray-800 mb-2">Hoàn thành xuất sắc! 🎉</h1>
           <p className="text-gray-500 mb-8">Bạn đã trả lời xong {questions.length} câu hỏi phản biện</p>
 
-          <div className="grid grid-cols-3 gap-4 mb-8">
-            <div className="bg-blue-50 rounded-2xl p-5 border border-blue-100">
-              <p className="text-3xl font-bold text-blue-700 mb-1">{avgScore}</p>
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4 mb-8">
+            <div className="bg-blue-50 rounded-2xl p-3 sm:p-5 border border-blue-100">
+              <p className="text-2xl sm:text-3xl font-bold text-blue-700 mb-1">{avgScore}</p>
               <p className="text-xs text-blue-500">Điểm trung bình</p>
             </div>
-            <div className="bg-purple-50 rounded-2xl p-5 border border-purple-100">
-              <p className="text-3xl font-bold text-purple-700 mb-1">{answers.length}</p>
+            <div className="bg-purple-50 rounded-2xl p-3 sm:p-5 border border-purple-100">
+              <p className="text-2xl sm:text-3xl font-bold text-purple-700 mb-1">{answers.length}</p>
               <p className="text-xs text-purple-500">Câu đã trả lời</p>
             </div>
-            <div className="bg-green-50 rounded-2xl p-5 border border-green-100">
-              <p className="text-3xl font-bold text-green-700 mb-1">{answers.filter((a) => a.aiScore >= 8).length}</p>
+            <div className="bg-green-50 rounded-2xl p-3 sm:p-5 border border-green-100">
+              <p className="text-2xl sm:text-3xl font-bold text-green-700 mb-1">{answers.filter((a) => a.aiScore >= 8).length}</p>
               <p className="text-xs text-green-500">Câu xuất sắc (≥8)</p>
             </div>
           </div>
@@ -891,9 +911,9 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   return (
     <div style={{ maxWidth: 880, margin: '0 auto', padding: '24px 24px 32px', display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 64px)' }}>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+      <Reveal preset="fadeUp" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-          <button onClick={() => onNavigate('dashboard')} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
+          <button aria-label="Về Dashboard" className="tc-focus" onClick={() => onNavigate('dashboard')} style={{ width: 38, height: 38, borderRadius: 11, border: '1px solid var(--tc-border-strong)', background: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', color: 'var(--tc-text-2)', flexShrink: 0 }}>
             <TCIcon name="chevleft" size={16} />
           </button>
           <div style={{ width: 44, height: 44, borderRadius: 13, background: qaTheme.gradient, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0, boxShadow: `0 10px 22px -8px ${qaTheme.glow}` }}>
@@ -908,7 +928,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
           </div>
         </div>
         <Chip bg="#F3F4F6" fg="var(--tc-text-2)" icon="message">{Math.min(currentIndex + 1, questions.length)}/{questions.length} câu hỏi</Chip>
-      </div>
+      </Reveal>
 
       {/* Panelist roster — one chip per question */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
@@ -918,7 +938,9 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
           return (
             <div key={q.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px', borderRadius: 999, background: isCurrent ? qaTheme.soft : '#F9FAFB', border: `1px solid ${isCurrent ? qaTheme.accent : 'var(--tc-border-soft)'}`, opacity: answered || isCurrent ? 1 : 0.55, transition: 'all .25s' }}>
               <div style={{ width: 22, height: 22, borderRadius: '50%', background: answered ? '#22C55E' : qaTheme.gradient, color: '#fff', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 700 }}>{i + 1}</div>
-              <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--tc-text-2)' }}>{q.category || `Câu ${i + 1}`}</span>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--tc-text-2)' }}>
+                {q.asker ? `${q.asker} · ` : ''}{q.category || `Câu ${i + 1}`}
+              </span>
             </div>
           );
         })}
@@ -1034,7 +1056,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       {/* Composer / advance */}
       {showResult ? (
         <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <button onClick={handleRetry} style={{ padding: '12px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button onClick={handleRetry} className="tc-focus" style={{ padding: '12px 20px', background: '#fff', color: 'var(--tc-text-2)', fontWeight: 600, fontSize: 14, border: '1px solid var(--tc-border-strong)', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
             Trả lời lại
           </button>
           <PrimaryButton onClick={handleNext} gradient={qaTheme.gradient} icon={currentIndex < questions.length - 1 ? 'arrow' : 'check'}>
@@ -1055,6 +1077,7 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
                 value={userAnswer}
                 onChange={(e) => setUserAnswer(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleSubmit(); }}
+                aria-label="Câu trả lời của bạn"
                 placeholder="Nhập câu trả lời của bạn… (Ctrl/⌘ + Enter để gửi, hoặc bấm mic để trả lời bằng giọng nói)"
                 rows={2}
                 style={{ width: '100%', resize: 'none', padding: '13px 48px 13px 16px', border: '1px solid var(--tc-border-strong)', borderRadius: 14, fontSize: 14, fontFamily: 'inherit', color: 'var(--tc-text-1)', outline: 'none', lineHeight: 1.5 }}
@@ -1062,17 +1085,22 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               <button
                 onClick={toggleRecording}
                 title="Trả lời bằng giọng nói"
+                aria-label={isRecording ? 'Dừng ghi âm câu trả lời' : 'Trả lời bằng giọng nói'}
+                aria-pressed={isRecording}
+                className="tc-focus"
                 style={{ position: 'absolute', right: 10, bottom: 12, width: 32, height: 32, borderRadius: 9, border: 0, cursor: 'pointer', background: isRecording ? '#FEE2E2' : qaTheme.soft, color: isRecording ? '#DC2626' : qaTheme.accent, display: 'grid', placeItems: 'center' }}
               >
-                <Mic size={16} />
+                <Mic size={16} aria-hidden="true" />
               </button>
             </div>
             <button
               onClick={handleSubmit}
               disabled={!userAnswer.trim() || isSubmitting}
+              aria-label="Gửi câu trả lời"
+              className="tc-focus"
               style={{ width: 48, height: 48, borderRadius: 14, border: 0, cursor: userAnswer.trim() && !isSubmitting ? 'pointer' : 'default', background: userAnswer.trim() && !isSubmitting ? qaTheme.gradient : '#E5E7EB', color: '#fff', display: 'grid', placeItems: 'center', boxShadow: userAnswer.trim() && !isSubmitting ? `0 8px 18px -6px ${qaTheme.glow}` : 'none', flexShrink: 0 }}
             >
-              <Send size={18} />
+              <Send size={18} aria-hidden="true" />
             </button>
           </div>
         </>

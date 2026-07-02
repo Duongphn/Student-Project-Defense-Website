@@ -1,10 +1,12 @@
 import fs from 'fs';
 import path from 'path';
-import { FileState, GoogleGenAI } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env';
 import { MediaAnalysisResult } from '../types/mediaAnalysis';
 import { createUnavailableMediaAnalysis, normalizeMediaAnalysisPayload } from './mediaAnalysis.normalizer';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
+import { logger } from '../config/logger';
+import { withTimeout, waitForActiveFile } from '../utils/genaiFiles';
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
@@ -14,22 +16,9 @@ const VIDEO_MIME_TYPES: Record<string, string> = {
   '.avi': 'video/x-msvideo',
 };
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function parsePositiveInt(value: string, fallback: number): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_resolve, reject) => {
-      setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
-    }),
-  ]);
 }
 
 function resolveUploadPath(fileUrl: string): string {
@@ -117,25 +106,6 @@ function estimateMp4DurationSeconds(filePath: string): number | undefined {
   return undefined;
 }
 
-async function waitForActiveFile(fileName: string, timeoutMs: number) {
-  const startedAt = Date.now();
-  let current = await ai.files.get({ name: fileName });
-
-  while (current.state === FileState.PROCESSING) {
-    if (Date.now() - startedAt > timeoutMs) {
-      throw new Error('Video file processing timed out');
-    }
-    await sleep(2000);
-    current = await ai.files.get({ name: fileName });
-  }
-
-  if (current.state === FileState.FAILED) {
-    throw new Error(current.error?.message || 'Video file processing failed');
-  }
-
-  return current;
-}
-
 function buildPrompt(documentName: string): string {
   return `Analyze this uploaded student presentation video for AI Analysis.
 
@@ -147,6 +117,8 @@ Rules:
 - Speech, visual, and eye-contact/gaze values are estimates. Do not overstate certainty.
 - If audio is missing, face is not visible, lighting is poor, or quality is too low, use warnings and leave uncertain fields absent.
 - If the video appears longer than ${env.MAX_VIDEO_DURATION_SECONDS} seconds, add a warning about the configured duration guideline.
+- LANGUAGE: Write ALL qualitative comments and warnings in Vietnamese — every "*Comment" field, "pauseRate", "attentionConsistency", "limitations", and "warnings" entry. Keep the verbatim "transcript" in its original spoken language.
+- TONE: Write qualitative comments like a warm, supportive coach talking directly to the student — friendly, encouraging, and in plain language. Address the student naturally (e.g. "Bạn nói..."), avoid cold/robotic phrasing, and when noting something to improve, be gentle and give a concrete, actionable tip.
 
 File name: ${documentName}
 
@@ -235,33 +207,46 @@ export class MediaAnalysisService {
         throw new Error('AI provider did not return an uploaded file name');
       }
 
-      const activeFile = await waitForActiveFile(uploadedFile.name, timeoutMs);
-      if (!activeFile.uri) {
-        throw new Error('AI provider did not return a usable uploaded file URI');
-      }
+      try {
+        const activeFile = await waitForActiveFile(ai, uploadedFile.name, timeoutMs);
+        if (!activeFile.uri) {
+          throw new Error('AI provider did not return a usable uploaded file URI');
+        }
 
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model: env.MEDIA_ANALYSIS_MODEL,
-          contents: [
-            {
-              fileData: {
-                fileUri: activeFile.uri,
-                mimeType: activeFile.mimeType || mimeType,
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: env.MEDIA_ANALYSIS_MODEL,
+            contents: [
+              {
+                fileData: {
+                  fileUri: activeFile.uri,
+                  mimeType: activeFile.mimeType || mimeType,
+                },
               },
-            },
-            { text: buildPrompt(document.name || path.basename(filePath)) },
-          ],
-          config: { responseMimeType: 'application/json' },
-        }),
-        timeoutMs,
-        'Video media analysis'
-      );
+              { text: buildPrompt(document.name || path.basename(filePath)) },
+            ],
+            config: { responseMimeType: 'application/json' },
+          }),
+          timeoutMs,
+          'Video media analysis'
+        );
 
-      const rawText = response.text || '{}';
-      return normalizeMediaAnalysisPayload(JSON.parse(rawText));
+        // Phòng trường hợp model bọc JSON trong markdown fence dù prompt cấm — lột bỏ
+        // trước khi parse để không mất cả phân tích chỉ vì ```json ... ```.
+        const rawText = (response.text || '{}').trim();
+        const cleaned = rawText.startsWith('```')
+          ? rawText.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim()
+          : rawText;
+        return normalizeMediaAnalysisPayload(JSON.parse(cleaned));
+      } finally {
+        try {
+          await ai.files.delete({ name: uploadedFile.name });
+        } catch (deleteError: any) {
+          logger.error({ err: deleteError }, 'Failed to delete uploaded video from AI provider');
+        }
+      }
     } catch (error: any) {
-      console.error('Media analysis failed:', error);
+      logger.error({ err: error }, 'Media analysis failed');
       return createUnavailableMediaAnalysis([
         `Media analysis could not be completed: ${error?.message || 'Unknown error'}`,
       ]);

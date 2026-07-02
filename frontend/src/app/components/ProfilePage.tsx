@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import { User, Mail, BookOpen, FileText, Save, Edit2, Camera, Award, Calendar, TrendingUp, Lock } from 'lucide-react';
-import { toast } from 'sonner';
 import { PageType } from '@/app/App';
 import { useAuth, UserProfile } from '@/contexts/AuthContext';
-import { userAPI, dashboardAPI } from '@/services/api';
+import { userAPI, dashboardAPI, MEDIA_BASE } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -109,6 +109,25 @@ const buildAchievements = (stats: Stats | null, streakFallback: number) => {
 
 export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const { user, refreshUser } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+
+  const handleAvatarSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file later
+    if (!file) return;
+    setAvatarUploading(true);
+    try {
+      await userAPI.uploadAvatar(file);
+      await refreshUser();
+      notify.success('Cập nhật ảnh đại diện thành công');
+    } catch (err: any) {
+      notify.error(err, 'Tải ảnh thất bại');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
   const [formData, setFormData] = useState<UserProfile>(
     user || {
       id: '',
@@ -136,23 +155,23 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
 
   const handleChangePassword = async () => {
     if (newPassword !== confirmNewPassword) {
-      toast.error('Mật khẩu xác nhận không khớp');
+      notify.error(null, 'Mật khẩu xác nhận không khớp');
       return;
     }
     if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
-      toast.error('Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số');
+      notify.error(null, 'Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số');
       return;
     }
     setChangingPassword(true);
     try {
       await userAPI.changePassword(currentPassword, newPassword);
-      toast.success('Đổi mật khẩu thành công');
+      notify.success('Đổi mật khẩu thành công');
       setShowPasswordForm(false);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
     } catch (err: any) {
-      toast.error(err.message || 'Đổi mật khẩu thất bại');
+      notify.error(err, 'Đổi mật khẩu thất bại');
     } finally {
       setChangingPassword(false);
     }
@@ -201,10 +220,10 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      <div className="mb-8">
+      <Reveal preset="fadeUp" className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Hồ sơ cá nhân</h1>
         <p className="text-gray-500">Quản lý thông tin tài khoản và đề tài của bạn</p>
-      </div>
+      </Reveal>
 
       {saved && (
         <motion.div
@@ -219,7 +238,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Left: Profile card */}
-        <div className="lg:col-span-1 space-y-5">
+        <Reveal preset="fadeUp" className="lg:col-span-1 space-y-5">
           {/* Avatar + basic info */}
           <Card>
             <CardContent className="pt-6">
@@ -227,14 +246,29 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                 {/* Avatar */}
                 <div className="relative mb-4">
                   <motion.div
-                    className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-3xl font-bold shadow-xl shadow-blue-200"
+                    className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-3xl font-bold shadow-xl shadow-blue-200 overflow-hidden"
                     whileHover={{ scale: 1.05 }}
                   >
-                    {initials}
+                    {user?.avatar
+                      ? <img src={`${MEDIA_BASE}${user.avatar}`} alt="Avatar" className="w-full h-full object-cover" />
+                      : initials}
                   </motion.div>
-                  <button className="absolute bottom-0 right-0 w-8 h-8 bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow">
-                    <Camera size={14} className="text-gray-600" />
+                  <button
+                    type="button"
+                    aria-label="Thay đổi ảnh đại diện"
+                    disabled={avatarUploading}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute bottom-0 right-0 w-8 h-8 bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow disabled:opacity-50 tc-focus"
+                  >
+                    <Camera size={14} className="text-gray-600" aria-hidden="true" />
                   </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleAvatarSelect}
+                  />
                 </div>
 
                 <h2 className="text-xl font-bold text-gray-800 mb-1">{formData.name || '—'}</h2>
@@ -288,7 +322,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="grid grid-cols-2 gap-3">
                   {achievements.map((ach) => (
                     <motion.div
                       key={ach.desc}
@@ -302,7 +336,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                       <p className="text-xs text-gray-500">{ach.desc}</p>
                     </motion.div>
                   ))}
-                </div>
+                </Reveal>
               )}
             </CardContent>
           </Card>
@@ -326,7 +360,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                   ))}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="space-y-3">
                   {[
                     { label: 'Tài liệu đã tải', value: String(stats?.documents ?? 0), icon: '📄' },
                     {
@@ -369,14 +403,14 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                       <span className="text-sm font-bold text-gray-800">{stat.value}</span>
                     </div>
                   ))}
-                </div>
+                </Reveal>
               )}
             </CardContent>
           </Card>
-        </div>
+        </Reveal>
 
         {/* Right: Edit form */}
-        <div className="lg:col-span-2 space-y-5">
+        <Reveal preset="fadeUp" className="lg:col-span-2 space-y-5">
           {/* Personal info */}
           <Card>
             <CardHeader>
@@ -422,11 +456,13 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                       id="email"
                       type="email"
                       value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      disabled={!isEditing}
+                      disabled
+                      readOnly
+                      aria-describedby="email-hint"
                       className="pl-9"
                     />
                   </div>
+                  <p id="email-hint" className="text-xs text-gray-400">Email không thể thay đổi.</p>
                 </div>
               </div>
 
@@ -594,7 +630,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
               )}
             </CardContent>
           </Card>
-        </div>
+        </Reveal>
       </div>
 
       <div className="flex justify-start mt-8">

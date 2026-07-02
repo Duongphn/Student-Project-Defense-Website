@@ -1,11 +1,19 @@
 import mongoose, { Schema, Document as MongoDocument } from 'mongoose';
 
+interface IFeedbackPoint {
+  point: string;
+  evidence?: string;
+}
+
 interface ICriterion {
+  key?: string;
   name: string;
   score: number;
   sublabel?: string;
   level?: string;
   note?: string;
+  evidence?: string;
+  reasoning?: string;
 }
 
 interface IMetrics {
@@ -66,6 +74,7 @@ export interface IAnalysisResult extends MongoDocument {
   documentId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   presentationMode?: 'thesis_defense' | 'class_presentation' | 'competition';
+  feedbackLanguage?: 'vi' | 'en';
   majorId?: string;
   subjectId?: string;
   subjectLabel?: string;
@@ -73,15 +82,15 @@ export interface IAnalysisResult extends MongoDocument {
   report: {
     score: number;
     criteria: ICriterion[];
-    strengths: string[];
-    improvements: string[];
-    suggestions: string[];
+    strengths: (IFeedbackPoint | string)[];
+    improvements: (IFeedbackPoint | string)[];
+    suggestions: (IFeedbackPoint | string)[];
   };
   content: {
     score: number;
     criteria: ICriterion[];
-    strengths: string[];
-    suggestions: string[];
+    strengths: (IFeedbackPoint | string)[];
+    suggestions: (IFeedbackPoint | string)[];
   };
   performance: {
     score: number | null;
@@ -89,11 +98,16 @@ export interface IAnalysisResult extends MongoDocument {
     criteria: ICriterion[];
     metrics: IMetrics;
     mediaAnalysis?: IMediaAnalysis;
-    strengths: string[];
-    suggestions: string[];
+    strengths: (IFeedbackPoint | string)[];
+    suggestions: (IFeedbackPoint | string)[];
     overallComment: string;
   };
+  qa?: {
+    score: number;
+    criteria: ICriterion[];
+  };
   qaScore: number;
+  selfCheck?: string;
   extraction?: IExtractionSummary;
   previousScore?: number;
   createdAt: Date;
@@ -101,11 +115,14 @@ export interface IAnalysisResult extends MongoDocument {
 
 const criterionSchema = new Schema<ICriterion>(
   {
+    key: String,
     name: { type: String, required: true },
     score: { type: Number, required: true },
     sublabel: String,
     level: String,
     note: String,
+    evidence: String,
+    reasoning: String,
   },
   { _id: false }
 );
@@ -115,6 +132,7 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
     documentId: { type: Schema.Types.ObjectId, ref: 'Document', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     presentationMode: { type: String, enum: ['thesis_defense', 'class_presentation', 'competition'] },
+    feedbackLanguage: { type: String, enum: ['vi', 'en'], default: 'vi' },
     majorId: { type: String },
     subjectId: { type: String },
     subjectLabel: { type: String },
@@ -123,16 +141,16 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
     report: {
       score: { type: Number, required: true },
       criteria: [criterionSchema],
-      strengths: [String],
-      improvements: [String],
-      suggestions: [String],
+      strengths: [Schema.Types.Mixed],
+      improvements: [Schema.Types.Mixed],
+      suggestions: [Schema.Types.Mixed],
     },
 
     content: {
       score: { type: Number, required: true },
       criteria: [criterionSchema],
-      strengths: [String],
-      suggestions: [String],
+      strengths: [Schema.Types.Mixed],
+      suggestions: [Schema.Types.Mixed],
     },
 
     performance: {
@@ -183,12 +201,17 @@ const analysisResultSchema = new Schema<IAnalysisResult>(
         },
         warnings: [String],
       },
-      strengths: [String],
-      suggestions: [String],
+      strengths: [Schema.Types.Mixed],
+      suggestions: [Schema.Types.Mixed],
       overallComment: String,
     },
 
+    qa: {
+      score: { type: Number, default: 0 },
+      criteria: [criterionSchema],
+    },
     qaScore: { type: Number, default: 0 },
+    selfCheck: { type: String },
     extraction: {
       sourceType: String,
       pagesOrSlides: Number,

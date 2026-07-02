@@ -3,6 +3,7 @@
  */
 import { TCCard, ScoreRing, Chip, TCIcon } from './primitives';
 import type { SkillDef } from './tokens';
+import { Sparkline } from './Sparkline';
 
 export interface SkillLevel { now: number; prev: number; hist: number[] }
 
@@ -55,9 +56,60 @@ export function SkillMini({ skill, value, empty }: { skill: SkillDef; value: num
         <span style={{ fontSize: 11, fontWeight: 600, color: skill.chipFg }}>{skill.name}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 3 }}>
-        <span style={{ fontSize: 19, fontWeight: 800, color: empty ? 'var(--tc-text-4)' : 'var(--tc-text-1)', letterSpacing: '-0.02em' }}>{empty ? '0' : value}</span>
-        <span style={{ fontSize: 11, color: 'var(--tc-text-4)' }}>/10</span>
+        {empty ? (
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tc-text-4)' }}>Chưa chấm</span>
+        ) : (
+          <>
+            <span style={{ fontSize: 19, fontWeight: 800, color: 'var(--tc-text-1)', letterSpacing: '-0.02em' }}>{value}</span>
+            <span style={{ fontSize: 11, color: 'var(--tc-text-4)' }}>/10</span>
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+export interface SkillSnapshotDatum {
+  skill: SkillDef;
+  now: number;
+  delta: number;
+  series: number[];
+  hasData: boolean;
+}
+
+export function SkillSnapshot({ items }: { items: SkillSnapshotDatum[] }) {
+  return (
+    <TCCard style={{ padding: 20 }}>
+      <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 4px' }}>2 kỹ năng của bạn</h3>
+      <p style={{ fontSize: 12, color: 'var(--tc-text-4)', margin: '0 0 16px' }}>Điểm mới nhất &amp; xu hướng</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {items.map(({ skill, now, delta, series, hasData }) => {
+          const up = delta >= 0;
+          return (
+            <div key={skill.id} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <ScoreRing value={hasData ? now : 0} max={10} size={58} ring1={skill.ring1} ring2={skill.ring2} id={`snap-${skill.id}`} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 7 }}>
+                  <div style={{ width: 22, height: 22, borderRadius: 7, background: skill.soft, color: skill.accent, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                    <TCIcon name={skill.icon} size={13} />
+                  </div>
+                  <span style={{ fontSize: 13.5, fontWeight: 700 }}>{skill.name}</span>
+                  {hasData && series.length >= 2 ? (
+                    <Chip bg={up ? '#F0FDF4' : '#FEF2F2'} fg={up ? '#15803D' : '#DC2626'} style={{ fontSize: 11, padding: '2px 8px' }}>
+                      {(up ? '↑ +' : '↓ ') + Math.abs(delta)}
+                    </Chip>
+                  ) : null}
+                </div>
+                {hasData ? (
+                  <Sparkline data={series} color={skill.accent} width={150} height={26} />
+                ) : (
+                  <span style={{ fontSize: 11.5, color: 'var(--tc-text-4)' }}>Chưa đánh giá · luyện Q&amp;A để chấm</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </TCCard>
   );
 }

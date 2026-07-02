@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { adminAPI } from '@/services/api';
+import { Reveal } from '@/app/lib/motion';
 
 function HealthCard({ label, status, detail }: { label: string; status: 'ok' | 'error' | 'warn'; detail: string }) {
   const dotColor = status === 'ok' ? '#22c55e' : status === 'warn' ? '#f59e0b' : '#ef4444';
@@ -53,7 +54,7 @@ export function AdminSystemPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* Health cards */}
-      <div className="grid grid-cols-4 gap-3">
+      <Reveal preset="stagger" childSelector="> *" deps={[data]} className="grid grid-cols-4 gap-3">
         <HealthCard
           label="SERVER"
           status={data.server.status === 'ok' ? 'ok' : 'error'}
@@ -74,7 +75,7 @@ export function AdminSystemPage() {
           status={storageStatus}
           detail={`${data.storage.usedGB} / ${data.storage.limitGB} GB`}
         />
-      </div>
+      </Reveal>
 
       {/* Resources + Error log */}
       <div className="grid grid-cols-2 gap-3">

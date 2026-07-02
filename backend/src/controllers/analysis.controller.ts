@@ -10,6 +10,9 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 import { completedQAFilter } from '../utils/qaFilters';
 import { presentScoreFromAnalysis, verdictBand } from '../utils/scoreUtils';
+import { logger } from '../config/logger';
+import { CREDIT_COSTS } from '../config/credits.config';
+import * as creditService from '../services/credit.service';
 
 // Average rebuttal (0-10) per documentId across completed Q&A sessions for a user.
 async function rebuttalByDocument(userId: any): Promise<Map<string, { avg: number; count: number }>> {
@@ -32,20 +35,23 @@ async function processAnalysisJob(
   docId: string,
   userId: string,
   presentationMode: string,
+  isAdmin: boolean,
   subject?: { majorId?: string; subjectId?: string; subjectLabel?: string },
+  feedbackLanguage: 'vi' | 'en' = 'vi',
 ) {
   const doc = await DocumentModel.findById(docId);
   if (!doc) return;
 
   try {
-    const lastAnalysis = await AnalysisResult.findOne({ userId }).sort({ createdAt: -1 });
+    const lastAnalysis = await AnalysisResult.findOne({ userId, documentId: doc._id }).sort({ createdAt: -1 });
     const subjectContext = getSubjectContext(subject?.majorId, subject?.subjectId);
-    const aiData = await AIService.generateAnalysis(doc, presentationMode as any, subjectContext);
+    const aiData = await AIService.generateAnalysis(doc, presentationMode as any, subjectContext, feedbackLanguage);
 
     const analysis = await AnalysisResult.create({
       documentId: doc._id,
       userId,
       ...aiData, // aiData đã chứa presentationMode
+      feedbackLanguage,
       ...(subjectContext
         ? { majorId: subject?.majorId, subjectId: subject?.subjectId, subjectLabel: subject?.subjectLabel }
         : {}),
@@ -58,6 +64,9 @@ async function processAnalysisJob(
     doc.analysisStartedAt = undefined;
     await doc.save();
 
+    // Credit đã được reserve ở analyzeDocument TRƯỚC khi job chạy — không trừ lại ở đây
+    // (tránh double-spend). Job thất bại sẽ refund ở nhánh catch.
+
     await Activity.create({
       userId,
       action: `Hoan thanh phan tich AI cho "${doc.name}"`,
@@ -65,8 +74,12 @@ async function processAnalysisJob(
       type: 'analysis',
     });
   } catch (error) {
-    console.error('[analyze] Job failed', { docId, error });
-    await DocumentModel.findByIdAndUpdate(docId, { status: 'error', analysisStartedAt: undefined }).catch(() => {});
+    logger.error({ err: error, documentId: docId }, '[analyze] Job failed');
+    // Phân tích thất bại → hoàn lại credit đã reserve.
+    await creditService.refund(userId, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+    await DocumentModel.findByIdAndUpdate(docId, { status: 'error', analysisStartedAt: undefined }).catch((err) => {
+      logger.error({ err, documentId: docId }, '[analyze] Failed to mark document as error after job failure');
+    });
   }
 }
 
@@ -79,19 +92,33 @@ export async function reapStuckAnalyses(): Promise<number> {
     { status: 'error', analysisStartedAt: null },
   );
   if (result.modifiedCount > 0) {
-    console.warn(`[analyze] Reaped ${result.modifiedCount} stuck analyzing jobs`);
+    logger.warn(`[analyze] Reaped ${result.modifiedCount} stuck analyzing jobs`);
   }
   return result.modifiedCount;
 }
 
 export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Response) => {
+  // Chặn sớm nếu không đủ credit — tránh claim doc & tốn lượt AI.
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.ANALYZE_DOCUMENT);
+
+  const isAdmin = !!req.user!.isAdmin;
+  // Reserve credit NGUYÊN TỬ TRƯỚC khi claim doc/chạy job — chặn double-spend khi 2
+  // request song song (vd 2 doc khác nhau, vừa đủ cho 1): chỉ request trừ được mới chạy.
+  // Refund nếu claim thất bại; job thất bại cũng refund (xem processAnalysisJob).
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.ANALYZE_DOCUMENT}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
+
   // Atomic claim: cho phép start nếu doc KHÔNG ở 'analyzing', HOẶC analyzing đã quá lâu
   // (job cũ coi như chết). Tránh race khi user click 2 lần hoặc 2 tab cùng request.
   const stuckCutoff = new Date(Date.now() - STUCK_TIMEOUT_MS);
   const doc = await DocumentModel.findOneAndUpdate(
     {
       _id: req.params.id,
-      userId: req.user._id,
+      userId: req.user!._id,
       $or: [
         { status: { $ne: 'analyzing' } },
         { analysisStartedAt: { $lt: stuckCutoff } },
@@ -101,24 +128,27 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
     { new: true }
   );
   if (!doc) {
-    // Doc không tồn tại HOẶC đang được phân tích (chưa quá timeout)
-    const existing = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id });
+    // Claim thất bại (doc không tồn tại HOẶC đang phân tích) → hoàn lại credit đã reserve.
+    await creditService.refund(req.user!._id, CREDIT_COSTS.ANALYZE_DOCUMENT, isAdmin);
+    const existing = await DocumentModel.findOne({ _id: req.params.id, userId: req.user!._id });
     if (!existing) throw ApiError.notFound('Tai lieu khong ton tai');
     throw ApiError.conflict('Tai lieu dang duoc phan tich');
   }
 
-  const presentationMode = req.user.presentationMode || 'thesis_defense';
+  const presentationMode = req.user!.presentationMode || 'thesis_defense';
   const { majorId, subjectId } = req.body || {};
   const subjectLabel = getSubjectLabel(majorId, subjectId);
+  // Ngôn ngữ feedback chọn theo từng lần; mặc định tiếng Việt nếu FE không gửi/gửi sai.
+  const feedbackLanguage: 'vi' | 'en' = req.body?.feedbackLanguage === 'en' ? 'en' : 'vi';
 
   // Fire-and-forget. HTTP request trả về ngay; FE polling status qua GET /:id.
   // Chú ý: nếu server crash giữa chừng, doc có thể stuck ở 'analyzing'.
   // Khi scale lớn cần queue persistent (BullMQ + Redis).
-  void processAnalysisJob(String(doc._id), String(req.user._id), presentationMode, {
+  void processAnalysisJob(String(doc._id), String(req.user!._id), presentationMode, isAdmin, {
     majorId,
     subjectId,
     subjectLabel,
-  });
+  }, feedbackLanguage);
 
   res.status(202).json({
     success: true,
@@ -128,7 +158,7 @@ export const analyzeDocument = asyncHandler(async (req: AuthRequest, res: Respon
 });
 
 export const getLatestAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const filter: Record<string, any> = { userId: req.user._id };
+  const filter: Record<string, any> = { userId: req.user!._id };
   if (typeof req.query.documentId === 'string') {
     filter.documentId = req.query.documentId;
   }
@@ -141,7 +171,7 @@ export const getLatestAnalysis = asyncHandler(async (req: AuthRequest, res: Resp
   let rebuttalScore = 0;
   let hasQAPractice = false;
   if (analysis.documentId) {
-    const completed = await QASession.find(completedQAFilter(req.user._id, analysis.documentId))
+    const completed = await QASession.find(completedQAFilter(req.user!._id, analysis.documentId))
       .select('averageScore')
       .lean();
     if (completed.length > 0) {
@@ -156,7 +186,7 @@ export const getLatestAnalysis = asyncHandler(async (req: AuthRequest, res: Resp
 // Overall evaluation aggregating ALL documents: average present across analyzed docs,
 // average rebuttal across docs with completed Q&A, plus a per-document breakdown.
 export const getOverallAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
 
   // Latest analysis per documentId (dedupe newest-first).
   const analyses = await AnalysisResult.find({ userId }).sort({ createdAt: -1 }).lean();
@@ -214,14 +244,14 @@ export const getOverallAnalysis = asyncHandler(async (req: AuthRequest, res: Res
 });
 
 export const getAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const analysis = await AnalysisResult.findOne({ _id: req.params.id, userId: req.user._id }).lean();
+  const analysis = await AnalysisResult.findOne({ _id: req.params.id, userId: req.user!._id }).lean();
   if (!analysis) throw ApiError.notFound('Ket qua phan tich khong ton tai');
 
   res.json({ success: true, data: analysis });
 });
 
 export const getDocumentAnalysis = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const analysis = await AnalysisResult.findOne({ documentId: req.params.id, userId: req.user._id })
+  const analysis = await AnalysisResult.findOne({ documentId: req.params.id, userId: req.user!._id })
     .sort({ createdAt: -1 })
     .lean();
   if (!analysis) throw ApiError.notFound('Tai lieu chua co ket qua phan tich');

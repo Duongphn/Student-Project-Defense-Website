@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Reveal } from '@/app/lib/motion';
 import {
   Upload, FileText, FileVideo, Presentation, X, CheckCircle,
   CloudUpload, AlertCircle, Eye, PlayCircle,
@@ -9,7 +10,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/EmptyState';
 import { documentAPI } from '@/services/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
+import { FeedbackLanguageToggle, FeedbackLanguage } from '@/app/components/FeedbackLanguageToggle';
 import { notify } from '@/app/lib/notify';
 
 interface UploadPageProps {
@@ -69,45 +72,133 @@ const fileTypeConfig = {
   },
 };
 
+// Khớp giới hạn backend (MAX_FILE_SIZE 500MB + ALLOWED_EXTENSIONS) để chặn sớm
+// phía client — tránh upload file sai/quá lớn rồi mới bị server từ chối.
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+const ACCEPTED_EXTENSIONS = ['.ppt', '.pptx', '.pdf', '.mp4', '.avi', '.mov', '.txt', '.doc', '.docx'];
+
+function validateFile(file: File): string | null {
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
+  if (!ACCEPTED_EXTENSIONS.includes(ext)) {
+    return `Định dạng ${ext || 'file này'} không được hỗ trợ. Cho phép: ${ACCEPTED_EXTENSIONS.join(', ')}.`;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return `File vượt quá dung lượng cho phép (tối đa 500 MB).`;
+  }
+  return null;
+}
+
 export function UploadPage({ onNavigate }: UploadPageProps) {
+  const { refreshUser } = useAuth();
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>({});
   const [subject, setSubject] = useState<SubjectSelection>({});
+  const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [analysisElapsed, setAnalysisElapsed] = useState(0);
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Mounted guard: poll loop can run up to ~5 min, so bail out if user navigates away.
+  const mountedRef = useRef(true);
+  // Ids đang được poll (tránh poll trùng khi vừa analyze vừa resume).
+  const pollingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    loadDocuments();
+    (async () => {
+      const docs = await loadDocuments();
+      // Tài liệu đang phân tích ở backend (user rời trang giữa chừng rồi quay lại)
+      // → tự poll để UI hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
+      docs.filter((d) => d.status === 'analyzing').forEach((d) => watchAnalyzing(d.id, d.type));
+    })();
   }, []);
 
-  const loadDocuments = async () => {
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Bộ đếm thời gian trôi cho lần phân tích đang chạy (cảm nhận tiến trình rõ hơn
+  // một spinner vô định).
+  useEffect(() => {
+    if (!activeAnalysisId) { setAnalysisElapsed(0); return; }
+    setAnalysisElapsed(0);
+    const t = setInterval(() => setAnalysisElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [activeAnalysisId]);
+
+  const loadDocuments = async (): Promise<UploadedFile[]> => {
     try {
       const docs = await documentAPI.list();
-      setFiles(
-        docs.map((d: any) => ({
-          id: d._id,
-          name: d.name,
-          type: d.type,
-          size: d.fileSize,
-          uploadDate: new Date(d.createdAt).toLocaleDateString('vi-VN'),
-          status: d.status,
-          score: d.score,
-        }))
-      );
+      const mapped: UploadedFile[] = docs.map((d: any) => ({
+        id: d._id,
+        name: d.name,
+        type: d.type,
+        size: d.fileSize,
+        uploadDate: new Date(d.createdAt).toLocaleDateString('vi-VN'),
+        status: d.status,
+        score: d.score,
+      }));
+      setFiles(mapped);
+      return mapped;
     } catch (error) {
-      console.error('Failed to load documents:', error);
+      if (import.meta.env.DEV) console.error('Failed to load documents:', error);
+      return [];
     }
   };
 
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
+  // Poll một tài liệu đang phân tích ở backend cho tới khi done/error, rồi cập nhật
+  // UI. Dùng cho cả luồng resume (mount) — handleAnalyze tự poll riêng.
+  const watchAnalyzing = async (id: string, type?: string) => {
+    if (pollingRef.current.has(id)) return;
+    pollingRef.current.add(id);
+    try {
+      const finalStatus = await pollDocumentStatus(id);
+      if (!mountedRef.current) return;
+      await loadDocuments();
+      await refreshUser();
+      if (finalStatus === 'done') notify.success('Phân tích hoàn tất');
+    } catch (e) {
+      if (!mountedRef.current) return;
+      const fallback = type === 'video'
+        ? 'Không thể hoàn tất phân tích video/audio. Vui lòng thử lại.'
+        : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
+      setAnalysisErrors((prev) => ({ ...prev, [id]: e instanceof Error ? e.message || fallback : fallback }));
+      setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
+    } finally {
+      pollingRef.current.delete(id);
+    }
+  };
+
+  const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+  const handleUploadClick = (accept?: string) => {
+    if (uploading) return;
+    if (fileInputRef.current) {
+      // Áp accept theo loại card được bấm (mặc định nhận mọi định dạng hỗ trợ).
+      fileInputRef.current.accept = accept || ACCEPTED_EXTENSIONS.join(',');
+      fileInputRef.current.click();
+    }
   };
 
   const processUpload = async (file: File) => {
+    if (uploading) {
+      notify.error(null, 'Đang tải lên một file khác, vui lòng đợi.');
+      return;
+    }
+    const validationError = validateFile(file);
+    if (validationError) {
+      notify.error(null, validationError);
+      return;
+    }
+    setUploading(true);
+    setUploadProgress(0);
     try {
-      const uploaded = await documentAPI.upload(file);
+      const uploaded = await documentAPI.upload(file, { onProgress: (p) => setUploadProgress(p) });
       const newFile: UploadedFile = {
         id: uploaded._id,
         name: uploaded.name,
@@ -120,8 +211,11 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       setFiles((prev) => [newFile, ...prev]);
       notify.success('Tải lên thành công');
     } catch (error) {
-      console.error('Upload failed:', error);
+      if (import.meta.env.DEV) console.error('Upload failed:', error);
       notify.error(error, 'Tải lên thất bại. Vui lòng thử lại.');
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -133,6 +227,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     maxAttempts = 150
   ): Promise<'done' | 'error'> => {
     for (let i = 0; i < maxAttempts; i++) {
+      if (!mountedRef.current) throw new Error('unmounted');
       try {
         const doc: any = await documentAPI.get(id);
         if (doc?.status === 'done') return 'done';
@@ -141,8 +236,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         /* retry */
       }
       await new Promise((r) => setTimeout(r, intervalMs));
+      if (!mountedRef.current) throw new Error('unmounted');
     }
-    throw new Error('Phan tich qua thoi gian cho. Thu lai sau.');
+    throw new Error('Phân tích quá thời gian chờ. Vui lòng thử lại sau.');
   };
 
   const handleAnalyze = async (id: string) => {
@@ -158,16 +254,19 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'analyzing' } : f)));
 
     try {
-      await documentAPI.analyze(id, subject); // 202: phan tich chay nen, polling de cho done/error
+      await documentAPI.analyze(id, subject, feedbackLanguage); // 202: phan tich chay nen, polling de cho done/error
       const finalStatus = await pollDocumentStatus(id);
       if (finalStatus === 'error') {
-        throw new Error('Server bao loi trong qua trinh phan tich');
+        throw new Error('Máy chủ báo lỗi trong quá trình phân tích');
       }
       localStorage.setItem('analysisDocumentId', id);
       await loadDocuments();
+      await refreshUser(); // phân tích chạy nền nên 202 không có creditsRemaining → đồng bộ số dư khi xong
       notify.success('Phân tích hoàn tất');
     } catch (analyzeError) {
-      console.error('Analysis error:', analyzeError);
+      // Component unmounted mid-poll — skip state updates and surfacing.
+      if (!mountedRef.current) return;
+      if (import.meta.env.DEV) console.error('Analysis error:', analyzeError);
       const fallback = currentFile?.type === 'video'
         ? 'Không thể hoàn tất phân tích video/audio. Vui lòng thử video ngắn hơn, rõ tiếng hơn hoặc kiểm tra cấu hình AI.'
         : 'Không thể hoàn tất phân tích. Vui lòng thử lại.';
@@ -176,7 +275,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, status: 'error' } : f)));
       notify.error(analyzeError, fallback);
     } finally {
-      setActiveAnalysisId(null);
+      if (mountedRef.current) setActiveAnalysisId(null);
     }
   };
 
@@ -194,7 +293,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       setFiles((prev) => prev.filter((f) => f.id !== id));
       notify.success('Đã xóa tài liệu');
     } catch (error) {
-      console.error('Delete failed:', error);
+      if (import.meta.env.DEV) console.error('Delete failed:', error);
       notify.error(error, 'Không thể xóa tài liệu. Vui lòng thử lại.');
     }
   };
@@ -202,10 +301,10 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      <div className="mb-8">
+      <Reveal preset="fadeUp" className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-1">Tải tài liệu thuyết trình</h1>
         <p className="text-gray-500">Tải <strong>nhiều tài liệu</strong>, mỗi tài liệu được AI chấm riêng, sau đó có <strong>đánh giá chung</strong> cho toàn bộ.</p>
-      </div>
+      </Reveal>
 
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
         <div className="flex items-start gap-2.5">
@@ -217,27 +316,33 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
       </div>
 
       {/* Upload cards */}
-      <div className="grid md:grid-cols-4 gap-5 mb-8">
+      <Reveal preset="stagger" childSelector="> *" className="grid md:grid-cols-4 gap-5 mb-8">
         {(Object.entries(fileTypeConfig) as [keyof typeof fileTypeConfig, typeof fileTypeConfig.ppt][]).map(([type, cfg]) => (
           <motion.div
             key={type}
-            className={`bg-white rounded-2xl border-2 ${cfg.border} p-6 text-center group hover:shadow-lg transition-all cursor-pointer relative overflow-hidden`}
+            role="button"
+            tabIndex={0}
+            aria-label={`${cfg.label} — chọn file để tải lên`}
+            className={`bg-white rounded-2xl border-2 ${cfg.border} p-6 text-center group hover:shadow-lg transition-all cursor-pointer relative overflow-hidden tc-focus`}
             whileHover={{ y: -4, scale: 1.01 }}
-            onClick={handleUploadClick}
+            onClick={() => handleUploadClick(cfg.accept)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleUploadClick(cfg.accept); }
+            }}
           >
             <div className={`absolute inset-0 bg-gradient-to-br ${cfg.gradient} opacity-0 group-hover:opacity-5 transition-opacity`} />
             <div className={`w-16 h-16 ${cfg.bg} rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform`}>
-              <span className={cfg.color}>{cfg.icon}</span>
+              <span className={cfg.color} aria-hidden="true">{cfg.icon}</span>
             </div>
             <h3 className="font-bold text-gray-800 mb-1">{cfg.label}</h3>
             <p className="text-sm text-gray-500 mb-4">{cfg.desc}</p>
             <div className={`inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r ${cfg.gradient} text-white text-sm font-semibold rounded-lg shadow-sm`}>
-              <Upload size={15} />
+              <Upload size={15} aria-hidden="true" />
               Chọn file
             </div>
           </motion.div>
         ))}
-      </div>
+      </Reveal>
 
       {/* Drag & Drop zone */}
       <motion.div
@@ -283,11 +388,49 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         </div>
       </motion.div>
 
+      {/* Upload progress */}
+      <AnimatePresence>
+        {uploading && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-5 py-4"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-sm font-medium text-blue-800 flex items-center gap-2">
+                <CloudUpload className="w-4 h-4" aria-hidden="true" />
+                Đang tải lên… {uploadProgress > 0 && uploadProgress < 100 ? `${uploadProgress}%` : uploadProgress >= 100 ? 'Đang xử lý…' : ''}
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-blue-100 overflow-hidden">
+              <motion.div
+                className="h-full rounded-full bg-blue-600"
+                animate={{ width: `${uploadProgress}%` }}
+                transition={{ ease: 'easeOut', duration: 0.2 }}
+              />
+            </div>
+            <p className="text-xs text-blue-700/80 mt-2">File lớn (video) có thể mất vài phút — vui lòng giữ nguyên trang.</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Subject selector for analysis */}
-      <div className="mb-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
+      <Reveal preset="fadeUp" className="mb-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
         <p className="text-sm font-medium text-gray-700 mb-3">Ngành / Môn học (tùy chọn)</p>
         <SubjectSelector value={subject} onChange={setSubject} disabled={Boolean(activeAnalysisId)} />
-      </div>
+        <div className="mt-4 border-t border-gray-100 pt-4">
+          <p className="text-sm font-medium text-gray-700 mb-3">Ngôn ngữ nhận xét</p>
+          <FeedbackLanguageToggle
+            value={feedbackLanguage}
+            onChange={setFeedbackLanguage}
+            disabled={Boolean(activeAnalysisId)}
+            hint="Nhận xét AI sẽ được viết bằng ngôn ngữ này."
+          />
+        </div>
+      </Reveal>
 
       {/* File list */}
       <Card>
@@ -339,6 +482,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                           <div className="flex items-center gap-2 text-blue-600 text-sm">
                             <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                             {file.type === 'video' ? 'Đang phân tích video/audio...' : 'Đang phân tích...'}
+                            {file.id === activeAnalysisId && (
+                              <span className="text-blue-400 tabular-nums">· {formatElapsed(analysisElapsed)}</span>
+                            )}
                           </div>
                         ) : file.status === 'done' ? (
                           <div className="flex items-center gap-2">
@@ -346,7 +492,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                               <CheckCircle className="w-4 h-4" />
                               Đã phân tích
                             </div>
-                            {file.score && (
+                            {file.score != null && (
                               <span className={`text-sm font-bold px-2 py-0.5 rounded-lg ${file.score >= 80 ? 'bg-green-50 text-green-700' : file.score >= 65 ? 'bg-yellow-50 text-yellow-700' : 'bg-red-50 text-red-600'}`}>
                                 {file.score}/100
                               </span>
@@ -366,7 +512,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
                         {(file.status === 'uploaded' || file.status === 'error') && (
                           <Button
                             variant="outline"
@@ -394,9 +540,10 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                         </Button>
                         <button
                           onClick={() => handleDelete(file.id)}
-                          className="p-2 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-lg transition-colors"
+                          aria-label={`Xóa tài liệu ${file.name}`}
+                          className="p-2 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-lg transition-colors tc-focus"
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                       {file.type === 'video' && (

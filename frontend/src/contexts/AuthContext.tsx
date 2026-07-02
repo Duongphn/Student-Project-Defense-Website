@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authAPI, userAPI, clearAccessToken } from '@/services/api';
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { authAPI, userAPI, clearAccessToken, setCreditsListener, setSessionExpiredListener } from '@/services/api';
+import { notify } from '@/app/lib/notify';
 
 export interface UserProfile {
   id: string;
@@ -14,7 +15,6 @@ export interface UserProfile {
   avatar?: string;
   streak: number;
   credits: number;
-  starterExpiresAt?: string;
   isAdmin?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -38,6 +38,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Tránh bắn nhiều toast/redirect khi nhiều request 401 cùng lúc.
+  const sessionExpiredRef = useRef(false);
 
   // Restore session on mount
   useEffect(() => {
@@ -59,9 +61,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     restore();
   }, []);
 
+  // Cập nhật số dư credit khi tác vụ AI trả creditsRemaining.
+  useEffect(() => {
+    setCreditsListener((credits: number) => {
+      setUser((prev) => (prev ? { ...prev, credits } : prev));
+    });
+    return () => setCreditsListener(null);
+  }, []);
+
+  // Hết phiên giữa chừng (401 không cứu được sau refresh): xoá token + user và
+  // báo người dùng. App tự điều hướng về /login khi isLoggedIn chuyển false.
+  useEffect(() => {
+    setSessionExpiredListener(() => {
+      if (sessionExpiredRef.current) return;
+      sessionExpiredRef.current = true;
+      clearAccessToken();
+      setUser(null);
+      notify.info('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    });
+    return () => setSessionExpiredListener(null);
+  }, []);
+
   const login = async (email: string, password: string): Promise<UserProfile> => {
     const u = await authAPI.login(email, password);
     const profile = mapUser(u);
+    sessionExpiredRef.current = false;
     setUser(profile);
     return profile;
   };
@@ -69,12 +93,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithGoogle = async (idToken: string): Promise<UserProfile> => {
     const u = await authAPI.loginWithGoogle(idToken);
     const profile = mapUser(u);
+    sessionExpiredRef.current = false;
     setUser(profile);
     return profile;
   };
 
   const register = async (body: { name: string; email: string; password: string; university?: string; major?: string; projectTitle?: string; presentationMode?: string; presentationTopic?: string; englishLevel?: string }) => {
     const u = await authAPI.register(body);
+    sessionExpiredRef.current = false;
     setUser(mapUser(u));
   };
 
@@ -85,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Logout request failed (network/server error). The access token is cleared
       // in memory but the refresh token cookie may still be active on the server.
       // On a shared device the user should close the browser to be safe.
-      console.warn('Logout request failed — close the browser tab to ensure the session is fully terminated.');
+      if (import.meta.env.DEV) console.warn('Logout request failed — close the browser tab to ensure the session is fully terminated.');
     }
     setUser(null);
   };
@@ -122,7 +148,6 @@ function mapUser(raw: any): UserProfile {
     avatar: raw.avatar || '',
     streak: raw.streak || 0,
     credits: typeof raw.credits === 'number' ? raw.credits : 10,
-    starterExpiresAt: raw.starterExpiresAt,
     isAdmin: raw.isAdmin || false,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,

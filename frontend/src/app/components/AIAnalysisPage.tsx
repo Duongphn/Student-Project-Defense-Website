@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
+import { Reveal, useCountUp } from '@/app/lib/motion';
 import {
   Brain, FileText, Video, TrendingUp, AlertCircle,
   CheckCircle2, Lightbulb, BarChart2, Star, RefreshCw,
-  Info, Mic, Camera, Eye,
+  Info, Mic, Camera, Eye, MessageSquare,
 } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -14,6 +15,12 @@ import { analysisAPI } from '@/services/api';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
+import { fz, usePhone } from '@/app/lib/responsive';
+
+function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
+  const ref = useCountUp(value, { decimals, suffix });
+  return <span ref={ref}>0</span>;
+}
 
 interface AIAnalysisPageProps {
   onNavigate: (page: PageType) => void;
@@ -26,7 +33,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
     { sk: SKILLS.rebuttal, value: hasQA ? rebuttal : 0, empty: !hasQA, hint: hasQA ? 'Từ phiên luyện Q&A của bạn' : 'Chưa luyện Q&A · điểm = 0' },
   ];
   return (
-    <div className="grid sm:grid-cols-2 gap-4 mb-6">
+    <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-2 gap-4 mb-6" deps={[present, rebuttal, hasQA]}>
       {SKILL_ORDER.map((id) => {
         const it = items[id === 'present' ? 0 : 1];
         const sk = it.sk;
@@ -42,7 +49,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
               </div>
               <p style={{ fontSize: 12.5, color: 'var(--tc-text-3)', lineHeight: 1.45, margin: 0 }}>{it.hint}</p>
               {id === 'rebuttal' && !hasQA && (
-                <button onClick={onPractice} style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: sk.accent, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <button onClick={onPractice} className="tc-focus" style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: sk.accent, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   Luyện phản biện ngay<TCIcon name="arrow" size={12} />
                 </button>
               )}
@@ -50,7 +57,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
           </div>
         );
       })}
-    </div>
+    </Reveal>
   );
 }
 
@@ -58,7 +65,7 @@ function TwoSkillSummary({ present, rebuttal, hasQA, onPractice }: { present: nu
 function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; loading: boolean; onBack: () => void; onNavigate: (p: PageType) => void }) {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <button onClick={onBack} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0 }}>
+      <button onClick={onBack} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0 }}>
         <TCIcon name="chevleft" size={15} />Về đánh giá tài liệu
       </button>
       <h1 className="text-3xl font-bold text-gray-800 mb-1">Đánh giá chung cho toàn bộ</h1>
@@ -77,10 +84,11 @@ function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; l
         />
       ) : (
         <>
+          <Reveal preset="fadeUp" deps={[overall]}>
           <div style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 24 }}>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 26, flexWrap: 'wrap' }}>
               <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>{overall.overall}</div>
+                <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}><CountUp value={overall.overall} decimals={1} /></div>
                 <div style={{ fontSize: 13, color: 'rgba(219,234,254,.9)', marginTop: 4, fontWeight: 600 }}>Đánh giá chung /10</div>
               </div>
               <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,.18)' }} />
@@ -99,9 +107,10 @@ function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; l
               </div>
             </div>
           </div>
+          </Reveal>
 
           <h2 className="text-lg font-bold text-gray-800 mb-3">Đánh giá riêng từng tài liệu</h2>
-          <div className="space-y-3">
+          <Reveal preset="stagger" childSelector="> *" deps={[overall]} className="space-y-3">
             {overall.documents.map((d: any) => (
               <div key={d.documentId} className="flex flex-wrap items-center gap-4 p-4 bg-white rounded-xl border border-gray-100">
                 <div className="flex-1 min-w-0">
@@ -116,7 +125,7 @@ function OverallView({ overall, loading, onBack, onNavigate }: { overall: any; l
                 </div>
               </div>
             ))}
-          </div>
+          </Reveal>
         </>
       )}
     </div>
@@ -131,6 +140,7 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm điểm Luận văn (Report)',
     contentTitle: 'Tiêu chí chấm Nội dung thuyết trình',
     performanceTitle: 'Tiêu chí chấm Phong thái trình bày',
+    qaTitle: 'Tiêu chí chấm Sẵn sàng phản biện',
   },
   class_presentation: {
     tabs: ['Nội dung', 'Cấu trúc trình bày', 'Slide & Phong thái'],
@@ -139,6 +149,7 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm Nội dung',
     contentTitle: 'Tiêu chí chấm Cấu trúc trình bày',
     performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+    qaTitle: 'Tiêu chí chấm Hỏi đáp & phản biện',
   },
   competition: {
     tabs: ['Ý tưởng & Giải pháp', 'Kỹ năng thuyết phục', 'Slide & Phong thái'],
@@ -147,11 +158,22 @@ const analysisModeCopy = {
     reportTitle: 'Tiêu chí chấm Ý tưởng & Giải pháp',
     contentTitle: 'Tiêu chí chấm Kỹ năng thuyết phục',
     performanceTitle: 'Tiêu chí chấm Slide & Phong thái',
+    qaTitle: 'Tiêu chí chấm Phản biện',
   },
 } as const;
 
 // ── Helper components ────────────────────────────────────────────────────────
-function ScoreBar({ label, score, sublabel, delay = 0 }: { label: string; score: number; sublabel?: string; delay?: number }) {
+
+// Feedback item giờ là { point, evidence }. Vẫn chấp nhận string (analysis cũ trong DB).
+type FeedbackItem = string | { point?: string; evidence?: string };
+function fbText(item: FeedbackItem): string {
+  return typeof item === 'string' ? item : (item?.point || '');
+}
+function fbEvidence(item: FeedbackItem): string {
+  return typeof item === 'string' ? '' : (item?.evidence || '');
+}
+
+function ScoreBar({ label, score, sublabel, note, delay = 0 }: { label: string; score: number; sublabel?: string; note?: string; delay?: number }) {
   const color = score >= 80 ? 'from-green-400 to-green-500' : score >= 65 ? 'from-blue-400 to-blue-500' : 'from-orange-400 to-orange-500';
   return (
     <div>
@@ -170,18 +192,22 @@ function ScoreBar({ label, score, sublabel, delay = 0 }: { label: string; score:
           transition={{ duration: 0.9, delay, ease: 'easeOut' }}
         />
       </div>
+      {note ? <p className="mt-1 text-xs text-gray-500 leading-snug">{note}</p> : null}
     </div>
   );
 }
 
-function PointItem({ type, text }: { type: 'success' | 'warning'; text: string }) {
+function PointItem({ type, text, evidence }: { type: 'success' | 'warning'; text: string; evidence?: string }) {
   const Icon = type === 'success' ? CheckCircle2 : AlertCircle;
   const style = type === 'success' ? 'bg-green-50 border-green-100 text-green-700' : 'bg-orange-50 border-orange-100 text-orange-700';
   const iconStyle = type === 'success' ? 'text-green-500' : 'text-orange-500';
   return (
     <motion.li className={`flex items-start gap-3 p-3 rounded-xl border ${style}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>
       <Icon className={`w-4 h-4 ${iconStyle} flex-shrink-0 mt-0.5`} />
-      <span className="text-sm leading-relaxed">{text}</span>
+      <span className="text-sm leading-relaxed">
+        {text}
+        {evidence ? <span className="block mt-1 text-xs italic text-gray-500">Dẫn chứng: {evidence}</span> : null}
+      </span>
     </motion.li>
   );
 }
@@ -247,6 +273,7 @@ function MetricTile({ label, value }: { label: string; value?: string | number }
 }
 
 export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
+  const phone = usePhone();
   const [analysisData, setAnalysisData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -336,7 +363,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     );
   }
 
-  const { overallScore, report, content, performance, qaScore, previousScore, extraction } = analysisData;
+  const { overallScore, report, content, performance, qa, qaScore, previousScore, extraction, selfCheck } = analysisData;
   const presentScore = analysisData.presentScore ?? 0;
   const rebuttalScore = analysisData.rebuttalScore ?? 0;
   const hasQAPractice = analysisData.hasQAPractice ?? false;
@@ -359,17 +386,17 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header — ThesisCore prototype style */}
-      <button onClick={() => onNavigate('dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
+      <button onClick={() => onNavigate('dashboard')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
         <TCIcon name="chevleft" size={15} />Quay về bảng điều khiển
       </button>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, marginBottom: 22, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', flexDirection: phone ? 'column' : 'row', alignItems: phone ? 'stretch' : 'flex-start', justifyContent: 'space-between', gap: phone ? 14 : 20, marginBottom: 22 }}>
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ width: 48, height: 48, borderRadius: 14, background: docTheme.gradient, display: 'grid', placeItems: 'center', color: '#fff', flexShrink: 0 }}>
             <TCIcon name="brain" size={22} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
-              <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>Nhận xét tài liệu</h1>
+              <h1 style={{ fontSize: fz.h2, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>Nhận xét tài liệu</h1>
               <Chip bg={docTheme.chipBg} fg={docTheme.chipFg} icon={sessionType.icon}>{sessionType.name}</Chip>
             </div>
             <p style={{ fontSize: 13, color: 'var(--tc-text-4)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -377,18 +404,19 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </p>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, width: phone ? '100%' : undefined }}>
           <motion.button
             onClick={handleRefresh}
-            className="flex items-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors"
+            className="flex items-center justify-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors"
+            style={phone ? { flex: 1 } : undefined}
             whileTap={{ scale: 0.96 }}
           >
             <motion.div animate={isRefreshing ? { rotate: 360 } : {}} transition={{ duration: 0.8, repeat: isRefreshing ? Infinity : 0, ease: 'linear' }}>
               <RefreshCw size={15} />
             </motion.div>
-            {isRefreshing ? 'Đang phân tích...' : 'Phân tích lại'}
+            {isRefreshing ? 'Đang tải lại...' : 'Làm mới'}
           </motion.button>
-          <PrimaryButton onClick={() => onNavigate('qa')} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message">
+          <PrimaryButton onClick={() => onNavigate('qa')} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message" style={phone ? { flex: 1 } : undefined}>
             Luyện phản biện
           </PrimaryButton>
         </div>
@@ -396,12 +424,14 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
       {/* View toggle: this document vs overall-across-all */}
       <div className="inline-flex p-1 bg-gray-100 rounded-xl gap-1 mb-6">
-        <button onClick={() => setView('doc')} className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${view === 'doc' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'}`}>Tài liệu này</button>
-        <button onClick={openOverall} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-500 hover:text-gray-700 transition-all">Đánh giá chung toàn bộ</button>
+        <button onClick={() => setView('doc')} className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all tc-focus ${view === 'doc' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'}`}>Tài liệu này</button>
+        <button onClick={openOverall} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-500 hover:text-gray-700 transition-all tc-focus">Đánh giá chung toàn bộ</button>
       </div>
 
       {/* Two-skill summary for this document */}
-      <TwoSkillSummary present={presentScore} rebuttal={rebuttalScore} hasQA={hasQAPractice} onPractice={() => onNavigate('qa')} />
+      <Reveal preset="fadeUp" deps={[analysisData]}>
+        <TwoSkillSummary present={presentScore} rebuttal={rebuttalScore} hasQA={hasQAPractice} onPractice={() => onNavigate('qa')} />
+      </Reveal>
 
       <h2 className="text-sm font-bold uppercase tracking-wide text-gray-400 mb-3">Chi tiết phân tích tài liệu</h2>
 
@@ -448,7 +478,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           </div>
 
           {/* Weighted category mini scores */}
-          <div className="sm:ml-auto grid grid-cols-4 sm:flex sm:flex-row gap-3 sm:gap-4">
+          <div className="sm:ml-auto grid grid-cols-2 sm:flex sm:flex-row gap-3 sm:gap-4">
             {weightedCategories.map((cat) => (
               <div key={cat.name} className="text-center">
                 <div className="relative inline-block">
@@ -530,7 +560,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       )}
 
       <Tabs defaultValue="report" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 h-12">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 h-auto sm:h-12 gap-1">
           <TabsTrigger value="report"  className="flex items-center gap-1.5 text-xs sm:text-sm">
             <FileText className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[0]}
           </TabsTrigger>
@@ -539,6 +569,9 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           </TabsTrigger>
           <TabsTrigger value="perf"    className="flex items-center gap-1.5 text-xs sm:text-sm">
             <Video className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[2]}
+          </TabsTrigger>
+          <TabsTrigger value="qa"      className="flex items-center gap-1.5 text-xs sm:text-sm">
+            <MessageSquare className="w-4 h-4 hidden sm:block" /> Phản biện
           </TabsTrigger>
         </TabsList>
 
@@ -570,7 +603,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               {report?.criteria?.map((c: any, index: number) => (
-                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.07} />
+                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.07} />
               ))}
             </CardContent>
           </Card>
@@ -583,8 +616,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {report?.strengths?.length > 0 ? (
-                    report.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    report.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -599,8 +632,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {report?.improvements?.length > 0 ? (
-                    report.improvements.map((imp: string, index: number) => (
-                      <PointItem key={index} type="warning" text={imp} />
+                    report.improvements.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="warning" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -617,8 +650,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             <CardContent>
               <ul className="space-y-2.5">
                 {report?.suggestions?.length > 0 ? (
-                  report.suggestions.map((sug: string, index: number) => (
-                    <SuggestionItem key={index} text={sug} index={index} />
+                  report.suggestions.map((item: FeedbackItem, index: number) => (
+                    <SuggestionItem key={index} text={fbText(item)} index={index} />
                   ))
                 ) : (
                   <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -656,7 +689,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </CardHeader>
             <CardContent className="space-y-4">
               {content?.criteria?.map((c: any, index: number) => (
-                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.1} />
+                <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
               ))}
             </CardContent>
           </Card>
@@ -695,8 +728,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {content?.strengths?.length > 0 ? (
-                    content.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    content.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -711,8 +744,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {content?.suggestions?.length > 0 ? (
-                    content.suggestions.map((sug: string, index: number) => (
-                      <SuggestionItem key={index} text={sug} index={index} />
+                    content.suggestions.map((item: FeedbackItem, index: number) => (
+                      <SuggestionItem key={index} text={fbText(item)} index={index} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -753,7 +786,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               </CardHeader>
               <CardContent className="space-y-4">
                 {performance?.criteria?.map((c: any, index: number) => (
-                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} delay={index * 0.1} />
+                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
                 ))}
               </CardContent>
             </Card>
@@ -886,8 +919,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {performance?.strengths?.length > 0 ? (
-                    performance.strengths.map((str: string, index: number) => (
-                      <PointItem key={index} type="success" text={str} />
+                    performance.strengths.map((item: FeedbackItem, index: number) => (
+                      <PointItem key={index} type="success" text={fbText(item)} evidence={fbEvidence(item)} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -902,8 +935,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
               <CardContent>
                 <ul className="space-y-2.5">
                   {performance?.suggestions?.length > 0 ? (
-                    performance.suggestions.map((sug: string, index: number) => (
-                      <SuggestionItem key={index} text={sug} index={index} />
+                    performance.suggestions.map((item: FeedbackItem, index: number) => (
+                      <SuggestionItem key={index} text={fbText(item)} index={index} />
                     ))
                   ) : (
                     <span className="text-sm text-gray-500">Không có dữ liệu</span>
@@ -928,7 +961,58 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           )}
         </TabsContent>
 
+        {/* ══ 4. PHẢN BIỆN / Q&A ═══════════════════════════════════════════ */}
+        <TabsContent value="qa" className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-purple-600" />
+                {modeCopy.qaTitle}
+              </CardTitle>
+              <CardDescription>
+                AI đánh giá mức độ tài liệu sẵn sàng cho câu hỏi phản biện – trọng số {modeCopy.weights[3]}.
+                Điểm Q&A: <span className="font-semibold text-purple-600">{qaScore}/100</span>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {qa?.criteria?.length > 0 ? (
+                qa.criteria.map((c: any, index: number) => (
+                  <ScoreBar key={index} label={c.name} sublabel={c.sublabel} score={c.score} note={c.reasoning} delay={index * 0.1} />
+                ))
+              ) : (
+                <p className="text-sm text-gray-500">
+                  Phân tích này chưa có chi tiết tiêu chí phản biện. Hãy chạy lại phân tích tài liệu ở trang Tải lên để xem breakdown.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-purple-50 to-pink-50 border-purple-100">
+            <CardContent className="pt-6">
+              <div className="flex items-start gap-3">
+                <MessageSquare className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-gray-800 mb-1">Đây là điểm phản biện ước lượng từ tài liệu.</p>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    Điểm "Phản biện" thực tế đến từ việc bạn luyện Q&A. Bấm "Luyện Q&A" để AI đặt câu hỏi và chấm câu trả lời của bạn.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
       </Tabs>
+
+      {/* Self-audit của AI (kín đáo, minh bạch) */}
+      {selfCheck && (
+        <details className="mt-6 rounded-xl border border-gray-100 bg-gray-50/60 px-4 py-3">
+          <summary className="cursor-pointer text-xs font-medium text-gray-500 select-none">
+            AI tự kiểm tra (self-check)
+          </summary>
+          <p className="mt-2 text-xs text-gray-500 leading-relaxed whitespace-pre-line">{selfCheck}</p>
+        </details>
+      )}
 
       {/* Actions */}
       <div className="flex justify-between mt-6">

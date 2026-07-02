@@ -10,6 +10,8 @@ import { DocumentModel } from '../models/Document';
 import { parsePagination } from '../utils/pagination';
 import { getSubjectContext, getSubjectLabel } from '../config/subjects.config';
 import { completedQAFilter } from '../utils/qaFilters';
+import { CREDIT_COSTS } from '../config/credits.config';
+import * as creditService from '../services/credit.service';
 
 async function findUserDocument(userId: string, documentId?: string) {
   if (documentId) {
@@ -22,9 +24,13 @@ async function findUserDocument(userId: string, documentId?: string) {
 }
 
 export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { count = 5, difficulty = 'mixed', documentId, sessionId, majorId, subjectId } = req.body;
+  const rawCount = Number(req.body.count);
+  const count = Number.isFinite(rawCount) ? Math.min(Math.max(1, rawCount), 20) : 5;
+  const { difficulty = 'mixed', documentId, sessionId, majorId, subjectId } = req.body;
+  // Ngôn ngữ feedback + câu hỏi chọn theo từng lần; mặc định tiếng Việt.
+  const language: 'vi' | 'en' = req.body?.language === 'en' ? 'en' : 'vi';
 
-  const doc = await findUserDocument(req.user._id, documentId);
+  const doc = await findUserDocument(String(req.user!._id), documentId);
   if (!doc) throw ApiError.badRequest('Vui long tai len tai lieu truoc khi luyen Q&A');
 
   // Q&A được tách theo buổi: tài liệu phải thuộc đúng buổi được yêu cầu.
@@ -32,73 +38,117 @@ export const generateQuestions = asyncHandler(async (req: AuthRequest, res: Resp
     throw ApiError.badRequest('Tai lieu khong thuoc buoi luyen tap nay');
   }
 
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.GENERATE_QA);
+
   // Lấy AnalysisResult mới nhất của doc này (nếu có) để target các điểm yếu.
-  const latestAnalysis = await AnalysisResult.findOne({ userId: req.user._id, documentId: doc._id })
+  const latestAnalysis = await AnalysisResult.findOne({ userId: req.user!._id, documentId: doc._id })
     .sort({ createdAt: -1 })
     .lean();
 
   const subjectContext = getSubjectContext(majorId, subjectId);
   const subjectLabel = getSubjectLabel(majorId, subjectId);
 
-  const questions = await AIService.generateQuestions(
-    doc,
-    count,
-    difficulty,
-    req.user.presentationMode || 'thesis_defense',
-    latestAnalysis,
-    subjectContext,
-  );
+  // Reserve credit NGUYÊN TỬ trước khi gọi AI — chặn double-spend khi 2 request song song.
+  const isAdmin = !!req.user!.isAdmin;
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.GENERATE_QA, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.GENERATE_QA}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
 
-  const session = await QASession.create({
-    userId: req.user._id,
-    documentId: doc._id,
-    ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
-    questions,
-    totalQuestions: questions.length,
-    averageScore: 0,
-    excellentCount: 0,
-    ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
-  });
+  let session;
+  try {
+    const questions = await AIService.generateQuestions(
+      doc,
+      count,
+      difficulty,
+      req.user!.presentationMode || 'thesis_defense',
+      latestAnalysis,
+      subjectContext,
+      language,
+    );
+    if (questions.length === 0) throw ApiError.internal('Khong sinh duoc cau hoi cho buoi luyen Q&A');
 
-  res.status(201).json({ success: true, data: session });
+    session = await QASession.create({
+      userId: req.user!._id,
+      documentId: doc._id,
+      ...(doc.sessionId ? { sessionId: doc.sessionId } : {}),
+      language,
+      questions,
+      totalQuestions: questions.length,
+      averageScore: 0,
+      excellentCount: 0,
+      ...(subjectContext ? { majorId, subjectId, subjectLabel } : {}),
+    });
+  } catch (err) {
+    // AI/lưu thất bại sau khi đã reserve → hoàn lại credit.
+    await creditService.refund(req.user!._id, CREDIT_COSTS.GENERATE_QA, isAdmin);
+    throw err;
+  }
+
+  res.status(201).json({ success: true, data: { ...session.toObject(), creditsRemaining: reservation.balance } });
 });
 
 export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { questionIndex, answer } = req.body;
   const sessionId = req.params.id;
 
-  const session = await QASession.findOne({ _id: sessionId, userId: req.user._id });
+  const session = await QASession.findOne({ _id: sessionId, userId: req.user!._id });
   if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
+
+  // Phien bao ve thu cham bang giong noi qua /qa/defense — khong nhan cau tra loi go tay.
+  if (session.sessionKind === 'mock_defense') {
+    throw ApiError.badRequest('Phien nay la buoi bao ve thu - khong ho tro tra loi go tay');
+  }
+
   if (questionIndex >= session.questions.length) throw ApiError.badRequest('Cau hoi khong hop le');
 
   const question = session.questions[questionIndex];
   const doc = session.documentId
-    ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user._id })
-    : await DocumentModel.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
-  const grading = await AIService.gradeAnswer(question, answer, doc);
+    ? await DocumentModel.findOne({ _id: session.documentId, userId: req.user!._id })
+    : await DocumentModel.findOne({ userId: req.user!._id }).sort({ createdAt: -1 });
+  const grading = await AIService.gradeAnswer(question, answer, doc, session.language || 'vi');
 
-  session.questions[questionIndex].userAnswer = answer;
-  session.questions[questionIndex].aiScore = grading.aiScore;
-  session.questions[questionIndex].criteria = grading.criteria;
-  session.questions[questionIndex].aiFeedback = grading.aiFeedback;
-  session.questions[questionIndex].betterAnswer = grading.betterAnswer;
-
-  const answeredQuestions = session.questions.filter((q) => q.userAnswer !== '');
-  session.averageScore = parseFloat(
-    (answeredQuestions.reduce((sum, q) => sum + q.aiScore, 0) / answeredQuestions.length).toFixed(1)
+  // Ghi kết quả NGUYÊN TỬ cho đúng câu này. Tránh lost-update khi nhiều câu được
+  // trả lời song song: `session.save()` cũ ghi đè cả document → mất câu của request
+  // chạy đồng thời. (mirror defense.controller.submitDefenseAnswer.)
+  await QASession.updateOne(
+    { _id: session._id },
+    {
+      $set: {
+        [`questions.${questionIndex}.userAnswer`]: answer,
+        [`questions.${questionIndex}.aiScore`]: grading.aiScore,
+        [`questions.${questionIndex}.criteria`]: grading.criteria,
+        [`questions.${questionIndex}.aiFeedback`]: grading.aiFeedback,
+        [`questions.${questionIndex}.betterAnswer`]: grading.betterAnswer,
+      },
+    },
   );
-  session.answeredCount = answeredQuestions.length;
-  session.excellentCount = answeredQuestions.filter((q) => q.aiScore >= 8).length;
 
-  await session.save();
+  // Tính lại thống kê từ bản mới nhất (không dựa snapshot cũ trong RAM).
+  const fresh = await QASession.findById(session._id);
+  const answeredQuestions = (fresh?.questions || []).filter((q) => q.userAnswer !== '');
+  let averageScore = 0;
+  let excellentCount = 0;
+  if (fresh) {
+    averageScore = parseFloat(
+      (answeredQuestions.reduce((sum, q) => sum + q.aiScore, 0) / Math.max(answeredQuestions.length, 1)).toFixed(1)
+    );
+    excellentCount = answeredQuestions.filter((q) => q.aiScore >= 8).length;
+    fresh.averageScore = averageScore;
+    fresh.answeredCount = answeredQuestions.length;
+    fresh.excellentCount = excellentCount;
+    await fresh.save();
 
-  if (answeredQuestions.length === session.totalQuestions) {
-    await Activity.create({
-      userId: req.user._id,
-      action: 'Hoan thanh bai luyen Q&A',
-      detail: `Diem: ${session.averageScore}/10 - ${session.excellentCount}/${session.totalQuestions} cau xuat sac`,
-      type: 'qa',
-    });
+    if (answeredQuestions.length === fresh.totalQuestions) {
+      await Activity.create({
+        userId: req.user!._id,
+        action: 'Hoan thanh bai luyen Q&A',
+        detail: `Diem: ${averageScore}/10 - ${excellentCount}/${fresh.totalQuestions} cau xuat sac`,
+        type: 'qa',
+      });
+    }
   }
 
   res.json({
@@ -106,10 +156,10 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
     data: {
       grading,
       sessionStats: {
-        averageScore: session.averageScore,
+        averageScore,
         answeredCount: answeredQuestions.length,
-        totalQuestions: session.totalQuestions,
-        excellentCount: session.excellentCount,
+        totalQuestions: fresh?.totalQuestions ?? session.totalQuestions,
+        excellentCount,
       },
     },
   });
@@ -118,7 +168,8 @@ export const submitAnswer = asyncHandler(async (req: AuthRequest, res: Response)
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { limit, offset } = parsePagination(req);
   const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : undefined;
-  const filter: Record<string, unknown> = { userId: req.user._id };
+  // QA Simulator chi hien thi phien go tay — phien mock_defense co trang bao cao rieng.
+  const filter: Record<string, unknown> = { userId: req.user!._id, sessionKind: { $ne: 'mock_defense' } };
   if (sessionId) filter.sessionId = sessionId;
 
   const sessions = await QASession.find(filter)
@@ -133,7 +184,7 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
 });
 
 export const getSession = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const session = await QASession.findOne({ _id: req.params.id, userId: req.user._id })
+  const session = await QASession.findOne({ _id: req.params.id, userId: req.user!._id })
     .populate('documentId', 'name type')
     .lean();
   if (!session) throw ApiError.notFound('Phien Q&A khong ton tai');
@@ -144,7 +195,7 @@ export const getSession = asyncHandler(async (req: AuthRequest, res: Response) =
 // Per-document "Phản biện" (rebuttal) score = avg of completed Q&A sessions practiced
 // on that document. Returns rebuttalScore=0 / hasPractice=false when none exist yet.
 export const getDocumentQAScore = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
   const documentId = req.params.id;
 
   const completed = await QASession.find(completedQAFilter(userId, documentId))

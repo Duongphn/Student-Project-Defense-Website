@@ -33,6 +33,12 @@ export function trackError(statusCode: number, message: string, endpoint: string
   }
 }
 
+// Escape regex metacharacters so a user-supplied search term is matched
+// literally — chống ReDoS (vd "(a+)+$") và tránh match ngoài ý muốn.
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 type Period = 'today' | 'week' | 'month' | 'all';
 
 function getPeriodStart(period: Period): Date | null {
@@ -106,10 +112,11 @@ export class AdminService {
     const filter: any = { isAdmin: { $ne: true } };
 
     if (search) {
+      const safe = escapeRegExp(search);
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { university: { $regex: search, $options: 'i' } },
+        { name: { $regex: safe, $options: 'i' } },
+        { email: { $regex: safe, $options: 'i' } },
+        { university: { $regex: safe, $options: 'i' } },
       ];
     }
     if (status === 'active') filter.isLocked = { $ne: true };
@@ -152,7 +159,7 @@ export class AdminService {
 
   static async getUserById(userId: string) {
     const [user, docCount, analysisCount, qaCount] = await Promise.all([
-      User.findById(userId).select('-password -refreshTokens'),
+      User.findOne({ _id: userId, isAdmin: { $ne: true } }).select('-password -refreshTokens'),
       DocumentModel.countDocuments({ userId }),
       AnalysisResult.countDocuments({ userId }),
       QASession.countDocuments({ userId }),
@@ -180,9 +187,15 @@ export class AdminService {
     if (userId === requestingAdminId) {
       throw new Error('Admin không thể tự khoá tài khoản của mình');
     }
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { isLocked: locked },
+    // Khi khoá: thu hồi mọi refresh token và bump tokenVersion để vô hiệu hoá
+    // toàn bộ access token đã phát hành — mirror cách resetPassword/logout revoke.
+    const update: any = locked
+      ? { $set: { isLocked: true, refreshTokens: [] }, $inc: { tokenVersion: 1 } }
+      : { $set: { isLocked: false } };
+    // Exclude admins: locking another admin is not allowed. No match → null.
+    const user = await User.findOneAndUpdate(
+      { _id: userId, isAdmin: { $ne: true } },
+      update,
       { new: true }
     ).select('_id name email isLocked');
     if (!user) return null;

@@ -14,107 +14,175 @@ export type PresentationMode = keyof typeof QA_CATEGORIES;
 
 const criterionSchema = {
   type: Type.OBJECT,
-  required: ['name', 'score'],
+  required: ['key', 'evidence', 'reasoning', 'score'],
   properties: {
-    name: { type: Type.STRING },
-    score: { type: Type.NUMBER, description: '0-10 integer scale' },
-    sublabel: { type: Type.STRING },
-    level: { type: Type.STRING, enum: ['Excellent', 'Good', 'Average', 'Weak'] },
-    note: { type: Type.STRING },
+    key: { type: Type.STRING, description: 'Must match a rubric criterion key' },
+    evidence: { type: Type.STRING, description: 'Concrete evidence from the document; if missing write "Tài liệu không đề cập".' },
+    reasoning: { type: Type.STRING, description: 'Why this score, referencing the closest anchor descriptor.' },
+    score: { type: Type.NUMBER, description: '0-10 integer' },
+  },
+};
+
+const feedbackPointSchema = {
+  type: Type.OBJECT,
+  required: ['point'],
+  properties: {
+    point: { type: Type.STRING },
+    evidence: { type: Type.STRING, description: 'Evidence/anchor in the document for this point' },
   },
 };
 
 export const analysisResponseSchema = {
   type: Type.OBJECT,
-  required: ['overallScore', 'report', 'content', 'performance'],
+  required: ['report', 'content', 'performance'],
   properties: {
-    overallScore: { type: Type.NUMBER, description: '0-10 scale, weighted average across sections' },
     report: {
       type: Type.OBJECT,
       properties: {
-        score: { type: Type.NUMBER, description: '0-100 weighted section score' },
         criteria: { type: Type.ARRAY, items: criterionSchema },
-        strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
-        improvements: { type: Type.ARRAY, items: { type: Type.STRING } },
-        suggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        strengths: { type: Type.ARRAY, items: feedbackPointSchema },
+        improvements: { type: Type.ARRAY, items: feedbackPointSchema },
+        suggestions: { type: Type.ARRAY, items: feedbackPointSchema },
       },
     },
     content: {
       type: Type.OBJECT,
       properties: {
-        score: { type: Type.NUMBER, description: '0-100' },
         criteria: { type: Type.ARRAY, items: criterionSchema },
-        strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
-        suggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        strengths: { type: Type.ARRAY, items: feedbackPointSchema },
+        suggestions: { type: Type.ARRAY, items: feedbackPointSchema },
       },
     },
     performance: {
       type: Type.OBJECT,
       properties: {
-        score: { type: Type.NUMBER, description: '0-100, or omit if no video uploaded (will be skipped)' },
-        skipped: { type: Type.BOOLEAN, description: 'true if no video evidence available' },
         criteria: { type: Type.ARRAY, items: criterionSchema },
         metrics: {
           type: Type.OBJECT,
           properties: {
-            speakingSpeed: { type: Type.STRING },
-            pauseRate: { type: Type.STRING },
-            fillerWords: { type: Type.STRING },
-            pronunciation: { type: Type.STRING },
-            bodyLanguage: { type: Type.STRING },
-            voiceVariation: { type: Type.STRING },
-            eyeContact: { type: Type.STRING },
-            facePresence: { type: Type.STRING },
-            lightingQuality: { type: Type.STRING },
-            gestureLevel: { type: Type.STRING },
+            speakingSpeed: { type: Type.STRING }, pauseRate: { type: Type.STRING },
+            fillerWords: { type: Type.STRING }, pronunciation: { type: Type.STRING },
+            bodyLanguage: { type: Type.STRING }, voiceVariation: { type: Type.STRING },
+            eyeContact: { type: Type.STRING }, facePresence: { type: Type.STRING },
+            lightingQuality: { type: Type.STRING }, gestureLevel: { type: Type.STRING },
             attentionConsistency: { type: Type.STRING },
           },
         },
-        strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
-        suggestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        strengths: { type: Type.ARRAY, items: feedbackPointSchema },
+        suggestions: { type: Type.ARRAY, items: feedbackPointSchema },
         overallComment: { type: Type.STRING },
       },
     },
-    qaScore: { type: Type.NUMBER, description: '0-100, AI estimate of Q&A defense readiness' },
+    qa: {
+      type: Type.OBJECT,
+      properties: {
+        criteria: { type: Type.ARRAY, items: criterionSchema },
+      },
+    },
+    selfCheck: { type: Type.STRING, description: 'Self-audit: are all scores 0-10? is evidence real? were missing parts penalised?' },
   },
 };
 
 export function buildQuestionListSchema(mode: PresentationMode) {
+  const properties: any = {
+    quote: { type: Type.STRING, description: 'Exact verbatim quote from the document' },
+    question: { type: Type.STRING },
+    difficulty: { type: Type.STRING, enum: ['easy', 'medium', 'hard'] },
+    category: { type: Type.STRING, enum: [...QA_CATEGORIES[mode]] },
+  };
+  if (mode === 'class_presentation') {
+    properties.asker = { type: Type.STRING, enum: ['Giảng viên', 'Bạn cùng lớp'] };
+  }
   return {
     type: Type.ARRAY,
-    items: {
-      type: Type.OBJECT,
-      required: ['question', 'difficulty', 'category'],
-      properties: {
-        quote: { type: Type.STRING, description: 'Exact verbatim quote from the document' },
-        question: { type: Type.STRING },
-        difficulty: { type: Type.STRING, enum: ['easy', 'medium', 'hard'] },
-        category: { type: Type.STRING, enum: [...QA_CATEGORIES[mode]] },
-      },
-    },
+    items: { type: Type.OBJECT, required: ['question', 'difficulty', 'category'], properties },
   };
 }
 
+// Câu hỏi luyện nói tiếng Anh theo CHỦ ĐỀ (không có tài liệu → không có quote).
+// Dùng categories của class_presentation để đồng bộ với follow-up engine.
+export const speakingQuestionListSchema = {
+  type: Type.ARRAY,
+  items: {
+    type: Type.OBJECT,
+    required: ['question', 'difficulty', 'category'],
+    properties: {
+      question: { type: Type.STRING },
+      difficulty: { type: Type.STRING, enum: ['easy', 'medium', 'hard'] },
+      category: { type: Type.STRING, enum: [...QA_CATEGORIES.class_presentation] },
+    },
+  },
+};
+
+// Single follow-up question (Mock Defense multi-turn). class_presentation categories.
+export const followUpQuestionSchema = {
+  type: Type.OBJECT,
+  required: ['question', 'difficulty', 'category'],
+  properties: {
+    quote: { type: Type.STRING, description: 'Exact verbatim quote from the document (>= 8 words)' },
+    question: { type: Type.STRING },
+    difficulty: { type: Type.STRING, enum: ['easy', 'medium', 'hard'] },
+    category: { type: Type.STRING, enum: [...QA_CATEGORIES.class_presentation] },
+  },
+};
+
 export const gradeAnswerResponseSchema = {
   type: Type.OBJECT,
-  required: ['aiScore', 'criteria', 'aiFeedback', 'betterAnswer'],
+  required: ['criteria', 'aiFeedback', 'betterAnswer'],
   properties: {
-    aiScore: { type: Type.NUMBER, description: '0-10 overall score' },
     criteria: {
       type: Type.ARRAY,
       items: {
         type: Type.OBJECT,
-        required: ['key', 'label', 'score'],
+        required: ['key', 'score'],
         properties: {
           key: { type: Type.STRING, enum: ['relevance', 'depth', 'clarity', 'evidence'] },
-          label: { type: Type.STRING },
-          sublabel: { type: Type.STRING },
-          score: { type: Type.NUMBER, description: '0-100' },
+          evidence: { type: Type.STRING },
+          reasoning: { type: Type.STRING },
+          score: { type: Type.NUMBER, description: '0-10' },
         },
       },
     },
     aiFeedback: { type: Type.STRING },
     betterAnswer: { type: Type.STRING },
+  },
+};
+
+// ── Spoken answer (Mock Defense) responseSchema ───────────────────────────────
+
+export const spokenAnswerResponseSchema = {
+  type: Type.OBJECT,
+  required: ['transcript', 'criteria', 'aiFeedback', 'betterAnswer', 'delivery'],
+  properties: {
+    transcript: {
+      type: Type.STRING,
+      description: 'Verbatim transcript of the student audio. KEEP filler words and hesitations (ơ, à, ừm, uh, um...).',
+    },
+    criteria: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        required: ['key', 'score'],
+        properties: {
+          key: { type: Type.STRING, enum: ['relevance', 'depth', 'clarity', 'evidence'] },
+          evidence: { type: Type.STRING },
+          reasoning: { type: Type.STRING },
+          score: { type: Type.NUMBER, description: '0-10' },
+        },
+      },
+    },
+    aiFeedback: { type: Type.STRING },
+    betterAnswer: { type: Type.STRING },
+    delivery: {
+      type: Type.OBJECT,
+      required: ['fillerWords', 'pace', 'lengthAssessment', 'confidence'],
+      properties: {
+        fillerWords: { type: Type.STRING, description: 'Số lần + ví dụ từ đệm, vd "5 lần (ơ, à, ừm)". Nếu không có: "Không đáng kể".' },
+        pace: { type: Type.STRING, description: 'Nhận xét tốc độ nói (quá nhanh/chậm/vừa, ước lượng WPM).' },
+        lengthAssessment: { type: Type.STRING, description: 'Quá ngắn / vừa đủ / dài dòng — kèm lý do.' },
+        confidence: { type: Type.STRING, description: 'Mức độ tự tin cảm nhận từ giọng nói (ngập ngừng, dứt khoát...).' },
+      },
+    },
   },
 };
 
@@ -155,39 +223,31 @@ export const englishSetResponseSchema = {
 
 // ── Zod schemas dùng để validate sau parse (safety net) ────────────────────────
 
+const zFeedbackPoint = z.object({ point: z.string(), evidence: z.string().optional().default('') });
+
 const zCriterion = z.object({
-  name: z.string(),
+  key: z.string(),
+  evidence: z.string().optional().default(''),
+  reasoning: z.string().optional().default(''),
   score: z.coerce.number(),
-  sublabel: z.string().optional(),
-  level: z.string().optional(),
-  note: z.string().optional(),
+});
+
+const zSection = z.object({
+  criteria: z.array(zCriterion).default([]),
+  strengths: z.array(zFeedbackPoint).default([]),
+  improvements: z.array(zFeedbackPoint).default([]),
+  suggestions: z.array(zFeedbackPoint).default([]),
 });
 
 export const zAnalysis = z.object({
-  overallScore: z.coerce.number(),
-  report: z.object({
-    score: z.coerce.number(),
-    criteria: z.array(zCriterion).default([]),
-    strengths: z.array(z.string()).default([]),
-    improvements: z.array(z.string()).default([]),
-    suggestions: z.array(z.string()).default([]),
-  }),
-  content: z.object({
-    score: z.coerce.number(),
-    criteria: z.array(zCriterion).default([]),
-    strengths: z.array(z.string()).default([]),
-    suggestions: z.array(z.string()).default([]),
-  }),
-  performance: z.object({
-    score: z.coerce.number().nullable().optional(),
-    skipped: z.boolean().optional(),
-    criteria: z.array(zCriterion).default([]),
+  report: zSection,
+  content: zSection,
+  performance: zSection.extend({
     metrics: z.record(z.string(), z.string()).default({}),
-    strengths: z.array(z.string()).default([]),
-    suggestions: z.array(z.string()).default([]),
     overallComment: z.string().default(''),
   }),
-  qaScore: z.coerce.number().default(0),
+  qa: z.object({ criteria: z.array(zCriterion).default([]) }).optional().default({ criteria: [] }),
+  selfCheck: z.string().optional().default(''),
 });
 
 export const zQuestionList = z.array(
@@ -196,23 +256,48 @@ export const zQuestionList = z.array(
     question: z.string(),
     difficulty: z.enum(['easy', 'medium', 'hard']),
     category: z.string(),
+    asker: z.enum(['Giảng viên', 'Bạn cùng lớp']).optional(),
   })
 );
 
+export const zSpeakingQuestionList = z.array(
+  z.object({
+    question: z.string(),
+    difficulty: z.enum(['easy', 'medium', 'hard']),
+    category: z.string(),
+  })
+);
+
+export const zFollowUpQuestion = z.object({
+  quote: z.string().optional().default(''),
+  question: z.string(),
+  difficulty: z.enum(['easy', 'medium', 'hard']),
+  category: z.string(),
+});
+
 export const zGradeAnswer = z.object({
-  aiScore: z.coerce.number(),
   criteria: z
-    .array(
-      z.object({
-        key: z.string(),
-        label: z.string(),
-        sublabel: z.string().optional().default(''),
-        score: z.coerce.number(),
-      })
-    )
+    .array(z.object({
+      key: z.string(),
+      evidence: z.string().optional().default(''),
+      reasoning: z.string().optional().default(''),
+      score: z.coerce.number(),
+    }))
     .default([]),
   aiFeedback: z.string().default(''),
   betterAnswer: z.string().default(''),
+});
+
+export const zSpokenAnswer = zGradeAnswer.extend({
+  transcript: z.string().default(''),
+  delivery: z
+    .object({
+      fillerWords: z.string().default(''),
+      pace: z.string().default(''),
+      lengthAssessment: z.string().default(''),
+      confidence: z.string().default(''),
+    })
+    .default({ fillerWords: '', pace: '', lengthAssessment: '', confidence: '' }),
 });
 
 export const zEnglishSet = z.object({

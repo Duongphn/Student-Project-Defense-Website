@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { adminAPI } from '@/services/api';
 import { TimePeriod } from './AdminLayout';
+import { Reveal } from '@/app/lib/motion';
 
 interface Props { period: TimePeriod }
 
@@ -47,12 +48,12 @@ export function AdminDocumentsPage({ period }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {/* Stat cards */}
-      <div className="grid grid-cols-4 gap-3">
+      <Reveal preset="stagger" childSelector="> *" deps={[data]} className="grid grid-cols-4 gap-3">
         <StatCard label="TỔNG TÀI LIỆU" value={data.totalDocuments.toLocaleString()} sub={`+${data.uploadedInPeriod} trong kỳ`} color="#6366f1" />
         <StatCard label="ĐÃ PHÂN TÍCH AI" value={data.analyses.success.toLocaleString()} sub={`${data.analyses.analysisRate}% tổng tài liệu`} color="#ec4899" />
         <StatCard label="ĐANG XỬ LÝ / CHỜ" value={data.analyses.pending.toLocaleString()} sub={`${data.analyses.failed} lỗi`} color="#f59e0b" />
         <StatCard label="TỶ LỆ THÀNH CÔNG" value={`${data.analyses.analysisRate}%`} sub="documents đã chạy AI xong" color="#22c55e" />
-      </div>
+      </Reveal>
 
       {/* Charts row */}
       <div className="grid grid-cols-3 gap-3">
@@ -114,7 +115,7 @@ export function AdminDocumentsPage({ period }: Props) {
       </div>
 
       {/* Recent uploads table */}
-      <div className="tc-glass rounded-2xl overflow-hidden">
+      <Reveal preset="fadeUp" deps={[data]} className="tc-glass rounded-2xl overflow-hidden">
         <div
           className="tc-glass-2 grid text-xs font-semibold uppercase px-4 py-2.5"
           style={{ gridTemplateColumns: '3fr 2fr 1fr 1fr 1.5fr', color: '#475569', letterSpacing: '0.05em' }}
@@ -145,7 +146,7 @@ export function AdminDocumentsPage({ period }: Props) {
             </span>
           </div>
         ))}
-      </div>
+      </Reveal>
     </div>
   );
 }

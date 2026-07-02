@@ -11,20 +11,20 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { completedQAFilter } from '../utils/qaFilters';
 import { presentScoreFromAnalysis, verdictBand } from '../utils/scoreUtils';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
+import { buildCombinedReport } from '../utils/sessionAggregate';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
-const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((s, x) => s + x, 0) / xs.length) : 0);
 
-// Latest analysis (present score 0-10 + when) per documentId for the given docs.
+// Latest full AnalysisResult per documentId (newest first) for the given docs.
 async function latestAnalysisByDoc(userId: any, docIds: any[]) {
-  const map = new Map<string, { present: number; analyzedAt: Date }>();
+  const map = new Map<string, any>();
   if (docIds.length === 0) return map;
   const analyses = await AnalysisResult.find({ userId, documentId: { $in: docIds } })
     .sort({ createdAt: -1 })
     .lean();
   for (const a of analyses) {
     const key = String(a.documentId);
-    if (!map.has(key)) map.set(key, { present: presentScoreFromAnalysis(a), analyzedAt: a.createdAt });
+    if (!map.has(key)) map.set(key, a);
   }
   return map;
 }
@@ -32,7 +32,7 @@ async function latestAnalysisByDoc(userId: any, docIds: any[]) {
 // Build the active-file list + per-slot version history for one session's documents.
 function buildFiles(
   sessionDocs: any[],
-  presentByDoc: Map<string, { present: number; analyzedAt: Date }>,
+  analysisByDoc: Map<string, any>,
 ) {
   const byId = new Map(sessionDocs.map((d) => [String(d._id), d]));
   const superseded = new Set(
@@ -41,15 +41,15 @@ function buildFiles(
   const active = sessionDocs.filter((d) => !superseded.has(String(d._id)));
 
   const fileOf = (d: any) => {
-    const p = presentByDoc.get(String(d._id));
+    const a = analysisByDoc.get(String(d._id));
     return {
       documentId: String(d._id),
       name: d.name,
       type: d.type,
       status: d.status,
       score: typeof d.score === 'number' ? d.score : null, // 0-100 doc score
-      present: p ? p.present : 0, // 0-10
-      analyzedAt: p ? p.analyzedAt : null,
+      present: a ? presentScoreFromAnalysis(a) : 0, // 0-10
+      analyzedAt: a ? a.createdAt : null,
       uploadedAt: d.createdAt,
     };
   };
@@ -68,15 +68,19 @@ function buildFiles(
   });
 }
 
-function summarize(files: ReturnType<typeof buildFiles>, reb?: { avg: number; count: number }) {
-  const presentVals = files.map((f) => f.present).filter((v) => v > 0);
-  const presentAvg = avg(presentVals);
+function summarize(
+  files: ReturnType<typeof buildFiles>,
+  combinedPresent: number,
+  reb?: { avg: number; count: number },
+) {
+  const analyzedCount = files.filter((f) => f.present > 0).length;
+  const presentAvg = round1(combinedPresent);
   const hasQAPractice = !!reb && reb.count > 0;
   const rebuttalAvg = hasQAPractice ? reb!.avg : 0;
   const overall = hasQAPractice ? round1((presentAvg + rebuttalAvg) / 2) : presentAvg;
   return {
     fileCount: files.length,
-    analyzedCount: presentVals.length,
+    analyzedCount,
     present: presentAvg,
     rebuttal: rebuttalAvg,
     hasQAPractice,
@@ -88,13 +92,13 @@ function summarize(files: ReturnType<typeof buildFiles>, reb?: { avg: number; co
 export const createSession = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { type, title } = req.body || {};
   const session = await PracticeSession.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     type: type === 'class_presentation' ? 'class_presentation' : 'thesis_defense',
     title: (title && String(title).trim()) || 'Buổi luyện tập',
   });
 
   await Activity.create({
-    userId: req.user._id,
+    userId: req.user!._id,
     action: `Tao buoi luyen tap "${session.title}"`,
     detail: session.type === 'thesis_defense' ? 'Bao ve do an' : 'Thuyet trinh tren lop',
     type: 'upload',
@@ -104,7 +108,7 @@ export const createSession = asyncHandler(async (req: AuthRequest, res: Response
 });
 
 export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
   const sessions = await PracticeSession.find({ userId }).sort({ updatedAt: -1 }).lean();
   if (sessions.length === 0) {
     res.json({ success: true, data: [] });
@@ -115,7 +119,7 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
   const docs = await DocumentModel.find({ userId, sessionId: { $in: sessionIds } })
     .sort({ createdAt: 1 })
     .lean();
-  const presentByDoc = await latestAnalysisByDoc(userId, docs.map((d) => d._id));
+  const analysisByDoc = await latestAnalysisByDoc(userId, docs.map((d) => d._id));
 
   const rebRows = await QASession.aggregate<{ _id: any; avg: number; count: number }>([
     { $match: { ...completedQAFilter(userId), sessionId: { $in: sessionIds } } },
@@ -131,8 +135,9 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
   });
 
   const data = sessions.map((s) => {
-    const files = buildFiles(docsBySession.get(String(s._id)) || [], presentByDoc);
-    const summary = summarize(files, rebBySession.get(String(s._id)));
+    const files = buildFiles(docsBySession.get(String(s._id)) || [], analysisByDoc);
+    const combined = buildCombinedReport(files, analysisByDoc);
+    const summary = summarize(files, combined.present, rebBySession.get(String(s._id)));
     return {
       _id: s._id,
       type: s.type,
@@ -147,13 +152,14 @@ export const getSessions = asyncHandler(async (req: AuthRequest, res: Response) 
 });
 
 export const getSessionDetail = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
   const session = await PracticeSession.findOne({ _id: req.params.id, userId }).lean();
   if (!session) throw ApiError.notFound('Buoi luyen tap khong ton tai');
 
   const docs = await DocumentModel.find({ userId, sessionId: session._id }).sort({ createdAt: 1 }).lean();
-  const presentByDoc = await latestAnalysisByDoc(userId, docs.map((d) => d._id));
-  const files = buildFiles(docs, presentByDoc);
+  const analysisByDoc = await latestAnalysisByDoc(userId, docs.map((d) => d._id));
+  const files = buildFiles(docs, analysisByDoc);
+  const combined = buildCombinedReport(files, analysisByDoc);
 
   const completed = await QASession.find({ ...completedQAFilter(userId), sessionId: session._id })
     .select('averageScore createdAt')
@@ -161,7 +167,7 @@ export const getSessionDetail = asyncHandler(async (req: AuthRequest, res: Respo
   const reb = completed.length
     ? { avg: round1(completed.reduce((s, c) => s + (c.averageScore || 0), 0) / completed.length), count: completed.length }
     : undefined;
-  const summary = summarize(files, reb);
+  const summary = summarize(files, combined.present, reb);
 
   // Session-level present-over-time (each analyzed version, oldest first).
   const timeline = files
@@ -182,25 +188,29 @@ export const getSessionDetail = asyncHandler(async (req: AuthRequest, res: Respo
       lastPracticedAt: completed.length ? completed[completed.length - 1].createdAt : null,
       files,
       scoreHistory: timeline,
+      combined,
     },
   });
 });
 
 export const deleteSession = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const userId = req.user._id;
+  const userId = req.user!._id;
   const session = await PracticeSession.findOne({ _id: req.params.id, userId });
   if (!session) throw ApiError.notFound('Buoi luyen tap khong ton tai');
 
   const docs = await DocumentModel.find({ userId, sessionId: session._id });
   const docIds = docs.map((d) => d._id);
 
-  // Remove physical files (best-effort), then analyses, QA, docs, and the session.
-  for (const d of docs) {
-    try {
-      const p = resolveUploadedFilePath(d.fileUrl);
-      if (fs.existsSync(p)) fs.unlinkSync(p);
-    } catch { /* ignore */ }
-  }
+  // Remove physical files (best-effort, async để không chặn event loop), then
+  // analyses, QA, docs, and the session.
+  await Promise.all(
+    docs.map(async (d) => {
+      try {
+        const p = resolveUploadedFilePath(d.fileUrl);
+        await fs.promises.unlink(p);
+      } catch { /* file thiếu/đường dẫn không hợp lệ — bỏ qua */ }
+    })
+  );
   await AnalysisResult.deleteMany({ userId, documentId: { $in: docIds } });
   await QASession.deleteMany({ userId, sessionId: session._id });
   await DocumentModel.deleteMany({ userId, sessionId: session._id });

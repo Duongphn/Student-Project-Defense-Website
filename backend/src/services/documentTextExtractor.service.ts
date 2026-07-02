@@ -2,7 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { parseOffice } from 'officeparser';
 import { resolveUploadedFilePath } from '../utils/uploadPaths';
-const pdfParse = require('pdf-parse');
+import { logger } from '../config/logger';
+// pdf-parse v2 exports a PDFParse class (not a callable function like v1).
+const { PDFParse } = require('pdf-parse');
 
 export type ExtractedDocumentType = 'pdf' | 'pptx' | 'ppt' | 'docx' | 'txt' | 'video' | 'unsupported';
 
@@ -102,7 +104,10 @@ export class DocumentTextExtractor {
     }
 
     const result = await this.extractImpl(filePath, ext, type);
-    if (cacheKey) cacheSet(cacheKey, result);
+    // Chỉ cache khi trích xuất được text thật. Cache cả kết quả rỗng/lỗi sẽ khiến
+    // một lần parse hỏng tạm thời (PPTX/PDF lớn) "dính" suốt CACHE_TTL_MS, làm
+    // analysis/Q&A/defense trả "No content." một cách ngẫu nhiên.
+    if (cacheKey && result.plainText) cacheSet(cacheKey, result);
     return result;
   }
 
@@ -151,11 +156,16 @@ export class DocumentTextExtractor {
 
   private static async extractPdf(filePath: string): Promise<ExtractedDocumentContent> {
     const warnings: string[] = [];
+    let parser: any;
 
     try {
-      const dataBuffer = fs.readFileSync(filePath);
-      const data = await pdfParse(dataBuffer);
-      const plainText = normalizeText(data.text || '');
+      const dataBuffer = await fs.promises.readFile(filePath);
+      parser = new PDFParse({ data: dataBuffer });
+      const data = await parser.getText();
+      // v2 appends "-- N of M --" page separators to text; drop them so the AI sees
+      // only the document's own content.
+      const rawText = (data.text || '').replace(/-- \d+ of \d+ --/g, '');
+      const plainText = normalizeText(rawText);
 
       if (isTextTooShort(plainText)) {
         warnings.push('PDF có rất ít text trích xuất được. Nếu đây là PDF scan ảnh, cần OCR trước khi đánh giá chính xác.');
@@ -164,17 +174,20 @@ export class DocumentTextExtractor {
       return {
         plainText,
         sourceType: 'pdf',
-        pagesOrSlides: data.numpages || 0,
+        pagesOrSlides: data.total || 0,
         warnings,
       };
     } catch (err) {
-      console.error('Error parsing PDF', err);
+      logger.error({ err }, 'Error parsing PDF');
       return {
         plainText: '',
         sourceType: 'pdf',
         pagesOrSlides: 0,
         warnings: ['Lỗi khi đọc file PDF.'],
       };
+    } finally {
+      // Release pdf.js worker/resources held by the parser instance.
+      try { await parser?.destroy?.(); } catch { /* ignore */ }
     }
   }
 
@@ -209,7 +222,7 @@ export class DocumentTextExtractor {
         warnings,
       };
     } catch (err) {
-      console.error('Error parsing PPTX', err);
+      logger.error({ err }, 'Error parsing PPTX');
       return {
         plainText: '',
         sourceType: 'pptx',
@@ -221,7 +234,7 @@ export class DocumentTextExtractor {
 
   private static async extractTxt(filePath: string): Promise<ExtractedDocumentContent> {
     try {
-      const plainText = normalizeText(fs.readFileSync(filePath, 'utf8'));
+      const plainText = normalizeText(await fs.promises.readFile(filePath, 'utf8'));
       return {
         plainText,
         sourceType: 'txt',
@@ -229,7 +242,7 @@ export class DocumentTextExtractor {
         warnings: isTextTooShort(plainText) ? ['Dàn ý có rất ít text để phân tích.'] : [],
       };
     } catch (err) {
-      console.error('Error parsing TXT', err);
+      logger.error({ err }, 'Error parsing TXT');
       return {
         plainText: '',
         sourceType: 'txt',
@@ -263,7 +276,7 @@ export class DocumentTextExtractor {
         warnings: isTextTooShort(plainText) ? ['Dàn ý có rất ít text để phân tích.'] : [],
       };
     } catch (err) {
-      console.error('Error parsing outline document', err);
+      logger.error({ err }, 'Error parsing outline document');
       return {
         plainText: '',
         sourceType,

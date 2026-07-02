@@ -35,6 +35,8 @@ const testimonial = {
   stars: 5,
 };
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function LoginPage({
   onNavigate,
   onLoginSuccess,
@@ -45,13 +47,18 @@ export function LoginPage({
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) {
-      setError("Vui lòng điền đầy đủ thông tin");
-      return;
-    }
+    // Kiểm tra từng ô để báo lỗi ngay tại ô tương ứng (thay vì một dòng chung chung).
+    const fe: { email?: string; password?: string } = {};
+    if (!email.trim()) fe.email = "Vui lòng nhập email";
+    else if (!EMAIL_RE.test(email.trim())) fe.email = "Email không hợp lệ";
+    if (!password) fe.password = "Vui lòng nhập mật khẩu";
+    setFieldErrors(fe);
+    if (fe.email || fe.password) return;
+
     setIsLoading(true);
     setError("");
     try {
@@ -252,6 +259,8 @@ export function LoginPage({
 
             {error && (
               <motion.div
+                role="alert"
+                aria-live="assertive"
                 className="mb-5 p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm"
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
@@ -262,68 +271,72 @@ export function LoginPage({
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-2">
                   Email
                 </label>
                 <div className="relative">
                   <Mail
                     className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-gray-400"
                     size={18}
+                    aria-hidden="true"
                   />
                   <input
+                    id="login-email"
                     type="email"
+                    autoFocus
+                    autoComplete="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined })); }}
                     placeholder="email@university.edu.vn"
-                    className="w-full pl-11 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 bg-gray-50 text-sm transition-all"
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'login-email-err' : undefined}
+                    className={`w-full pl-11 pr-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 bg-gray-50 text-sm transition-all ${fieldErrors.email ? 'border-red-300' : 'border-gray-200'}`}
                   />
                 </div>
+                {fieldErrors.email && <p id="login-email-err" className="mt-1.5 text-xs text-red-600">{fieldErrors.email}</p>}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="login-password" className="block text-sm font-medium text-gray-700 mb-2">
                   Mật khẩu
                 </label>
                 <div className="relative">
                   <Lock
                     className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
                     size={18}
+                    aria-hidden="true"
                   />
                   <input
+                    id="login-password"
                     type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
                     value={password}
-                    onChange={(e) =>
-                      setPassword(e.target.value)
-                    }
+                    onChange={(e) => { setPassword(e.target.value); if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined })); }}
                     placeholder="••••••••"
-                    className="w-full pl-11 pr-11 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 bg-gray-50 text-sm transition-all"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? 'login-password-err' : undefined}
+                    className={`w-full pl-11 pr-11 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 bg-gray-50 text-sm transition-all ${fieldErrors.password ? 'border-red-300' : 'border-gray-200'}`}
                   />
                   <button
                     type="button"
                     onClick={() =>
                       setShowPassword(!showPassword)
                     }
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    aria-pressed={showPassword}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                   >
                     {showPassword ? (
-                      <EyeOff size={18} />
+                      <EyeOff size={18} aria-hidden="true" />
                     ) : (
-                      <Eye size={18} />
+                      <Eye size={18} aria-hidden="true" />
                     )}
                   </button>
                 </div>
+                {fieldErrors.password && <p id="login-password-err" className="mt-1.5 text-xs text-red-600">{fieldErrors.password}</p>}
               </div>
 
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 accent-blue-600 rounded"
-                  />
-                  <span className="text-sm text-gray-600">
-                    Ghi nhớ đăng nhập
-                  </span>
-                </label>
+              <div className="flex items-center justify-end">
                 <button
                   type="button"
                   onClick={() => onNavigate("forgot-password")}
@@ -359,7 +372,7 @@ export function LoginPage({
               <div className="flex-1 h-px bg-gray-100" />
             </div>
 
-            <div className="mt-4 flex justify-center">
+            <div className={`mt-4 flex justify-center transition-opacity ${isLoading ? 'opacity-60 pointer-events-none' : ''}`} aria-disabled={isLoading}>
               <GoogleLogin
                 onSuccess={(cred) => handleGoogleSuccess(cred.credential)}
                 onError={() => setError("Đăng nhập Google thất bại")}
@@ -382,11 +395,11 @@ export function LoginPage({
 
           <p className="mt-5 text-center text-xs text-gray-400">
             Bằng cách đăng nhập, bạn đồng ý với{" "}
-            <button className="underline hover:text-gray-600">
+            <button onClick={() => onNavigate("terms")} className="underline hover:text-gray-600">
               Điều khoản sử dụng
             </button>{" "}
             và{" "}
-            <button className="underline hover:text-gray-600">
+            <button onClick={() => onNavigate("privacy")} className="underline hover:text-gray-600">
               Chính sách bảo mật
             </button>{" "}
             của chúng tôi.

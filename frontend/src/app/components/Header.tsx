@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Menu, X, ChevronDown, User, LogOut,
-  LayoutDashboard, BookOpen, Zap, Plus,
+  LayoutDashboard, BookOpen, Zap, Plus, Mic,
 } from 'lucide-react';
 import logoImg from '../../assets/0b7e64a1cc2af3c02ad0b9b4b133f6909743411c.png';
 import { PageType, UserProfile } from '../App';
@@ -18,16 +18,45 @@ interface HeaderProps {
 const appNavItems = [
   { label: 'Dashboard', page: 'dashboard' as PageType, icon: <LayoutDashboard size={15} /> },
   { label: 'Tạo buổi', page: 'create' as PageType, icon: <Plus size={15} /> },
+  { label: 'Bảo vệ thử', page: 'defense' as PageType, icon: <Mic size={15} /> },
   { label: 'Tiếng Anh TT', page: 'english' as PageType, icon: <BookOpen size={15} /> },
+];
+
+const guestNavItems: { label: string; page: PageType }[] = [
+  { label: 'Tính năng', page: 'home' },
+  { label: 'Hướng dẫn', page: 'guide' },
+  { label: 'Bảng giá', page: 'pricing' },
+  { label: 'Liên hệ', page: 'contact' },
 ];
 
 export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogout }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const initials = userProfile?.name
     ? userProfile.name.split(' ').map((w) => w[0]).slice(-2).join('')
     : 'U';
+
+  // Đóng menu tài khoản khi bấm ra ngoài hoặc nhấn Escape.
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setUserMenuOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [userMenuOpen]);
+
+  // Khóa cuộn nền khi mở mobile menu để không cuộn trang phía sau.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [mobileOpen]);
 
   return (
     <motion.header
@@ -62,6 +91,7 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   <button
                     key={item.page}
                     onClick={() => onNavigate(item.page)}
+                    aria-current={activePage === item.page ? 'page' : undefined}
                     className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                       activePage === item.page
                         ? 'text-blue-700'
@@ -83,17 +113,13 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                 ))
               : (
                 <>
-                  {[
-                    { label: 'Tính năng', page: 'home' as PageType },
-                    { label: 'Hướng dẫn', page: 'home' as PageType },
-                    { label: 'Bảng giá', page: 'pricing' as PageType },
-                    { label: 'Liên hệ', page: 'home' as PageType },
-                  ].map((item) => (
+                  {guestNavItems.map((item) => (
                     <button
                       key={item.label}
                       onClick={() => onNavigate(item.page)}
+                      aria-current={activePage === item.page ? 'page' : undefined}
                       className={`text-sm transition-colors px-3 py-2 rounded-lg hover:bg-blue-50/60 ${
-                        activePage === item.page && item.page === 'pricing'
+                        activePage === item.page
                           ? 'text-blue-700 font-semibold'
                           : 'text-gray-600 hover:text-blue-600'
                       }`}
@@ -120,9 +146,12 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   {(userProfile?.credits ?? 0).toLocaleString('vi-VN')}
                   <span className="font-medium text-amber-600/80">credits</span>
                 </motion.button>
-              <div className="relative">
+              <div className="relative" ref={userMenuRef}>
                 <motion.button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
+                  aria-label="Menu tài khoản"
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-100"
                   whileTap={{ scale: 0.97 }}
                 >
@@ -210,6 +239,8 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
             <button
               className="md:hidden p-2 rounded-lg hover:bg-gray-50 text-gray-600"
               onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
+              aria-expanded={mobileOpen}
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -219,7 +250,7 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   exit={{ rotate: 90, opacity: 0 }}
                   transition={{ duration: 0.15 }}
                 >
-                  {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+                  {mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
                 </motion.div>
               </AnimatePresence>
             </button>
@@ -270,14 +301,30 @@ export function Header({ activePage, isLoggedIn, userProfile, onNavigate, onLogo
                   </button>
                 </>
               ) : (
-                <div className="space-y-2 pb-2">
-                  <button onClick={() => { onNavigate('login'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50">
-                    Đăng nhập
-                  </button>
-                  <button onClick={() => { onNavigate('register'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg">
-                    Đăng ký miễn phí
-                  </button>
-                </div>
+                <>
+                  {guestNavItems.map((item) => (
+                    <button
+                      key={item.label}
+                      onClick={() => { onNavigate(item.page); setMobileOpen(false); }}
+                      className={`flex items-center w-full px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                        activePage === item.page
+                          ? 'bg-blue-50 text-blue-700'
+                          : 'text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                  <div className="h-px bg-gray-100 my-2" />
+                  <div className="space-y-2 pb-2">
+                    <button onClick={() => { onNavigate('login'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50">
+                      Đăng nhập
+                    </button>
+                    <button onClick={() => { onNavigate('register'); setMobileOpen(false); }} className="w-full px-4 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg">
+                      Đăng ký miễn phí
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           </motion.div>

@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle, AlertCircle, FileText, Eye, Loader2, Upload, History, RotateCw, Plus } from 'lucide-react';
+import { Reveal, useCountUp } from '@/app/lib/motion';
 import { PageType } from '@/app/App';
 import { sessionAPI, documentAPI } from '@/services/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { EmptyState } from '@/app/components/EmptyState';
 import { notify } from '@/app/lib/notify';
+
+function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
+  const ref = useCountUp(value, { decimals, suffix });
+  return <span ref={ref}>0</span>;
+}
 
 interface SessionDetailPageProps {
   onNavigate: (page: PageType) => void;
@@ -23,14 +30,48 @@ interface SessionFile {
   versions: Array<{ documentId: string; name: string; present: number; score: number | null; analyzedAt: string | null }>;
 }
 
-const pollStatus = async (id: string, intervalMs = 2000, maxAttempts = 150): Promise<'done' | 'error'> => {
+interface CombinedFeedback {
+  point: string;
+  evidence?: string;
+}
+
+interface CombinedSection {
+  score: number | null;
+  skipped?: boolean;
+  criteria?: Array<{ name: string; score: number; level?: string; note?: string }>;
+  strengths?: Array<CombinedFeedback | string>;
+  improvements?: Array<CombinedFeedback | string>;
+  suggestions?: Array<CombinedFeedback | string>;
+  overallComment?: string;
+}
+
+interface CombinedReport {
+  present: number;
+  report: CombinedSection | null;
+  content: CombinedSection | null;
+  performance: CombinedSection | null;
+  sources: {
+    report?: { documentId: string; name: string };
+    content?: { documentId: string; name: string };
+    performance?: { documentId: string; name: string };
+  };
+}
+
+const pollStatus = async (
+  id: string,
+  isCancelled?: () => boolean,
+  intervalMs = 2000,
+  maxAttempts = 150,
+): Promise<'done' | 'error'> => {
   for (let i = 0; i < maxAttempts; i++) {
+    if (isCancelled?.()) throw new Error('cancelled');
     try {
       const doc: any = await documentAPI.get(id);
       if (doc?.status === 'done') return 'done';
       if (doc?.status === 'error') return 'error';
     } catch { /* retry */ }
     await new Promise((r) => setTimeout(r, intervalMs));
+    if (isCancelled?.()) throw new Error('cancelled');
   }
   throw new Error('Phân tích quá thời gian chờ. Thử lại sau.');
 };
@@ -38,6 +79,7 @@ const pollStatus = async (id: string, intervalMs = 2000, maxAttempts = 150): Pro
 // Session-centric evaluation: the buổi luyện tập aggregates multiple files into an
 // overall verdict. Each file can be re-uploaded (edited) to re-score, keeping history.
 export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
+  const { refreshUser } = useAuth();
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null); // documentId currently uploading/analyzing
@@ -46,8 +88,30 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
   const addInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replaceTargetRef = useRef<string | null>(null);
+  // Ids đang được poll resume (tránh poll trùng nhau).
+  const pollingRef = useRef<Set<string>>(new Set());
+  // Cancel in-flight polling loops once the user leaves the page.
+  const mountedRef = useRef(true);
 
   const sessionId = typeof localStorage !== 'undefined' ? localStorage.getItem('currentSessionId') : null;
+
+  // File đang phân tích ở backend (mở lại session khi job chưa xong) → poll cho tới
+  // khi hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
+  const watchAnalyzing = async (docId: string) => {
+    if (pollingRef.current.has(docId)) return;
+    pollingRef.current.add(docId);
+    try {
+      const final = await pollStatus(docId, () => !mountedRef.current);
+      if (!mountedRef.current) return;
+      await load();
+      if (final === 'done') await refreshUser();
+    } catch {
+      if (!mountedRef.current) return;
+      await load();
+    } finally {
+      pollingRef.current.delete(docId);
+    }
+  };
 
   const load = async () => {
     if (!sessionId) { setLoading(false); return; }
@@ -55,6 +119,9 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const data = await sessionAPI.get(sessionId);
       setSession(data);
       setError('');
+      (data.files || []).forEach((f: SessionFile) => {
+        if (f.status === 'analyzing') watchAnalyzing(f.documentId);
+      });
     } catch (e: any) {
       setError(e?.message || 'Không tải được buổi luyện tập');
     } finally {
@@ -62,17 +129,23 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
     }
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => {
+    load();
+    return () => { mountedRef.current = false; };
+    /* eslint-disable-next-line */
+  }, []);
 
   const analyzeDoc = async (docId: string) => {
     setBusy(docId);
     try {
       await documentAPI.analyze(docId, {});
-      const final = await pollStatus(docId);
+      const final = await pollStatus(docId, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      await refreshUser(); // phân tích chạy nền nên 202 không có creditsRemaining → đồng bộ số dư khi xong
       notify.success('Phân tích hoàn tất');
     } catch (e: any) {
+      if (!mountedRef.current) return; // navigated away mid-analysis — skip toast/setState
       setError(e?.message || 'Phân tích thất bại');
       notify.error(e, 'Phân tích thất bại');
     } finally {
@@ -88,11 +161,13 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const up = await documentAPI.upload(file, { sessionId });
       setBusy(up._id);
       await documentAPI.analyze(up._id, {});
-      const final = await pollStatus(up._id);
+      const final = await pollStatus(up._id, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      await refreshUser();
       notify.success('Đã thêm và phân tích tài liệu');
     } catch (e: any) {
+      if (!mountedRef.current) return; // navigated away — skip toast/setState
       setError(e?.message || 'Tải lên / phân tích thất bại');
       notify.error(e, 'Tải lên / phân tích thất bại');
     } finally {
@@ -108,11 +183,13 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       const up = await documentAPI.upload(file, { sessionId, replacesDocumentId: targetDocId });
       setBusy(up._id);
       await documentAPI.analyze(up._id, {});
-      const final = await pollStatus(up._id);
+      const final = await pollStatus(up._id, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
       await load();
+      await refreshUser();
       notify.success('Đã thay thế và phân tích tài liệu');
     } catch (e: any) {
+      if (!mountedRef.current) return; // navigated away — skip toast/setState
       setError(e?.message || 'Tải lại / phân tích thất bại');
       notify.error(e, 'Tải lại / phân tích thất bại');
     } finally {
@@ -161,7 +238,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       <input ref={replaceInputRef} type="file" hidden accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov,.txt,.doc,.docx"
         onChange={(e) => { const t = replaceTargetRef.current; if (e.target.files?.[0] && t) onReplaceFile(e.target.files[0], t); if (replaceInputRef.current) replaceInputRef.current.value = ''; }} />
 
-      <button onClick={() => onNavigate('dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
+      <button onClick={() => onNavigate('dashboard')} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 0, color: 'var(--tc-text-3)', fontSize: 13, cursor: 'pointer', marginBottom: 14, padding: 0, fontFamily: 'inherit' }}>
         <TCIcon name="chevleft" size={15} />Về bảng điều khiển
       </button>
 
@@ -185,11 +262,11 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       </div>
 
       {/* Overall banner */}
-      <div style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 26 }}>
+      <Reveal as="section" preset="fadeUp" deps={[session]} style={{ borderRadius: 20, padding: 28, background: 'var(--tc-gradient-hero)', color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--tc-shadow-blue)', marginBottom: 26 }}>
         <div style={{ position: 'absolute', right: -90, bottom: -110, width: 260, height: 260, background: 'rgba(255,255,255,.06)', borderRadius: '50%' }} />
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 26, flexWrap: 'wrap' }}>
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
-            <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>{session.overall}</div>
+            <div style={{ fontSize: 52, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}><CountUp value={session.overall} decimals={1} /></div>
             <div style={{ fontSize: 13, color: 'rgba(219,234,254,.9)', marginTop: 4, fontWeight: 600 }}>Đánh giá chung /10</div>
           </div>
           <div style={{ width: 1, alignSelf: 'stretch', background: 'rgba(255,255,255,.18)' }} />
@@ -197,16 +274,20 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
             <h3 style={{ fontSize: 17, fontWeight: 800, margin: '0 0 10px' }}>Mức {session.verdict}</h3>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
-                <TCIcon name="presentation" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Thuyết trình</span><strong style={{ fontSize: 14, fontWeight: 800 }}>{session.present}</strong>
+                <TCIcon name="presentation" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Thuyết trình</span><strong style={{ fontSize: 14, fontWeight: 800 }}><CountUp value={session.present} decimals={1} /></strong>
               </div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, background: 'rgba(255,255,255,.14)' }}>
                 <TCIcon name="message" size={14} /><span style={{ fontSize: 13, fontWeight: 600 }}>Phản biện</span>
-                <strong style={{ fontSize: 14, fontWeight: 800 }}>{session.hasQAPractice ? session.rebuttal : '0 · chưa luyện'}</strong>
+                <strong style={{ fontSize: 14, fontWeight: 800 }}>{session.hasQAPractice ? <CountUp value={session.rebuttal} decimals={1} /> : '0 · chưa luyện'}</strong>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </Reveal>
+
+      {session.combined && (
+        <CombinedReportCard combined={session.combined as CombinedReport} />
+      )}
 
       {error && (
         <p style={{ margin: '0 0 16px', fontSize: 13, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '10px 12px' }}>{error}</p>
@@ -215,7 +296,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       {/* Files */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 12 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Tài liệu trong buổi</h2>
-        <button onClick={() => addInputRef.current?.click()} disabled={busy === '__add__'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 13, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 10, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy === '__add__' ? 0.6 : 1 }}>
+        <button onClick={() => addInputRef.current?.click()} disabled={busy === '__add__'} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 13, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 10, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy === '__add__' ? 0.6 : 1 }}>
           {busy === '__add__' ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Thêm tài liệu
         </button>
       </div>
@@ -231,7 +312,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
           gradient="from-blue-500 to-purple-600"
         />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <Reveal preset="stagger" childSelector="> *" deps={[session]} as="div" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {files.map((f) => {
             const isBusy = busy === f.documentId;
             const open = historyOpen[f.documentId];
@@ -257,7 +338,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
                         <span style={{ color: 'var(--tc-text-4)', fontWeight: 600 }}>{f.type?.toUpperCase?.()} · chưa phân tích</span>
                       )}
                       {priorVersions.length > 0 && (
-                        <button onClick={() => setHistoryOpen((p) => ({ ...p, [f.documentId]: !open }))} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--tc-text-4)', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit' }}>
+                        <button onClick={() => setHistoryOpen((p) => ({ ...p, [f.documentId]: !open }))} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--tc-text-4)', background: 'transparent', border: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit' }}>
                           <History size={12} />{priorVersions.length} bản trước
                         </button>
                       )}
@@ -265,15 +346,15 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
                     {(f.status === 'uploaded' || f.status === 'error') && !isBusy && (
-                      <button onClick={() => analyzeDoc(f.documentId)} disabled={Boolean(busy)} style={btnPrimary(theme.gradient, Boolean(busy))}>Phân tích</button>
+                      <button onClick={() => analyzeDoc(f.documentId)} disabled={Boolean(busy)} className="tc-focus" style={btnPrimary(theme.gradient, Boolean(busy))}>Phân tích</button>
                     )}
                     {f.status === 'done' && (
-                      <button onClick={() => { localStorage.setItem('analysisDocumentId', f.documentId); onNavigate('analysis'); }} style={btnSoft(theme)}>
-                        <Eye size={13} />Chi tiết
+                      <button onClick={() => { localStorage.setItem('analysisDocumentId', f.documentId); onNavigate('analysis'); }} className="tc-focus" style={btnSoft(theme)}>
+                        <Eye size={13} aria-hidden="true" />Chi tiết
                       </button>
                     )}
-                    <button onClick={() => { replaceTargetRef.current = f.documentId; replaceInputRef.current?.click(); }} disabled={Boolean(busy)} style={btnGhost(Boolean(busy))} title="Tải lại bản đã sửa để chấm lại">
-                      <RotateCw size={13} />Tải lại bản sửa
+                    <button onClick={() => { replaceTargetRef.current = f.documentId; replaceInputRef.current?.click(); }} disabled={Boolean(busy)} className="tc-focus" style={btnGhost(Boolean(busy))} title="Tải lại bản đã sửa để chấm lại">
+                      <RotateCw size={13} aria-hidden="true" />Tải lại bản sửa
                     </button>
                   </div>
                 </div>
@@ -296,11 +377,11 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
               </div>
             );
           })}
-        </div>
+        </Reveal>
       )}
 
       {/* Skill legend */}
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 22 }}>
+      <Reveal preset="fadeUp" deps={[session]} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 22 }}>
         {SKILL_ORDER.map((id) => {
           const sk = SKILLS[id];
           return (
@@ -312,7 +393,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 13px', borderRadius: 999, background: '#F3F4F6', color: 'var(--tc-text-3)', fontSize: 12.5, fontWeight: 600 }}>
           {verdictBand(session.overall)}
         </div>
-      </div>
+      </Reveal>
     </div>
   );
 }
@@ -326,5 +407,64 @@ const btnSoft = (theme: { accent: string; soft: string }): React.CSSProperties =
 const btnGhost = (disabled: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: 'var(--tc-text-2)', background: '#fff', border: '1px solid var(--tc-border-strong)', borderRadius: 9, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: 'inherit',
 });
+
+function ptext(p: CombinedFeedback | string): string {
+  return typeof p === 'string' ? p : p.point;
+}
+
+function CombinedSectionBlock({
+  title,
+  source,
+  section,
+  emptyHint,
+}: {
+  title: string;
+  source?: { name: string };
+  section: CombinedSection | null;
+  emptyHint: string;
+}) {
+  const available = section && typeof section.score === 'number' && !section.skipped;
+  return (
+    <div style={{ background: '#fff', border: '1px solid var(--tc-border-soft)', borderRadius: 14, padding: 16, flex: 1, minWidth: 240 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+        <strong style={{ fontSize: 14, fontWeight: 800 }}>{title}</strong>
+        {available
+          ? <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--tc-text-1)' }}>{section!.score}/100</span>
+          : <span style={{ fontSize: 12, color: 'var(--tc-text-4)', fontWeight: 600 }}>—</span>}
+      </div>
+      {available ? (
+        <>
+          <p style={{ fontSize: 11.5, color: 'var(--tc-text-4)', margin: '0 0 10px' }}>
+            {source ? `Lấy từ: ${source.name}` : ''}
+          </p>
+          {(section!.strengths || []).slice(0, 2).map((s, i) => (
+            <p key={`s${i}`} style={{ fontSize: 12.5, color: '#16A34A', margin: '0 0 4px' }}>＋ {ptext(s)}</p>
+          ))}
+          {(section!.improvements || section!.suggestions || []).slice(0, 2).map((s, i) => (
+            <p key={`i${i}`} style={{ fontSize: 12.5, color: 'var(--tc-text-3)', margin: '0 0 4px' }}>→ {ptext(s)}</p>
+          ))}
+        </>
+      ) : (
+        <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: 0 }}>{emptyHint}</p>
+      )}
+    </div>
+  );
+}
+
+function CombinedReportCard({ combined }: { combined: CombinedReport }) {
+  return (
+    <section style={{ borderRadius: 18, padding: 20, background: '#fff', border: '1px solid var(--tc-border-soft)', boxShadow: 'var(--tc-shadow-card)', marginBottom: 26 }}>
+      <h2 style={{ fontSize: 17, fontWeight: 800, margin: '0 0 4px' }}>Báo cáo tổng hợp buổi</h2>
+      <p style={{ fontSize: 12.5, color: 'var(--tc-text-4)', margin: '0 0 14px' }}>
+        Ghép nội dung từ tài liệu và phần trình bày từ video trong buổi này.
+      </p>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <CombinedSectionBlock title="Báo cáo" source={combined.sources.report} section={combined.report} emptyHint="Chưa có tài liệu để chấm." />
+        <CombinedSectionBlock title="Nội dung" source={combined.sources.content} section={combined.content} emptyHint="Chưa có tài liệu để chấm nội dung." />
+        <CombinedSectionBlock title="Trình bày" source={combined.sources.performance} section={combined.performance} emptyHint="Chưa có video để chấm phần trình bày." />
+      </div>
+    </section>
+  );
+}
 
 export default SessionDetailPage;

@@ -45,7 +45,7 @@ export class AuthService {
       presentationTopic: data.presentationTopic || data.projectTitle || '',
     });
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -64,7 +64,7 @@ export class AuthService {
 
     this.updateStreak(user);
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -113,7 +113,7 @@ export class AuthService {
 
     this.updateStreak(user);
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     await this.pushRefreshToken(user, tokens.refreshToken, device);
 
     return { user: this.sanitizeUser(user), ...tokens };
@@ -172,6 +172,8 @@ export class AuthService {
     user.resetCodeAttempts = 0;
     // Thu hồi toàn bộ refresh token — buộc đăng nhập lại mọi thiết bị
     user.refreshTokens = [];
+    // Vô hiệu mọi access token đã phát hành trước khi đổi mật khẩu
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
   }
 
@@ -201,6 +203,10 @@ export class AuthService {
     if (!user || user.refreshTokens.length === 0) {
       throw ApiError.unauthorized('Refresh token khong hop le');
     }
+    // Tài khoản bị khoá không được phép cấp access token mới — mirror authMiddleware.
+    if (user.isLocked) {
+      throw ApiError.forbidden('Tài khoản đã bị khoá');
+    }
 
     // Tìm entry khớp với token được gửi lên
     let matchedIndex = -1;
@@ -212,7 +218,7 @@ export class AuthService {
     }
     if (matchedIndex === -1) throw ApiError.unauthorized('Refresh token khong hop le');
 
-    const tokens = this.generateTokens(String(user._id), user.isAdmin);
+    const tokens = this.generateTokens(String(user._id), user.isAdmin, user.tokenVersion ?? 0);
     // Thay thế entry cũ bằng entry mới (rotate per-device)
     user.refreshTokens[matchedIndex] = {
       hash: await this.hashRefreshToken(tokens.refreshToken),
@@ -228,20 +234,22 @@ export class AuthService {
     const user = await User.findById(userId);
     if (!user) return;
 
-    if (!refreshToken) {
-      // Không có token → logout tất cả device
-      user.refreshTokens = [];
-      await user.save();
-      return;
-    }
+    // Bump tokenVersion to invalidate any outstanding access tokens for this user
+    // (stateless JWTs can't otherwise be revoked before they expire).
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
-    // Có token → chỉ xóa entry tương ứng
-    const remaining: typeof user.refreshTokens = [];
-    for (const entry of user.refreshTokens) {
-      const match = await bcrypt.compare(refreshToken, entry.hash);
-      if (!match) remaining.push(entry);
+    if (refreshToken) {
+      // Cookie present → remove only the matching entry so other devices are unaffected.
+      const remaining: typeof user.refreshTokens = [];
+      for (const entry of user.refreshTokens) {
+        const match = await bcrypt.compare(refreshToken, entry.hash);
+        if (!match) remaining.push(entry);
+      }
+      user.refreshTokens = remaining;
     }
-    user.refreshTokens = remaining;
+    // No cookie → access token is already invalidated by the tokenVersion bump above.
+    // We leave other devices' refresh tokens intact so they are not silently logged out.
+
     await user.save();
   }
 
@@ -257,8 +265,8 @@ export class AuthService {
     await user.save();
   }
 
-  private static generateTokens(userId: string, isAdmin = false) {
-    const accessToken = jwt.sign({ userId, isAdmin }, env.JWT_SECRET, {
+  private static generateTokens(userId: string, isAdmin = false, tokenVersion = 0) {
+    const accessToken = jwt.sign({ userId, isAdmin, tokenVersion }, env.JWT_SECRET, {
       expiresIn: env.JWT_EXPIRES_IN,
     } as jwt.SignOptions);
 
@@ -286,6 +294,7 @@ export class AuthService {
       presentationTopic: user.presentationTopic || user.projectTitle || '',
       avatar: user.avatar,
       streak: user.streak,
+      credits: user.credits,
       isAdmin: user.isAdmin || false,
     };
   }
