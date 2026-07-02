@@ -53,6 +53,33 @@ export const lockUser = async (req: AuthRequest, res: Response, next: NextFuncti
   }
 };
 
+// Giới hạn một lần cấp/trừ — chặn typo kiểu 1000000 làm lệch hệ thống.
+const MAX_GRANT_AMOUNT = 10000;
+
+export const grantCredits = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { amount, note } = req.body;
+    if (typeof amount !== 'number' || !Number.isInteger(amount) || amount === 0) {
+      return next(ApiError.badRequest('amount phải là số nguyên khác 0'));
+    }
+    if (Math.abs(amount) > MAX_GRANT_AMOUNT) {
+      return next(ApiError.badRequest(`amount tối đa ±${MAX_GRANT_AMOUNT} mỗi lần`));
+    }
+    const safeNote = typeof note === 'string' ? note.trim().slice(0, 200) : '';
+    const adminId = String(req.user!._id);
+    const data = await AdminService.grantCredits(String(req.params.id), amount, safeNote, adminId);
+    if (!data) return next(ApiError.notFound('Người dùng không tồn tại'));
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+};
+
+export const getCreditHistory = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const data = await AdminService.getCreditHistory(String(req.params.id));
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+};
+
 export const getDocumentStats = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const period = parsePeriod(req.query.period);
