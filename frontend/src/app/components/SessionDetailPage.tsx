@@ -8,6 +8,7 @@ import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type Pre
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { EmptyState } from '@/app/components/EmptyState';
 import { notify } from '@/app/lib/notify';
+import { validateUploadFile, formatElapsed } from '@/app/lib/uploadValidation';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
@@ -83,6 +84,12 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null); // documentId currently uploading/analyzing
+  // Pha của thao tác đang chạy — tách "đang tải lên" (có % XHR) khỏi "đang phân tích"
+  // (chạy nền, chỉ có đồng hồ) để người dùng biết chuyện gì đang diễn ra với file lớn.
+  const [busyPhase, setBusyPhase] = useState<'uploading' | 'analyzing' | null>(null);
+  const [busyName, setBusyName] = useState('');
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [analysisElapsed, setAnalysisElapsed] = useState(0);
   const [error, setError] = useState('');
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const addInputRef = useRef<HTMLInputElement>(null);
@@ -135,8 +142,18 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
     /* eslint-disable-next-line */
   }, []);
 
+  // Đồng hồ trôi cho lần phân tích đang chạy (cảm nhận tiến trình rõ hơn spinner vô định).
+  useEffect(() => {
+    if (busyPhase !== 'analyzing') { setAnalysisElapsed(0); return; }
+    setAnalysisElapsed(0);
+    const t = setInterval(() => setAnalysisElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [busyPhase]);
+
   const analyzeDoc = async (docId: string) => {
     setBusy(docId);
+    setBusyPhase('analyzing');
+    setBusyName(session?.files?.find((f: SessionFile) => f.documentId === docId)?.name || '');
     try {
       await documentAPI.analyze(docId, {});
       const final = await pollStatus(docId, () => !mountedRef.current);
@@ -150,16 +167,24 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       notify.error(e, 'Phân tích thất bại');
     } finally {
       setBusy(null);
+      setBusyPhase(null);
     }
   };
 
   // Upload a brand-new file into the session (a new slot), then analyze it.
   const onAddFile = async (file: File) => {
     if (!sessionId) return;
+    const invalid = validateUploadFile(file);
+    if (invalid) { notify.error(null, invalid); return; }
     setBusy('__add__');
+    setBusyPhase('uploading');
+    setBusyName(file.name);
+    setUploadProgress(0);
     try {
-      const up = await documentAPI.upload(file, { sessionId });
+      const up = await documentAPI.upload(file, { sessionId, onProgress: (p) => setUploadProgress(p) });
       setBusy(up._id);
+      setBusyPhase('analyzing');
+      await load(); // hiện file mới trong danh sách ngay khi tải lên xong, không đợi phân tích
       await documentAPI.analyze(up._id, {});
       const final = await pollStatus(up._id, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
@@ -172,16 +197,24 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       notify.error(e, 'Tải lên / phân tích thất bại');
     } finally {
       setBusy(null);
+      setBusyPhase(null);
     }
   };
 
   // Re-upload an EDITED version of an existing file → new version, re-scored, old kept as history.
   const onReplaceFile = async (file: File, targetDocId: string) => {
     if (!sessionId) return;
+    const invalid = validateUploadFile(file);
+    if (invalid) { notify.error(null, invalid); return; }
     setBusy(targetDocId);
+    setBusyPhase('uploading');
+    setBusyName(file.name);
+    setUploadProgress(0);
     try {
-      const up = await documentAPI.upload(file, { sessionId, replacesDocumentId: targetDocId });
+      const up = await documentAPI.upload(file, { sessionId, replacesDocumentId: targetDocId, onProgress: (p) => setUploadProgress(p) });
       setBusy(up._id);
+      setBusyPhase('analyzing');
+      await load(); // hiện bản mới trong danh sách ngay khi tải lên xong, không đợi phân tích
       await documentAPI.analyze(up._id, {});
       const final = await pollStatus(up._id, () => !mountedRef.current);
       if (final === 'error') throw new Error('Phân tích thất bại');
@@ -194,6 +227,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       notify.error(e, 'Tải lại / phân tích thất bại');
     } finally {
       setBusy(null);
+      setBusyPhase(null);
     }
   };
 
@@ -205,7 +239,9 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
     );
   }
 
-  if (!sessionId || error || !session) {
+  // Chỉ coi là lỗi chí mạng khi CHƯA tải được session — lỗi thao tác (upload/phân tích
+  // thất bại) hiển thị inline phía dưới, không nuốt cả trang thành màn hình trống.
+  if (!sessionId || !session) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12">
         <EmptyState
@@ -301,6 +337,34 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
         </button>
       </div>
 
+      {/* Banner tiến trình: tải lên (có % XHR) → phân tích (đồng hồ trôi). */}
+      {busyPhase && (
+        <div role="status" aria-live="polite" style={{ marginBottom: 14, padding: '12px 16px', borderRadius: 12, background: theme.soft, border: '1px solid var(--tc-border-soft)' }}>
+          {busyPhase === 'uploading' ? (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: 13, fontWeight: 700, color: theme.accent, minWidth: 0 }}>
+                <Upload size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Đang tải lên “{busyName}”</span>
+                <span style={{ marginLeft: 'auto', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{uploadProgress >= 100 ? 'Đang xử lý…' : `${uploadProgress}%`}</span>
+              </div>
+              <div style={{ height: 6, width: '100%', background: '#fff', borderRadius: 999, overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${uploadProgress}%`, background: theme.accent, borderRadius: 999, transition: 'width .2s var(--tc-ease-out)' }} />
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--tc-text-3)' }}>File lớn (video) có thể mất vài phút — vui lòng giữ nguyên trang.</p>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: theme.accent, minWidth: 0 }}>
+                <Loader2 size={14} className="animate-spin" style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Đang phân tích “{busyName}”</span>
+                <span style={{ marginLeft: 'auto', flexShrink: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--tc-text-3)' }}>{formatElapsed(analysisElapsed)}</span>
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--tc-text-3)' }}>AI đang chấm điểm — video dài có thể mất vài phút. Bạn có thể rời trang, kết quả sẽ được lưu.</p>
+            </>
+          )}
+        </div>
+      )}
+
       {files.length === 0 ? (
         <EmptyState
           compact
@@ -330,8 +394,10 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
                       {f.status === 'done' ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#16A34A', fontWeight: 600 }}><CheckCircle size={13} />Thuyết trình {f.present}/10{typeof f.score === 'number' ? ` · ${f.score}/100` : ''}</span>
+                      ) : isBusy && busyPhase === 'uploading' ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: theme.accent, fontWeight: 600 }}><Loader2 size={13} className="animate-spin" />Đang tải lên… {uploadProgress}%</span>
                       ) : f.status === 'analyzing' || isBusy ? (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: theme.accent, fontWeight: 600 }}><Loader2 size={13} className="animate-spin" />Đang phân tích…</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: theme.accent, fontWeight: 600 }}><Loader2 size={13} className="animate-spin" />Đang phân tích…{isBusy ? ` ${formatElapsed(analysisElapsed)}` : ''}</span>
                       ) : f.status === 'error' ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#DC2626', fontWeight: 600 }}><AlertCircle size={13} />Lỗi phân tích</span>
                       ) : (
