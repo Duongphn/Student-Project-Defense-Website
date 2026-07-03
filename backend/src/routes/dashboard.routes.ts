@@ -10,5 +10,7 @@ router.get('/stats', dashboardController.getStats);
 router.get('/score-history', dashboardController.getScoreHistory);
 router.get('/skills', dashboardController.getSkills);
 router.get('/activities', dashboardController.getActivities);
+router.get('/progress', dashboardController.getProgress);
+router.get('/history', dashboardController.getHistory);
 
 export default router;
