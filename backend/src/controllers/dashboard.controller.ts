@@ -17,6 +17,10 @@ import {
   filterByRange,
   ProgressSource,
 } from '../utils/progressData';
+import * as creditService from '../services/credit.service';
+import { CREDIT_COSTS } from '../config/credits.config';
+import { AIService } from '../services/ai.service';
+import { ApiError } from '../utils/ApiError';
 
 const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
   if (!progress) return 0;
@@ -214,4 +218,38 @@ export const getInsights = asyncHandler(async (req: AuthRequest, res: Response) 
         : null,
     },
   });
+});
+
+export const generateDeepInsight = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { analyses, qaSessions } = await fetchProgressInputs(req.user!._id, true);
+  const free = buildFreeInsights(analyses as any, qaSessions as any);
+  if (free.sampleSize === 0) {
+    throw ApiError.badRequest('Chưa có dữ liệu luyện tập để phân tích. Hãy hoàn thành ít nhất một lần luyện trước.');
+  }
+
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.DEEP_INSIGHT);
+  const isAdmin = !!req.user!.isAdmin;
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.DEEP_INSIGHT, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.DEEP_INSIGHT}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
+
+  try {
+    const points = buildProgressPoints(analyses as any, qaSessions as any);
+    const insight = await AIService.generateProgressInsight(buildInsightSummary(points, free));
+    const saved = await ProgressInsight.findOneAndUpdate(
+      { userId: req.user!._id },
+      { ...insight, sampleSize: free.sampleSize },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    ).lean();
+    res.json({
+      success: true,
+      data: { overview: saved!.overview, actions: saved!.actions, roadmap: saved!.roadmap, createdAt: saved!.createdAt },
+    });
+  } catch (err) {
+    await creditService.refund(req.user!._id, CREDIT_COSTS.DEEP_INSIGHT, isAdmin);
+    throw err;
+  }
 });
