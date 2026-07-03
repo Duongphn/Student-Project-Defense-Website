@@ -223,6 +223,12 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
     return (
       <div className="max-w-2xl mx-auto px-4 py-12">
         <ErrorState onRetry={load} message="Không tải được tài liệu của buổi. Vui lòng thử lại." />
+        {error && (
+          <div className="mt-4 flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
         {historySection}
       </div>
     );
