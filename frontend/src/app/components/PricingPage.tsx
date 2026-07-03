@@ -272,7 +272,7 @@ const usageRows: Array<{
     feat: 'Phân tích tiến bộ sâu bằng AI',
     desc: 'AI tổng hợp toàn bộ lịch sử luyện tập và đề xuất lộ trình cải thiện trên Dashboard.',
     cost: 1,
-    unit: 'lần',
+    unit: '/ lần',
     Icon: Sparkles,
     tintBg: 'bg-purple-50',
     tintFg: 'text-purple-600',

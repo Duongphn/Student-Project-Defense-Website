@@ -246,7 +246,13 @@ export const generateDeepInsight = asyncHandler(async (req: AuthRequest, res: Re
     ).lean();
     res.json({
       success: true,
-      data: { overview: saved!.overview, actions: saved!.actions, roadmap: saved!.roadmap, createdAt: saved!.createdAt },
+      data: {
+        overview: saved!.overview,
+        actions: saved!.actions,
+        roadmap: saved!.roadmap,
+        createdAt: saved!.createdAt,
+        creditsRemaining: reservation.balance,
+      },
     });
   } catch (err) {
     await creditService.refund(req.user!._id, CREDIT_COSTS.DEEP_INSIGHT, isAdmin);

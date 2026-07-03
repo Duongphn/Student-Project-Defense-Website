@@ -564,7 +564,6 @@ export interface InsightsResponse {
 
 export const dashboardAPI = {
   getStats: () => fetchAPI('/dashboard/stats'),
-  getScoreHistory: () => fetchAPI('/dashboard/score-history'),
   getSkills: () => fetchAPI('/dashboard/skills'),
   getActivities: () => fetchAPI('/dashboard/activities'),
   getProgress: (range: '30d' | '90d' | 'all' = 'all'): Promise<ProgressPoint[]> =>

@@ -15,15 +15,6 @@ export interface SessionLike {
   verdict?: string;
 }
 
-export interface TrendPoint {
-  idx: number;
-  label: string;                  // short x-axis label, e.g. "B1"
-  dateMs: number;
-  present: number | null;         // null → no presentation score that session
-  rebuttal: number | null;        // null → no Q&A that session
-  overall: number;
-}
-
 export type SkillKey = 'present' | 'rebuttal';
 
 const toMs = (d: string): number => {
@@ -32,18 +23,6 @@ const toMs = (d: string): number => {
 };
 
 const byCreatedAtAsc = (a: SessionLike, b: SessionLike) => toMs(a.createdAt) - toMs(b.createdAt);
-
-/** Sessions oldest→newest, shaped for the progress chart. */
-export function buildTrend(sessions: SessionLike[]): TrendPoint[] {
-  return [...sessions].sort(byCreatedAtAsc).map((s, i) => ({
-    idx: i,
-    label: `B${i + 1}`,
-    dateMs: toMs(s.createdAt),
-    present: s.present > 0 ? s.present : null,
-    rebuttal: s.hasQAPractice ? s.rebuttal : null,
-    overall: s.overall,
-  }));
-}
 
 /** Chronological scores for one skill, only sessions that actually scored it. */
 export function skillSeries(sessions: SessionLike[], skill: SkillKey): number[] {

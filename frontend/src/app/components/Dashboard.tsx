@@ -97,6 +97,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [histItems, setHistItems] = useState<ProgressPoint[]>([]);
   const [histTotal, setHistTotal] = useState(0);
   const [histError, setHistError] = useState(false);
+  const [histLoading, setHistLoading] = useState(true);
   const [histLoadingMore, setHistLoadingMore] = useState(false);
 
   const loadProgress = (r: '30d' | '90d' | 'all') => {
@@ -113,7 +114,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
   const loadHistory = (filter: ProgressSource | 'all', offset: number, append: boolean) => {
     if (append) setHistLoadingMore(true);
-    else setHistError(false);
+    else { setHistError(false); setHistLoading(true); }
     dashboardAPI
       .getHistory({ offset, limit: 10, source: filter === 'all' ? undefined : filter })
       .then((r) => {
@@ -121,7 +122,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
         setHistTotal(r.total);
       })
       .catch(() => { if (!append) { setHistItems([]); setHistTotal(0); setHistError(true); } })
-      .finally(() => setHistLoadingMore(false));
+      .finally(() => { setHistLoadingMore(false); if (!append) setHistLoading(false); });
   };
   useEffect(() => { loadHistory(histFilter, 0, false); }, [histFilter]);
 
@@ -244,6 +245,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           <Reveal preset="fadeUp" deps={[insights, histItems]} as="div" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 16, marginBottom: 32 }}>
             {insightsError ? (
               <TCCardErrorBlock onRetry={loadInsights} />
+            ) : insights === null ? (
+              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
             ) : (
               <InsightsPanel
                 insights={insights}
@@ -256,6 +259,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             )}
             {histError ? (
               <TCCardErrorBlock onRetry={() => loadHistory(histFilter, 0, false)} />
+            ) : histLoading ? (
+              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
             ) : (
               <PracticeHistoryList
                 items={histItems}
