@@ -561,7 +561,8 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     );
   }
 
-  if (loadFailed) {
+  // Chỉ chặn màn setup: nếu resumeSession/openReview đã có dữ liệu thì không che màn đó.
+  if (loadFailed && !reviewSession && !hasStarted) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12">
         <ErrorState onRetry={load} message="Không tải được tài liệu của buổi. Vui lòng thử lại." minHeight={280} />
