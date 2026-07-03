@@ -33,10 +33,11 @@ assert.deepEqual(
   { kind: 'done' },
 );
 
-// Weak root, max turns reached, but roots still queued → serve_root (cap blocks follow-up only).
+// Weak root, max turns reached, roots still queued → done. maxTurns là HARD CAP tổng
+// số lượt (đổi ở 20ed331c: FE chỉ render đúng maxTurns chấm tiến độ, lượt dư mất chấm).
 assert.deepEqual(
   decideNextTurn({ questions: [root(), root(), root(), root(), root(), root({ aiScore: 2 })], rootQueueLength: 1, maxTurns: 6 }),
-  { kind: 'serve_root' },
+  { kind: 'done' },
 );
 
 // Failed grading (no transcript) → no follow-up even if "score" low; go to next root.
