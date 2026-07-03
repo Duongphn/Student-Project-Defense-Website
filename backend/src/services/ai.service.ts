@@ -815,7 +815,10 @@ Viết hoàn toàn bằng tiếng Việt.`;
         config: {
           responseMimeType: 'application/json',
           responseSchema: progressInsightResponseSchema as any,
-          ...GEN_TUNING.analysis,
+          temperature: GEN_TUNING.analysis.temperature,
+          // thinkingLevel gate theo năng lực model — gửi cho model không hỗ trợ
+          // (vd 2.5-flash) là 400 INVALID_ARGUMENT, chết cả lượt phân tích.
+          ...(supportsThinkingLevel(GRADING_MODEL) ? { thinkingConfig: GEN_TUNING.analysis.thinkingConfig } : {}),
         },
       }),
     );
