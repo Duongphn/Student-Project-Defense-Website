@@ -9,6 +9,8 @@ import { PageType } from '@/app/App';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/EmptyState';
+import { ErrorState } from '@/app/components/ErrorState';
+import { Skeleton } from '@/app/components/Skeleton';
 import { documentAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
@@ -79,6 +81,9 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>({});
+  const [docsLoading, setDocsLoading] = useState(true);
+  const [docsError, setDocsError] = useState(false);
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const [subject, setSubject] = useState<SubjectSelection>({});
   const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const [uploading, setUploading] = useState(false);
@@ -93,10 +98,14 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
 
   useEffect(() => {
     (async () => {
-      const docs = await loadDocuments();
-      // Tài liệu đang phân tích ở backend (user rời trang giữa chừng rồi quay lại)
-      // → tự poll để UI hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
-      docs.filter((d) => d.status === 'analyzing').forEach((d) => watchAnalyzing(d.id, d.type));
+      try {
+        const docs = await loadDocuments();
+        // Tài liệu đang phân tích ở backend (user rời trang giữa chừng rồi quay lại)
+        // → tự poll để UI hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
+        docs.filter((d) => d.status === 'analyzing').forEach((d) => watchAnalyzing(d.id, d.type));
+      } finally {
+        setDocsLoading(false);
+      }
     })();
   }, []);
 
@@ -128,9 +137,11 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
         score: d.score,
       }));
       setFiles(mapped);
+      setDocsError(false);
       return mapped;
     } catch (error) {
       if (import.meta.env.DEV) console.error('Failed to load documents:', error);
+      setDocsError(true);
       return [];
     }
   };
@@ -270,6 +281,8 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   };
 
   const handleDelete = async (id: string) => {
+    if (deletingIds.has(id)) return;
+    setDeletingIds((prev) => new Set(prev).add(id));
     try {
       await documentAPI.delete(id);
       setFiles((prev) => prev.filter((f) => f.id !== id));
@@ -277,6 +290,12 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
     } catch (error) {
       if (import.meta.env.DEV) console.error('Delete failed:', error);
       notify.error(error, 'Không thể xóa tài liệu. Vui lòng thử lại.');
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -420,17 +439,29 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
           <CardTitle className="flex items-center gap-2">
             <FileText className="w-5 h-5 text-blue-600" />
             Tài liệu đã tải lên
-            <span className="ml-1 text-base font-normal text-gray-400">({files.length})</span>
+            {!docsLoading && (
+              <span className="ml-1 text-base font-normal text-gray-400">({files.length})</span>
+            )}
           </CardTitle>
           <CardDescription>Quản lý và xem phân tích AI cho từng file</CardDescription>
         </CardHeader>
         <CardContent>
           <AnimatePresence>
-            {files.length === 0 ? (
+            {docsLoading ? (
+              <div className="space-y-3">
+                <Skeleton height={76} />
+                <Skeleton height={76} />
+                <Skeleton height={76} />
+              </div>
+            ) : docsError && files.length === 0 ? (
+              <ErrorState onRetry={loadDocuments} message="Không tải được danh sách tài liệu." />
+            ) : files.length === 0 ? (
               <EmptyState
                 icon={<CloudUpload className="w-7 h-7" />}
                 title="Chưa có tài liệu nào"
                 description="Tải lên slide PPT, báo cáo PDF hoặc video thuyết trình để AI phân tích và cho nhận xét chi tiết."
+                actionLabel="Tải file lên"
+                onAction={() => handleUploadClick()}
                 gradient="from-blue-500 to-purple-600"
               />
             ) : (
@@ -501,7 +532,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                             size="sm"
                             onClick={() => handleAnalyze(file.id)}
                             disabled={Boolean(activeAnalysisId)}
-                            className="flex items-center gap-1.5 text-xs"
+                            className="flex items-center gap-1.5 text-xs max-md:min-h-[44px]"
                           >
                             <PlayCircle size={13} />
                             {file.status === 'error' ? 'Thử lại' : 'Phân tích'}
@@ -515,17 +546,22 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                             onNavigate('analysis');
                           }}
                           disabled={file.status !== 'done'}
-                          className="flex items-center gap-1.5 text-xs"
+                          className="flex items-center gap-1.5 text-xs max-md:min-h-[44px]"
                         >
                           <Eye size={13} />
                           Chi tiết
                         </Button>
                         <button
                           onClick={() => handleDelete(file.id)}
+                          disabled={deletingIds.has(file.id)}
                           aria-label={`Xóa tài liệu ${file.name}`}
-                          className="p-2 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-lg transition-colors tc-focus"
+                          className="inline-flex items-center justify-center p-2 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-lg transition-colors tc-focus disabled:opacity-50 disabled:cursor-not-allowed max-md:min-h-[44px] max-md:min-w-[44px]"
                         >
-                          <X className="w-4 h-4" aria-hidden="true" />
+                          {deletingIds.has(file.id) ? (
+                            <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                          ) : (
+                            <X className="w-4 h-4" aria-hidden="true" />
+                          )}
                         </button>
                       </div>
                       {file.type === 'video' && (
@@ -551,10 +587,15 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
 
       {/* Actions */}
       <div className="flex justify-between mt-8">
-        <Button variant="outline" onClick={() => onNavigate('dashboard')}>← Về Dashboard</Button>
+        <Button variant="outline" onClick={() => onNavigate('dashboard')} className="max-md:min-h-[44px]">← Về Dashboard</Button>
         <Button
-          onClick={() => onNavigate('analysis')}
-          className="bg-gradient-to-r from-blue-600 to-purple-600 flex items-center gap-2"
+          onClick={() => {
+            // Nút tổng hợp (không gắn với 1 hàng cụ thể) → xóa id cũ để Analysis luôn mở
+            // đúng bản phân tích mới nhất thay vì kẹt lại tài liệu đã xem trước đó.
+            localStorage.removeItem('analysisDocumentId');
+            onNavigate('analysis');
+          }}
+          className="bg-gradient-to-r from-blue-600 to-purple-600 flex items-center gap-2 max-md:min-h-[44px]"
           disabled={files.filter((f) => f.status === 'done').length === 0}
         >
           Xem phân tích AI
