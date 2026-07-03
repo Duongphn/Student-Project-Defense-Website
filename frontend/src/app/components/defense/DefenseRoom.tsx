@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Volume2, Square, AlertCircle, RotateCw, SkipForward, Loader2, LogOut } from 'lucide-react';
 import { defenseAPI } from '@/services/api';
+import { notify } from '@/app/lib/notify';
 import { useAudioRecorder } from './useAudioRecorder';
 import { speakQuestion, cancelSpeech, clearAudioCache } from './tts';
 import { DefenseAvatar, type AvatarExpression } from './DefenseAvatar';
@@ -293,6 +294,11 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
     })();
     uploadsRef.current.push(upload);
     const result = await upload; // đợi chấm xong
+    if (!result) {
+      // Cả 2 lần gửi đều lỗi — báo ngay cho người dùng, không nuốt lỗi thành im lặng
+      // (báo cáo cuối buổi vẫn ghi rõ câu này "chưa chấm được").
+      notify.error(null, 'Không gửi được câu trả lời này. Báo cáo sẽ ghi câu này là chưa chấm được.');
+    }
     // Người hỏi phản ứng theo điểm câu vừa chấm — hiện trong lúc chờ lượt kế.
     const score = result?.grading?.aiScore;
     if (typeof score === 'number') {
@@ -426,15 +432,17 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
               Hãy cho phép quyền micro trên trình duyệt và đảm bảo không có ứng dụng khác đang dùng mic, rồi thử lại câu này.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               onClick={retryQuestion}
+              style={{ minHeight: 44 }}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold shadow hover:opacity-90 transition-opacity"
             >
               <RotateCw size={16} /> Thử lại câu này
             </button>
             <button
               onClick={skipQuestion}
+              style={{ minHeight: 44 }}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-medium hover:bg-gray-50 transition-colors"
             >
               <SkipForward size={16} /> Bỏ qua câu này
@@ -450,12 +458,14 @@ export function DefenseRoom({ defenseId, questions: initialQuestions, language, 
             <span className="text-sm text-gray-500">Kết thúc ngay? Câu đang dở sẽ không được chấm.</span>
             <button
               onClick={() => void endSession()}
+              style={{ minHeight: 44 }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors"
             >
               <LogOut size={14} /> Kết thúc buổi
             </button>
             <button
               onClick={() => setConfirmEnd(false)}
+              style={{ minHeight: 44 }}
               className="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors"
             >
               Tiếp tục
