@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from '../middleware/rateLimit.middleware';
 import * as dashboardController from '../controllers/dashboard.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 
