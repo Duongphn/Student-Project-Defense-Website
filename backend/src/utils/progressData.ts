@@ -247,7 +247,7 @@ export function buildInsightSummary(points: ProgressPoint[], free: FreeInsights)
   const lines: string[] = [];
   for (const [source, pts] of bySource) {
     const recent = pts.slice(-8).map((p) => `${p.score}`).join(', ');
-    lines.push(`- ${sourceNames[source]}: ${pts.length} lần, điểm gần nhất → cũ hơn: [${recent}]`);
+    lines.push(`- ${sourceNames[source]}: ${pts.length} lần, điểm từ cũ → gần nhất: [${recent}]`);
   }
   if (free.weakSpots.length) {
     lines.push(`- Điểm yếu lặp lại: ${free.weakSpots.map((w) => `${w.label} (${w.avgScore}/10, ${w.occurrences} lần)`).join('; ')}`);

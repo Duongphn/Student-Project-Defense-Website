@@ -115,6 +115,7 @@ const iso = (daysAgo: number) => new Date(NOW - daysAgo * DAY).toISOString();
   const free = buildFreeInsights(analyses as any, qa as any);
   const summary = buildInsightSummary(points, free);
   assert.ok(summary.includes('7'), 'summary chứa điểm analysis');
+  assert.ok(summary.includes('từ cũ → gần nhất'), 'nhãn thứ tự thời gian phải là "từ cũ → gần nhất" (data sort tăng dần)');
   assert.ok(summary.length < 4000, 'summary gọn cho prompt');
 }
 
