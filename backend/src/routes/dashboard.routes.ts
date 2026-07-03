@@ -12,5 +12,6 @@ router.get('/skills', dashboardController.getSkills);
 router.get('/activities', dashboardController.getActivities);
 router.get('/progress', dashboardController.getProgress);
 router.get('/history', dashboardController.getHistory);
+router.get('/insights', dashboardController.getInsights);
 
 export default router;

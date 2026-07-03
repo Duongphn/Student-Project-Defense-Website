@@ -9,8 +9,11 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { vocabularyData } from '../seed/vocabulary.seed';
 import { parsePagination } from '../utils/pagination';
 import { completedQAFilter } from '../utils/qaFilters';
+import { ProgressInsight } from '../models/ProgressInsight';
 import {
   buildProgressPoints,
+  buildFreeInsights,
+  buildInsightSummary,
   filterByRange,
   ProgressSource,
 } from '../utils/progressData';
@@ -195,5 +198,20 @@ export const getHistory = asyncHandler(async (req: AuthRequest, res: Response) =
   res.json({
     success: true,
     data: { items: points.slice(offset, offset + limit), total: points.length },
+  });
+});
+
+export const getInsights = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { analyses, qaSessions } = await fetchProgressInputs(req.user!._id, true);
+  const free = buildFreeInsights(analyses as any, qaSessions as any);
+  const deep = await ProgressInsight.findOne({ userId: req.user!._id }).lean();
+  res.json({
+    success: true,
+    data: {
+      free,
+      deep: deep
+        ? { overview: deep.overview, actions: deep.actions, roadmap: deep.roadmap, createdAt: deep.createdAt }
+        : null,
+    },
   });
 });
