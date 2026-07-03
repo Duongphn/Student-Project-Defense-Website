@@ -361,6 +361,16 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     }
   };
 
+  // Mở lại phiên Q&A cũ khi điều hướng từ lịch sử luyện tập trên Dashboard.
+  useEffect(() => {
+    const openId = localStorage.getItem('qaOpenSessionId');
+    if (openId) {
+      localStorage.removeItem('qaOpenSessionId');
+      resumeSession(openId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Read-only review of a completed session: see the questions and the answers given.
   const openReview = async (id: string) => {
     setLoadingQuestions(true);

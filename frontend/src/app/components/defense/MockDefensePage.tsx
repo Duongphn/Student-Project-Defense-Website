@@ -21,9 +21,21 @@ const toDefenseQuestions = (raw: any[]): DefenseQuestion[] =>
     asker: q.asker,
   }));
 
+// Mở thẳng report khi được điều hướng từ lịch sử luyện tập trên Dashboard.
+const readOpenReportId = (key: string): string => {
+  try {
+    const id = localStorage.getItem(key);
+    if (id) localStorage.removeItem(key);
+    return id || '';
+  } catch {
+    return '';
+  }
+};
+
 export function MockDefensePage({ onNavigate }: { onNavigate: (page: PageType) => void }) {
-  const [phase, setPhase] = useState<Phase>('setup');
-  const [defenseId, setDefenseId] = useState('');
+  const [initialReportId] = useState(() => readOpenReportId('defenseOpenReportId'));
+  const [phase, setPhase] = useState<Phase>(initialReportId ? 'report' : 'setup');
+  const [defenseId, setDefenseId] = useState(initialReportId);
   const [questions, setQuestions] = useState<DefenseQuestion[]>([]);
   const [config, setConfig] = useState<DefenseConfig>({ language: 'vi', timePerQuestion: 90 });
   const [maxTurns, setMaxTurns] = useState(6);

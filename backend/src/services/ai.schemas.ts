@@ -126,6 +126,27 @@ export const followUpQuestionSchema = {
   },
 };
 
+export const progressInsightResponseSchema = {
+  type: Type.OBJECT,
+  required: ['overview', 'actions', 'roadmap'],
+  properties: {
+    overview: { type: Type.STRING, description: 'Nhận xét tổng quan 2-3 câu về xu hướng tiến bộ của sinh viên' },
+    actions: {
+      type: Type.ARRAY,
+      description: '3-5 hành động cải thiện cụ thể, sắp theo độ ưu tiên',
+      items: {
+        type: Type.OBJECT,
+        required: ['title', 'detail'],
+        properties: {
+          title: { type: Type.STRING, description: 'Tên hành động, ngắn gọn' },
+          detail: { type: Type.STRING, description: 'Cách thực hiện cụ thể trong app hoặc khi luyện tập' },
+        },
+      },
+    },
+    roadmap: { type: Type.STRING, description: 'Lộ trình luyện tập gợi ý cho 1-2 tuần tới' },
+  },
+};
+
 export const gradeAnswerResponseSchema = {
   type: Type.OBJECT,
   required: ['criteria', 'aiFeedback', 'betterAnswer'],
@@ -278,6 +299,14 @@ export const zFollowUpQuestion = z.object({
   question: z.string(),
   difficulty: z.enum(['easy', 'medium', 'hard']),
   category: z.string(),
+});
+
+export const zProgressInsight = z.object({
+  overview: z.string().default(''),
+  actions: z
+    .array(z.object({ title: z.string(), detail: z.string().optional().default('') }))
+    .default([]),
+  roadmap: z.string().default(''),
 });
 
 export const zGradeAnswer = z.object({

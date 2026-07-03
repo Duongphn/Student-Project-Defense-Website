@@ -9,6 +9,18 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { vocabularyData } from '../seed/vocabulary.seed';
 import { parsePagination } from '../utils/pagination';
 import { completedQAFilter } from '../utils/qaFilters';
+import { ProgressInsight } from '../models/ProgressInsight';
+import {
+  buildProgressPoints,
+  buildFreeInsights,
+  buildInsightSummary,
+  filterByRange,
+  ProgressSource,
+} from '../utils/progressData';
+import * as creditService from '../services/credit.service';
+import { CREDIT_COSTS } from '../config/credits.config';
+import { AIService } from '../services/ai.service';
+import { ApiError } from '../utils/ApiError';
 
 const countUniqueLearnedWords = (progress: IVocabularyProgress | null) => {
   if (!progress) return 0;
@@ -141,4 +153,109 @@ export const getActivities = asyncHandler(async (req: AuthRequest, res: Response
     .lean();
 
   res.json({ success: true, data: activities });
+});
+
+// ── Trung tâm tiến bộ: điểm hợp nhất 4 nguồn ──────────────────────────────────
+// analysis = AnalysisResult; qa = QASession typed HOÀN THÀNH (completedQAFilter);
+// defense/speaking = QASession nói có ít nhất 1 câu đã trả lời.
+const SPOKEN_KINDS = ['mock_defense', 'english_speaking'] as const;
+
+const fetchProgressInputs = async (userId: any, richSelect = false) => {
+  const analysisSelect = richSelect
+    ? 'overallScore createdAt documentId report content performance'
+    : 'overallScore createdAt documentId';
+  const [analyses, qaSessions] = await Promise.all([
+    AnalysisResult.find({ userId }).select(analysisSelect).lean(),
+    QASession.find({
+      $or: [
+        completedQAFilter(userId),
+        { userId, sessionKind: { $in: SPOKEN_KINDS }, answeredCount: { $gt: 0 } },
+      ],
+    })
+      .select('sessionKind averageScore createdAt topic subjectLabel documentId answeredCount totalQuestions')
+      .lean(),
+  ]);
+  return { analyses, qaSessions };
+};
+
+export const getProgress = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const range = req.query.range === '30d' ? '30d' : req.query.range === '90d' ? '90d' : 'all';
+  const { analyses, qaSessions } = await fetchProgressInputs(req.user!._id);
+  const points = filterByRange(buildProgressPoints(analyses as any, qaSessions as any), range, Date.now());
+  res.json({ success: true, data: points });
+});
+
+const HISTORY_SOURCES: ProgressSource[] = ['analysis', 'qa', 'defense', 'speaking'];
+
+export const getHistory = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const rawLimit = Number.parseInt(String(req.query.limit ?? ''), 10);
+  const { offset } = parsePagination(req);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 50) : 10;
+  const source = HISTORY_SOURCES.includes(req.query.source as ProgressSource)
+    ? (req.query.source as ProgressSource)
+    : undefined;
+
+  const { analyses, qaSessions } = await fetchProgressInputs(req.user!._id);
+  let points = buildProgressPoints(analyses as any, qaSessions as any).reverse(); // mới nhất trước
+  if (source) points = points.filter((p) => p.source === source);
+
+  res.json({
+    success: true,
+    data: { items: points.slice(offset, offset + limit), total: points.length },
+  });
+});
+
+export const getInsights = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { analyses, qaSessions } = await fetchProgressInputs(req.user!._id, true);
+  const free = buildFreeInsights(analyses as any, qaSessions as any);
+  const deep = await ProgressInsight.findOne({ userId: req.user!._id }).lean();
+  res.json({
+    success: true,
+    data: {
+      free,
+      deep: deep
+        ? { overview: deep.overview, actions: deep.actions, roadmap: deep.roadmap, createdAt: deep.createdAt }
+        : null,
+    },
+  });
+});
+
+export const generateDeepInsight = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { analyses, qaSessions } = await fetchProgressInputs(req.user!._id, true);
+  const free = buildFreeInsights(analyses as any, qaSessions as any);
+  if (free.sampleSize === 0) {
+    throw ApiError.badRequest('Chưa có dữ liệu luyện tập để phân tích. Hãy hoàn thành ít nhất một lần luyện trước.');
+  }
+
+  creditService.assertSufficient(req.user!, CREDIT_COSTS.DEEP_INSIGHT);
+  const isAdmin = !!req.user!.isAdmin;
+  const reservation = await creditService.reserve(req.user!._id, CREDIT_COSTS.DEEP_INSIGHT, isAdmin);
+  if (!reservation.ok) {
+    throw ApiError.paymentRequired(
+      `Không đủ credit: cần ${CREDIT_COSTS.DEEP_INSIGHT}, bạn còn ${reservation.balance}. Vui lòng nạp thêm để tiếp tục.`
+    );
+  }
+
+  try {
+    const points = buildProgressPoints(analyses as any, qaSessions as any);
+    const insight = await AIService.generateProgressInsight(buildInsightSummary(points, free));
+    const saved = await ProgressInsight.findOneAndUpdate(
+      { userId: req.user!._id },
+      { ...insight, sampleSize: free.sampleSize },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    ).lean();
+    res.json({
+      success: true,
+      data: {
+        overview: saved!.overview,
+        actions: saved!.actions,
+        roadmap: saved!.roadmap,
+        createdAt: saved!.createdAt,
+        creditsRemaining: reservation.balance,
+      },
+    });
+  } catch (err) {
+    await creditService.refund(req.user!._id, CREDIT_COSTS.DEEP_INSIGHT, isAdmin);
+    throw err;
+  }
 });

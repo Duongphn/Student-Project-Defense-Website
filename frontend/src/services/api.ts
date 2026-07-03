@@ -536,11 +536,51 @@ export const englishAPI = {
 };
 
 // ── Dashboard API ──────────────────────────────────────────────────────────────
+export type ProgressSource = 'analysis' | 'qa' | 'defense' | 'speaking';
+export interface ProgressPoint {
+  date: string;
+  source: ProgressSource;
+  score: number;
+  title: string;
+  refId: string;
+  documentId?: string;
+}
+export interface HistoryResponse { items: ProgressPoint[]; total: number }
+export interface DeepInsight {
+  overview: string;
+  actions: { title: string; detail: string }[];
+  roadmap: string;
+  createdAt: string;
+}
+export interface InsightsResponse {
+  free: {
+    weakSpots: { label: string; occurrences: number; avgScore: number }[];
+    recurringSuggestions: string[];
+    recommendations: { text: string; targetPage: 'qa' | 'defense' | 'english' | 'analysis' | 'upload' }[];
+    sampleSize: number;
+  };
+  deep: DeepInsight | null;
+}
+
 export const dashboardAPI = {
   getStats: () => fetchAPI('/dashboard/stats'),
-  getScoreHistory: () => fetchAPI('/dashboard/score-history'),
   getSkills: () => fetchAPI('/dashboard/skills'),
   getActivities: () => fetchAPI('/dashboard/activities'),
+  getProgress: (range: '30d' | '90d' | 'all' = 'all'): Promise<ProgressPoint[]> =>
+    fetchAPI(`/dashboard/progress?range=${range}`),
+  getHistory: (params: { offset?: number; limit?: number; source?: ProgressSource } = {}): Promise<HistoryResponse> => {
+    const q = new URLSearchParams();
+    if (params.offset) q.set('offset', String(params.offset));
+    if (params.limit) q.set('limit', String(params.limit));
+    if (params.source) q.set('source', params.source);
+    const qs = q.toString();
+    return fetchAPI(`/dashboard/history${qs ? `?${qs}` : ''}`);
+  },
+  getInsights: (): Promise<InsightsResponse> =>
+    fetchAPI('/dashboard/insights'),
+  // AI chạy lâu hơn request thường → nới timeout riêng cho call này.
+  generateDeepInsight: (): Promise<DeepInsight> =>
+    fetchAPI('/dashboard/insights/deep', { method: 'POST' }, { timeoutMs: 180_000 }),
 };
 
 // ── Admin API ──────────────────────────────────────────────────────────────────

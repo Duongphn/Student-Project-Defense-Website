@@ -10,6 +10,7 @@ export const CREDIT_COSTS = {
   GENERATE_QA: 3, // POST /qa/generate — Tạo câu hỏi phản biện (bộ 5 câu)
   START_DEFENSE: 5, // POST /qa/defense/start — Mock Defense Voice (3 câu gốc + đào sâu)
   START_SPEAKING: 3, // POST /english/speaking/start — Luyện nói tiếng Anh theo chủ đề
+  DEEP_INSIGHT: 1, // POST /dashboard/insights/deep — Phân tích tiến bộ sâu bằng AI trên Dashboard
 } as const;
 
 export type CreditAction = keyof typeof CREDIT_COSTS;

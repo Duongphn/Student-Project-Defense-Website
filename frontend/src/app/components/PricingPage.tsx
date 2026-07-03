@@ -269,6 +269,15 @@ const usageRows: Array<{
     tintFg: 'text-teal-600',
   },
   {
+    feat: 'Phân tích tiến bộ sâu bằng AI',
+    desc: 'AI tổng hợp toàn bộ lịch sử luyện tập và đề xuất lộ trình cải thiện trên Dashboard.',
+    cost: 1,
+    unit: '/ lần',
+    Icon: Sparkles,
+    tintBg: 'bg-purple-50',
+    tintFg: 'text-purple-600',
+  },
+  {
     feat: 'AI chấm điểm theo Rubric chuyên ngành',
     desc: 'Đánh giá từng câu trả lời theo thang điểm chuẩn — đã gồm trong giá phiên Q&A / Mock Defense / Luyện nói.',
     cost: 0,

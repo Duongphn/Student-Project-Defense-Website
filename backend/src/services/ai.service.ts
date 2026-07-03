@@ -13,6 +13,7 @@ import {
   englishSetResponseSchema,
   followUpQuestionSchema,
   gradeAnswerResponseSchema,
+  progressInsightResponseSchema,
   speakingQuestionListSchema,
   spokenAnswerResponseSchema,
   QA_CATEGORIES,
@@ -21,6 +22,7 @@ import {
   zEnglishSet,
   zFollowUpQuestion,
   zGradeAnswer,
+  zProgressInsight,
   zQuestionList,
   zSpeakingQuestionList,
   zSpokenAnswer,
@@ -787,6 +789,49 @@ Do NOT return an overall score — the system computes it.`;
     } catch (e) {
       logger.error({ err: e, responseText: resp.text?.slice(0, 500) }, '[ai.generateFollowUpQuestion] schema validation failed');
       throw new Error('AI follow-up generation failed to produce valid JSON');
+    }
+  }
+
+  // ── Phân tích tiến bộ sâu cho Dashboard (summary đã ẩn nội dung tài liệu gốc) ──
+  static async generateProgressInsight(
+    summary: string,
+  ): Promise<{ overview: string; actions: { title: string; detail: string }[]; roadmap: string }> {
+    const prompt = `Bạn là huấn luyện viên kỹ năng thuyết trình & phản biện cho sinh viên đại học Việt Nam.
+Dưới đây là dữ liệu luyện tập gần đây của một sinh viên trên nền tảng ThesisCore
+(điểm thang 0-10; các nguồn: phân tích tài liệu, Q&A phản biện, Mock Defense nói, luyện nói tiếng Anh):
+
+${sanitizeForPrompt(summary)}
+
+Hãy trả JSON đúng schema với:
+- "overview": 2-3 câu nhận xét tổng quan về xu hướng (tiến bộ/chững lại/không đều), giọng khích lệ nhưng thẳng thắn.
+- "actions": 3-5 hành động cải thiện CỤ THỂ, ưu tiên điểm yếu lặp lại, mỗi hành động nói rõ luyện bằng tính năng nào (Q&A phản biện / Mock Defense / Luyện nói tiếng Anh / cải thiện tài liệu rồi phân tích lại).
+- "roadmap": lộ trình ngắn 1-2 tuần tới, 2-3 câu.
+Viết hoàn toàn bằng tiếng Việt.`;
+
+    const resp = await withRetry(() =>
+      genContent({
+        model: GRADING_MODEL,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: progressInsightResponseSchema as any,
+          temperature: GEN_TUNING.analysis.temperature,
+          // thinkingLevel gate theo năng lực model — gửi cho model không hỗ trợ
+          // (vd 2.5-flash) là 400 INVALID_ARGUMENT, chết cả lượt phân tích.
+          ...(supportsThinkingLevel(GRADING_MODEL) ? { thinkingConfig: GEN_TUNING.analysis.thinkingConfig } : {}),
+        },
+      }),
+    );
+
+    try {
+      const parsed = zProgressInsight.parse(safeJsonParse(resp.text || '{}'));
+      if (!parsed.overview.trim() || parsed.actions.length === 0) {
+        throw new Error('AI progress insight trả nội dung rỗng');
+      }
+      return parsed;
+    } catch (e) {
+      logger.error({ err: e, responseText: resp.text?.slice(0, 500) }, '[ai.generateProgressInsight] schema validation failed');
+      throw new Error('AI không tạo được phân tích tiến bộ hợp lệ');
     }
   }
 
