@@ -46,13 +46,23 @@ export function UnifiedProgressChart({
   // Mỗi point một row (các nguồn khác undefined) — Line connectNulls nối trend từng nguồn.
   const rows = useMemo<Row[]>(
     () =>
-      points.map((p) => ({
-        dateMs: Date.parse(p.date),
-        [p.source]: p.score,
-        title: p.title,
-      })),
+      points
+        .map((p) => ({
+          dateMs: Date.parse(p.date),
+          [p.source]: p.score,
+          title: p.title,
+        }))
+        .sort((a, b) => a.dateMs - b.dateMs),
     [points],
   );
+
+  const xDomain = useMemo<[number | string, number | string]>(() => {
+    if (rows.length === 0) return ['dataMin', 'dataMax'];
+    const min = rows[0].dateMs;
+    const max = rows[rows.length - 1].dateMs;
+    if (min === max) return [min - 43_200_000, max + 43_200_000]; // ±12h quanh điểm đơn độc
+    return ['dataMin', 'dataMax'];
+  }, [rows]);
 
   const sources = Object.keys(SOURCE_META) as ProgressSource[];
   const visibleSources = sources.filter((s) => !hidden.has(s) && points.some((p) => p.source === s));
@@ -82,7 +92,7 @@ export function UnifiedProgressChart({
       </div>
 
       {/* Chip bật/tắt từng nguồn */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+      <div role="group" aria-label="Nguồn điểm" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         {sources.map((s) => {
           const has = points.some((p) => p.source === s);
           const active = has && !hidden.has(s);
@@ -114,7 +124,7 @@ export function UnifiedProgressChart({
           <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
             <XAxis
-              type="number" dataKey="dateMs" domain={['dataMin', 'dataMax']} scale="time"
+              type="number" dataKey="dateMs" domain={xDomain} scale="time"
               tickFormatter={fmtDate} tick={{ fontSize: 11, fill: '#9CA3AF' }} tickLine={false} axisLine={false}
             />
             <YAxis domain={[0, 10]} tick={{ fontSize: 11, fill: '#9CA3AF' }} tickLine={false} axisLine={false} />
