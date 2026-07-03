@@ -5,6 +5,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useOnboarding, isOnboardingDone } from '@/contexts/OnboardingContext';
 import { dashboardAPI, sessionAPI, type ProgressPoint, type ProgressSource, type InsightsResponse } from '@/services/api';
 import { EmptyState } from '@/app/components/EmptyState';
+import { ErrorState } from '@/app/components/ErrorState';
+import { Skeleton } from '@/app/components/Skeleton';
 import { SKILLS, SKILL_ORDER } from '@/app/components/thesiscore/tokens';
 import { TCIcon } from '@/app/components/thesiscore/primitives';
 import { StatTile } from '@/app/components/thesiscore/StatTile';
@@ -21,20 +23,6 @@ import { toast } from 'sonner';
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
   return <span ref={ref}>0</span>;
-}
-
-// ── Trung tâm tiến bộ: card lỗi nhỏ dùng chung cho các khối tải độc lập ──
-function TCCardErrorBlock({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div style={{ display: 'grid', placeItems: 'center', minHeight: 260, borderRadius: 16, border: '1px solid var(--tc-border-soft)', background: '#fff', padding: 24, textAlign: 'center' }}>
-      <div>
-        <p style={{ margin: '0 0 12px', color: 'var(--tc-text-3)', fontSize: 14 }}>Không tải được khối này.</p>
-        <button onClick={onRetry} className="tc-focus" style={{ padding: '9px 18px', borderRadius: 10, border: '1px solid var(--tc-border-soft)', background: '#fff', fontWeight: 700, fontSize: 13, color: '#1D4ED8', cursor: 'pointer', fontFamily: 'inherit' }}>
-          Thử lại
-        </button>
-      </div>
-    </div>
-  );
 }
 
 interface DashboardProps {
@@ -212,7 +200,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       {loading ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12, marginBottom: 20 }}>
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} style={{ height: 92, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+            <Skeleton key={i} height={92} />
           ))}
         </div>
       ) : !loadError && (
@@ -227,8 +215,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
       {loading ? (
         <div style={{ display: 'grid', gridTemplateColumns: insightCols, gap: 16, marginBottom: 32 }}>
-          <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
-          <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+          <Skeleton height={340} />
+          <Skeleton height={340} />
         </div>
       ) : loadError ? (
         <div style={{ textAlign: 'center', padding: '48px 24px', borderRadius: 20, border: '1px solid var(--tc-border-soft)', background: '#fff' }}>
@@ -255,9 +243,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           {/* Insight row: progress chart + skills snapshot */}
           <Reveal preset="fadeUp" deps={[sessions]} as="div" data-tour="progress-section" style={{ display: 'grid', gridTemplateColumns: insightCols, gap: 16, marginBottom: 32 }}>
             {progressError ? (
-              <TCCardErrorBlock onRetry={() => loadProgress(range)} />
+              <ErrorState onRetry={() => loadProgress(range)} />
             ) : progress === null ? (
-              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+              <Skeleton height={340} />
             ) : (
               <UnifiedProgressChart points={progress} range={range} onRangeChange={setRange} />
             )}
@@ -267,9 +255,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           {/* Trung tâm tiến bộ: gợi ý AI + lịch sử luyện tập */}
           <Reveal preset="fadeUp" deps={[insights, histItems]} as="div" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 16, marginBottom: 32 }}>
             {insightsError ? (
-              <TCCardErrorBlock onRetry={loadInsights} />
+              <ErrorState onRetry={loadInsights} />
             ) : insights === null ? (
-              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+              <Skeleton height={340} />
             ) : (
               <InsightsPanel
                 insights={insights}
@@ -281,9 +269,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               />
             )}
             {histError ? (
-              <TCCardErrorBlock onRetry={() => loadHistory(histFilter, 0, false)} />
+              <ErrorState onRetry={() => loadHistory(histFilter, 0, false)} />
             ) : histLoading ? (
-              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+              <Skeleton height={340} />
             ) : (
               <PracticeHistoryList
                 items={histItems}
