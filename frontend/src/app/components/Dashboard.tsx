@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileText, Plus, AlertCircle, RotateCw } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
@@ -100,9 +100,16 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [histLoading, setHistLoading] = useState(true);
   const [histLoadingMore, setHistLoadingMore] = useState(false);
 
+  const progressReqId = useRef(0);
+  const histReqId = useRef(0);
+
   const loadProgress = (r: '30d' | '90d' | 'all') => {
+    const reqId = ++progressReqId.current;
     setProgressError(false);
-    dashboardAPI.getProgress(r).then(setProgress).catch(() => setProgressError(true));
+    dashboardAPI
+      .getProgress(r)
+      .then((data) => { if (reqId === progressReqId.current) setProgress(data); })
+      .catch(() => { if (reqId === progressReqId.current) setProgressError(true); });
   };
   useEffect(() => { loadProgress(range); }, [range]);
 
@@ -113,16 +120,26 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   useEffect(() => { loadInsights(); }, []);
 
   const loadHistory = (filter: ProgressSource | 'all', offset: number, append: boolean) => {
+    const reqId = ++histReqId.current;
     if (append) setHistLoadingMore(true);
     else { setHistError(false); setHistLoading(true); }
     dashboardAPI
       .getHistory({ offset, limit: 10, source: filter === 'all' ? undefined : filter })
       .then((r) => {
-        setHistItems((prev) => (append ? [...prev, ...r.items] : r.items));
+        if (reqId !== histReqId.current) return;
+        setHistItems((prev) => {
+          if (!append) return r.items;
+          const seen = new Set(prev.map((p) => p.refId));
+          return [...prev, ...r.items.filter((i) => !seen.has(i.refId))];
+        });
         setHistTotal(r.total);
       })
-      .catch(() => { if (!append) { setHistItems([]); setHistTotal(0); setHistError(true); } })
-      .finally(() => { setHistLoadingMore(false); if (!append) setHistLoading(false); });
+      .catch(() => {
+        if (reqId !== histReqId.current) return;
+        if (!append) { setHistItems([]); setHistTotal(0); setHistError(true); }
+        else { toast.error('Không tải thêm được lịch sử. Thử lại sau.'); }
+      })
+      .finally(() => { if (reqId === histReqId.current) { setHistLoadingMore(false); if (!append) setHistLoading(false); } });
   };
   useEffect(() => { loadHistory(histFilter, 0, false); }, [histFilter]);
 
