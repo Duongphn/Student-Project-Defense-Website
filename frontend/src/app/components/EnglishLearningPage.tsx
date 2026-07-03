@@ -18,6 +18,8 @@ import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Badge } from '@/app/components/ui/badge';
 import { notify } from '@/app/lib/notify';
+import { EmptyState } from '@/app/components/EmptyState';
+import { Skeleton } from '@/app/components/Skeleton';
 
 interface EnglishLearningPageProps {
   onNavigate: (page: PageType) => void;
@@ -186,6 +188,8 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   const [docStatus, setDocStatus] = useState<DocStatus>('idle');
   const [docLoading, setDocLoading] = useState(false);
   const [docError, setDocError] = useState('');
+  // Bump để buộc effect fetch bộ tài liệu chạy lại khi người dùng bấm "Thử lại" trên banner lỗi.
+  const [docReloadTick, setDocReloadTick] = useState(0);
 
   // Ref to track whether we're currently in doc mode so the static effect can guard.
   // We use a ref (not state) so the static effect doesn't need it in its dep array.
@@ -201,6 +205,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   const [startingTopic, setStartingTopic] = useState('');
   const [speakingError, setSpeakingError] = useState('');
   const [speakingHistory, setSpeakingHistory] = useState<SpokenSessionSummary[]>([]);
+  const [resumingSessionId, setResumingSessionId] = useState('');
 
   const loadSpeakingHistory = useCallback(() => {
     defenseAPI.list('english_speaking').then((items) => setSpeakingHistory(items || [])).catch(() => {});
@@ -238,12 +243,14 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
 
   // Tiếp tục phiên luyện nói dở (vd sau refresh) từ lịch sử.
   const resumeSpeakingSession = async (id: string) => {
+    if (resumingSessionId) return; // chống double-submit khi bấm "Tiếp tục" nhiều lần
     setSpeakingError('');
     const micError = await ensureMicAccess();
     if (micError) {
       setSpeakingError(micError);
       return;
     }
+    setResumingSessionId(id);
     try {
       const report = await defenseAPI.getReport(id);
       setSpeakingRecordings({});
@@ -257,6 +264,8 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
       });
     } catch (e) {
       notify.error(e, 'Không tải được phiên luyện nói. Vui lòng thử lại.');
+    } finally {
+      setResumingSessionId('');
     }
   };
 
@@ -393,8 +402,18 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
     fetchDocSet();
     return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  // loadProgress and loadStaticContent are stable useCallback refs — safe to omit
-  }, [selectedDocumentId]);
+  // loadProgress and loadStaticContent are stable useCallback refs — safe to omit;
+  // docReloadTick is a write-only bump used by retryLoad() to force a re-fetch.
+  }, [selectedDocumentId, docReloadTick]);
+
+  // Thử lại khi banner lỗi nền hiện ra — chọn lại đúng nguồn dữ liệu đang active.
+  const retryLoad = () => {
+    if (selectedDocumentId) {
+      setDocReloadTick((t) => t + 1);
+    } else if (selectedSpecialization) {
+      loadStaticContent(selectedSpecialization, levelFilter);
+    }
+  };
 
   // When level filter changes while in doc mode, re-apply locally (no API call needed)
   // The static effect is already guarded; doc vocab is client-side filtered by level via filteredVocabulary.
@@ -613,7 +632,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               type="button"
               onClick={() => handleGenerate(false)}
               disabled={docLoading}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60 tc-focus"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60 tc-focus max-md:min-h-[44px]"
             >
               <Zap className="w-4 h-4" aria-hidden="true" />
               Sinh nội dung từ tài liệu
@@ -632,7 +651,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
             type="button"
             onClick={() => handleGenerate(true)}
             disabled={docLoading}
-            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition-colors disabled:opacity-60 tc-focus"
+            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 transition-colors disabled:opacity-60 tc-focus max-md:min-h-[44px]"
           >
             {docLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
             Sinh lại
@@ -653,52 +672,67 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
 
       {/* Error banners */}
       {(error || docError) && (
-        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {docError || error}
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-3">
+          <span>{docError || error}</span>
+          <button
+            type="button"
+            onClick={retryLoad}
+            className="shrink-0 text-xs font-semibold text-red-700 underline hover:no-underline tc-focus"
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
-      <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-3 gap-4 mb-8" deps={[vocabulary, phrases, learnedCount]}>
-        <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <BookOpen className="w-6 h-6 text-blue-600" />
-            <span className="text-2xl font-bold text-gray-800">
-              {learnedCount}<span className="text-base text-gray-400">/{progressTotal || vocabulary.length}</span>
-            </span>
-          </div>
-          <p className="text-sm text-gray-500 mb-2">Từ đã học</p>
-          <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-            <motion.div
-              className="h-full bg-gradient-to-r from-blue-500 to-blue-600 rounded-full"
-              animate={{ width: `${progressPercent}%` }}
-              transition={{ duration: 0.8 }}
-            />
-          </div>
-          <p className="text-xs text-blue-600 font-medium mt-1">{progressPercent}% hoàn thành</p>
-        </motion.div>
+      {loading ? (
+        <div className="grid sm:grid-cols-3 gap-4 mb-8">
+          <Skeleton height={150} />
+          <Skeleton height={150} />
+          <Skeleton height={150} />
+        </div>
+      ) : (
+        <Reveal preset="stagger" childSelector="> *" className="grid sm:grid-cols-3 gap-4 mb-8" deps={[vocabulary, phrases, learnedCount]}>
+          <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <BookOpen className="w-6 h-6 text-blue-600" />
+              <span className="text-2xl font-bold text-gray-800">
+                {learnedCount}<span className="text-base text-gray-400">/{progressTotal || vocabulary.length}</span>
+              </span>
+            </div>
+            <p className="text-sm text-gray-500 mb-2">Từ đã học</p>
+            <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+              <motion.div
+                className="h-full bg-gradient-to-r from-blue-500 to-blue-600 rounded-full"
+                animate={{ width: `${progressPercent}%` }}
+                transition={{ duration: 0.8 }}
+              />
+            </div>
+            <p className="text-xs text-blue-600 font-medium mt-1">{progressPercent}% hoàn thành</p>
+          </motion.div>
 
-        <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <Star className="w-6 h-6 text-purple-600" />
-            <span className="text-2xl font-bold text-gray-800">{phrases.length}</span>
-          </div>
-          <p className="text-sm text-gray-500 mb-2">Mẫu câu thuyết trình</p>
-          <p className="text-xs text-purple-600 font-medium">
-            {isDocMode ? 'Từ tài liệu đã chọn' : 'Theo chuyên ngành đang chọn'}
-          </p>
-        </motion.div>
+          <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <Star className="w-6 h-6 text-purple-600" />
+              <span className="text-2xl font-bold text-gray-800">{phrases.length}</span>
+            </div>
+            <p className="text-sm text-gray-500 mb-2">Mẫu câu thuyết trình</p>
+            <p className="text-xs text-purple-600 font-medium">
+              {isDocMode ? 'Từ tài liệu đã chọn' : 'Theo chuyên ngành đang chọn'}
+            </p>
+          </motion.div>
 
-        <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <TrendingUp className="w-6 h-6 text-green-600" />
-            <span className="text-2xl font-bold text-gray-800">
-              {user?.englishLevel === 'basic' ? 'Cơ bản' : user?.englishLevel === 'advanced' ? 'Nâng cao' : 'Trung cấp'}
-            </span>
-          </div>
-          <p className="text-sm text-gray-500 mb-2">Trình độ hồ sơ</p>
-          <p className="text-xs text-green-600 font-medium">Có thể lọc bài học riêng</p>
-        </motion.div>
-      </Reveal>
+          <motion.div whileHover={{ y: -3 }} className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <TrendingUp className="w-6 h-6 text-green-600" />
+              <span className="text-2xl font-bold text-gray-800">
+                {user?.englishLevel === 'basic' ? 'Cơ bản' : user?.englishLevel === 'advanced' ? 'Nâng cao' : 'Trung cấp'}
+              </span>
+            </div>
+            <p className="text-sm text-gray-500 mb-2">Trình độ hồ sơ</p>
+            <p className="text-xs text-green-600 font-medium">Có thể lọc bài học riêng</p>
+          </motion.div>
+        </Reveal>
+      )}
 
       <Tabs defaultValue="vocabulary" className="space-y-6">
         <TabsList className="grid w-full grid-cols-3 h-11">
@@ -742,6 +776,15 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                 </div>
               ))}
             </div>
+          ) : filteredVocabulary.length === 0 ? (
+            <EmptyState
+              icon={<BookOpen size={28} />}
+              title="Không có từ nào khớp bộ lọc"
+              description="Thử đổi trạng thái hoặc trình độ lọc để xem các từ vựng khác."
+              actionLabel="Xem tất cả từ"
+              onAction={() => { setStatusFilter('all'); setLevelFilter('all'); }}
+              compact
+            />
           ) : (
             <div className="grid gap-3">
               <AnimatePresence>
@@ -789,7 +832,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                         <motion.button
                           type="button"
                           onClick={() => playAudio(vocab.word)}
-                          className={`p-2 rounded-lg transition-colors ${playingWord === vocab.word ? 'bg-blue-100 text-blue-600' : 'bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600'}`}
+                          className={`p-2 rounded-lg transition-colors max-md:min-h-[44px] max-md:min-w-[44px] ${playingWord === vocab.word ? 'bg-blue-100 text-blue-600' : 'bg-gray-50 text-gray-500 hover:bg-blue-50 hover:text-blue-600'}`}
                           whileTap={{ scale: 0.9 }}
                           aria-label={`Nghe phát âm ${vocab.word}`}
                         >
@@ -803,7 +846,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                         <motion.button
                           type="button"
                           onClick={() => toggleLearned(vocab.word)}
-                          className={`p-2 rounded-lg transition-colors ${
+                          className={`p-2 rounded-lg transition-colors max-md:min-h-[44px] max-md:min-w-[44px] ${
                             learnedWords.has(vocab.word)
                               ? 'bg-green-100 text-green-600'
                               : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
@@ -833,6 +876,20 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              {loading ? (
+                <div className="space-y-4">
+                  <Skeleton height={92} />
+                  <Skeleton height={92} />
+                  <Skeleton height={92} />
+                </div>
+              ) : phrases.length === 0 ? (
+                <EmptyState
+                  icon={<Star size={28} />}
+                  title="Chưa có mẫu câu"
+                  description={isDocMode ? 'Tài liệu này chưa sinh được mẫu câu nào.' : 'Chưa có mẫu câu cho chuyên ngành đang chọn.'}
+                  compact
+                />
+              ) : (
               <div className="space-y-4">
                 {phrases.map((phrase, index) => (
                   <motion.div
@@ -854,7 +911,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                       </div>
                       <button
                         type="button"
-                        className="p-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all text-blue-600 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 tc-focus"
+                        className="p-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all text-blue-600 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 focus-visible:opacity-100 tc-focus max-md:min-h-[44px] max-md:min-w-[44px]"
                         onClick={() => playAudio(phrase.english)}
                         aria-label={`Nghe mẫu câu ${phrase.english}`}
                       >
@@ -868,6 +925,7 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                   </motion.div>
                 ))}
               </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -972,13 +1030,16 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                         {!done && (
                           <button
                             onClick={() => void resumeSpeakingSession(s._id)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-semibold hover:opacity-90 transition-opacity"
+                            disabled={!!resumingSessionId}
+                            style={{ minHeight: 44 }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
                           >
-                            <Play size={12} aria-hidden="true" /> Tiếp tục
+                            <Play size={12} aria-hidden="true" /> {resumingSessionId === s._id ? 'Đang tải...' : 'Tiếp tục'}
                           </button>
                         )}
                         <button
                           onClick={() => openSpeakingReport(s._id)}
+                          style={{ minHeight: 44 }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 font-medium hover:bg-gray-50 transition-colors"
                         >
                           <FileBarChart size={12} aria-hidden="true" /> Báo cáo
