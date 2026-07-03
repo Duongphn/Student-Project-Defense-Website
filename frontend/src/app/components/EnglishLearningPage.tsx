@@ -776,6 +776,18 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
                 </div>
               ))}
             </div>
+          ) : vocabulary.length === 0 && levelFilter === 'all' ? (
+            // Nguồn dữ liệu thật sự rỗng — không phải do bộ lọc. Lưu ý: ở static mode
+            // levelFilter lọc phía SERVER (vocabulary rỗng khi lọc theo level), nên chỉ
+            // coi là "rỗng thật" khi levelFilter = all; ngược lại rơi xuống nhánh bộ lọc.
+            <EmptyState
+              icon={<BookOpen size={28} />}
+              title="Chưa có từ vựng"
+              description={isDocMode
+                ? 'Tài liệu này chưa có bộ từ vựng nào được tạo.'
+                : 'Chuyên ngành này chưa có dữ liệu từ vựng.'}
+              compact
+            />
           ) : filteredVocabulary.length === 0 ? (
             <EmptyState
               icon={<BookOpen size={28} />}
