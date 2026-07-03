@@ -45,7 +45,7 @@ const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 // Trần thời gian cho MỘT lời gọi text Gemini. Không có timeout, một request treo
 // (undici ~300s) nhân với 4 lần retry có thể vượt STUCK_TIMEOUT_MS (10') của job phân
 // tích → reaper reclaim job còn sống → double-spend/flapping. Giữ đủ nhỏ để tổng thời
-// gian (5 lần × timeout + backoff) < 10'. Lỗi "timed out" khớp /timeout/i nên vẫn được
+// gian (5 lần × timeout + backoff) < 10'. Lỗi "timed out" khớp /timed out/i nên vẫn được
 // withRetry coi là tạm thời và thử lại.
 const TEXT_GEN_TIMEOUT_MS = Math.max(10_000, Number(process.env.TEXT_GEN_TIMEOUT_MS) || 90_000);
 
