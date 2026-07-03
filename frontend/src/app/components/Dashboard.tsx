@@ -139,7 +139,13 @@ export function Dashboard({ onNavigate }: DashboardProps) {
         if (!append) { setHistItems([]); setHistTotal(0); setHistError(true); }
         else { toast.error('Không tải thêm được lịch sử. Thử lại sau.'); }
       })
-      .finally(() => { if (reqId === histReqId.current) { setHistLoadingMore(false); if (!append) setHistLoading(false); } });
+      .finally(() => {
+        // Luôn clear loadingMore: nút "Xem thêm" disable khi đang append nên không có
+        // 2 append chồng nhau; guard reqId ở đây từng làm cờ kẹt true khi user đổi
+        // filter giữa chừng (append bị vượt → finally bị chặn).
+        setHistLoadingMore(false);
+        if (!append && reqId === histReqId.current) setHistLoading(false);
+      });
   };
   useEffect(() => { loadHistory(histFilter, 0, false); }, [histFilter]);
 
