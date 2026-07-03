@@ -90,11 +90,13 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [progressError, setProgressError] = useState(false);
 
   const [insights, setInsights] = useState<InsightsResponse | null>(null);
+  const [insightsError, setInsightsError] = useState(false);
   const [generatingDeep, setGeneratingDeep] = useState(false);
 
   const [histFilter, setHistFilter] = useState<ProgressSource | 'all'>('all');
   const [histItems, setHistItems] = useState<ProgressPoint[]>([]);
   const [histTotal, setHistTotal] = useState(0);
+  const [histError, setHistError] = useState(false);
   const [histLoadingMore, setHistLoadingMore] = useState(false);
 
   const loadProgress = (r: '30d' | '90d' | 'all') => {
@@ -103,19 +105,22 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   };
   useEffect(() => { loadProgress(range); }, [range]);
 
-  useEffect(() => {
-    dashboardAPI.getInsights().then(setInsights).catch(() => setInsights(null));
-  }, []);
+  const loadInsights = () => {
+    setInsightsError(false);
+    dashboardAPI.getInsights().then(setInsights).catch(() => setInsightsError(true));
+  };
+  useEffect(() => { loadInsights(); }, []);
 
   const loadHistory = (filter: ProgressSource | 'all', offset: number, append: boolean) => {
     if (append) setHistLoadingMore(true);
+    else setHistError(false);
     dashboardAPI
       .getHistory({ offset, limit: 10, source: filter === 'all' ? undefined : filter })
       .then((r) => {
         setHistItems((prev) => (append ? [...prev, ...r.items] : r.items));
         setHistTotal(r.total);
       })
-      .catch(() => { if (!append) { setHistItems([]); setHistTotal(0); } })
+      .catch(() => { if (!append) { setHistItems([]); setHistTotal(0); setHistError(true); } })
       .finally(() => setHistLoadingMore(false));
   };
   useEffect(() => { loadHistory(histFilter, 0, false); }, [histFilter]);
@@ -127,7 +132,10 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       setInsights((prev) => (prev ? { ...prev, deep } : prev));
       toast.success('Đã tạo phân tích tiến bộ mới');
     } catch (e: any) {
-      toast.error(e?.message || 'Không tạo được phân tích. Credit đã được hoàn nếu bị trừ.');
+      // 402 = không đủ credit → chưa trừ gì, đừng nhắc chuyện hoàn tiền gây hoang mang.
+      const base = e?.message || 'Không tạo được phân tích.';
+      const refundNote = e?.status === 402 ? '' : ' Nếu credit đã bị trừ, hệ thống đã hoàn lại.';
+      toast.error(base + refundNote);
     } finally {
       setGeneratingDeep(false);
     }
@@ -234,23 +242,31 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
           {/* Trung tâm tiến bộ: gợi ý AI + lịch sử luyện tập */}
           <Reveal preset="fadeUp" deps={[insights, histItems]} as="div" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 16, marginBottom: 32 }}>
-            <InsightsPanel
-              insights={insights}
-              generating={generatingDeep}
-              credits={user?.credits ?? 0}
-              isAdmin={!!user?.isAdmin}
-              onGenerateDeep={handleGenerateDeep}
-              onNavigate={onNavigate}
-            />
-            <PracticeHistoryList
-              items={histItems}
-              total={histTotal}
-              filter={histFilter}
-              loadingMore={histLoadingMore}
-              onFilterChange={setHistFilter}
-              onLoadMore={() => loadHistory(histFilter, histItems.length, true)}
-              onOpen={openHistoryItem}
-            />
+            {insightsError ? (
+              <TCCardErrorBlock onRetry={loadInsights} />
+            ) : (
+              <InsightsPanel
+                insights={insights}
+                generating={generatingDeep}
+                credits={user?.credits ?? 0}
+                isAdmin={!!user?.isAdmin}
+                onGenerateDeep={handleGenerateDeep}
+                onNavigate={onNavigate}
+              />
+            )}
+            {histError ? (
+              <TCCardErrorBlock onRetry={() => loadHistory(histFilter, 0, false)} />
+            ) : (
+              <PracticeHistoryList
+                items={histItems}
+                total={histTotal}
+                filter={histFilter}
+                loadingMore={histLoadingMore}
+                onFilterChange={setHistFilter}
+                onLoadMore={() => loadHistory(histFilter, histItems.length, true)}
+                onOpen={openHistoryItem}
+              />
+            )}
           </Reveal>
 
           {/* Session list */}
