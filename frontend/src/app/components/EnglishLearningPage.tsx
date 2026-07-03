@@ -152,6 +152,17 @@ function getDocId(doc: DocumentItem): string {
   return doc._id ?? doc.id ?? '';
 }
 
+// Mở thẳng report khi được điều hướng từ lịch sử luyện tập trên Dashboard.
+const readOpenReportId = (key: string): string => {
+  try {
+    const id = localStorage.getItem(key);
+    if (id) localStorage.removeItem(key);
+    return id || '';
+  } catch {
+    return '';
+  }
+};
+
 export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   const { user } = useAuth();
   const [specializations, setSpecializations] = useState<Specialization[]>([]);
@@ -182,7 +193,10 @@ export function EnglishLearningPage({ onNavigate }: EnglishLearningPageProps) {
   selectedDocumentIdRef.current = selectedDocumentId;
 
   // ── Luyện nói theo chủ đề ─────────────────────────────────────────────────
-  const [speaking, setSpeaking] = useState<SpeakingState>(SPEAKING_IDLE);
+  const [speaking, setSpeaking] = useState<SpeakingState>(() => {
+    const id = readOpenReportId('speakingOpenReportId');
+    return id ? { ...SPEAKING_IDLE, phase: 'report', id } : SPEAKING_IDLE;
+  });
   const [speakingRecordings, setSpeakingRecordings] = useState<Record<number, Blob>>({});
   const [startingTopic, setStartingTopic] = useState('');
   const [speakingError, setSpeakingError] = useState('');
