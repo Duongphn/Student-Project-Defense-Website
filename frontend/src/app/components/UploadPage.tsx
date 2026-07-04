@@ -96,17 +96,24 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
   // Ids đang được poll (tránh poll trùng khi vừa analyze vừa resume).
   const pollingRef = useRef<Set<string>>(new Set());
 
+  // Tải danh sách tài liệu + resume-poll các tài liệu đang phân tích ở backend.
+  // Dùng cho cả mount lẫn ErrorState's onRetry — retry phải khôi phục đầy đủ trạng thái
+  // trang (kể cả resume-polling), không chỉ load lại danh sách suông.
+  const reloadAll = async () => {
+    setDocsLoading(true);
+    setDocsError(false);
+    try {
+      const docs = await loadDocuments();
+      // Tài liệu đang phân tích ở backend (user rời trang giữa chừng rồi quay lại)
+      // → tự poll để UI hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
+      docs.filter((d) => d.status === 'analyzing').forEach((d) => watchAnalyzing(d.id, d.type));
+    } finally {
+      setDocsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    (async () => {
-      try {
-        const docs = await loadDocuments();
-        // Tài liệu đang phân tích ở backend (user rời trang giữa chừng rồi quay lại)
-        // → tự poll để UI hội tụ thay vì kẹt "Đang phân tích…" cho tới khi refresh tay.
-        docs.filter((d) => d.status === 'analyzing').forEach((d) => watchAnalyzing(d.id, d.type));
-      } finally {
-        setDocsLoading(false);
-      }
-    })();
+    reloadAll();
   }, []);
 
   useEffect(() => {
@@ -454,7 +461,7 @@ export function UploadPage({ onNavigate }: UploadPageProps) {
                 <Skeleton height={76} />
               </div>
             ) : docsError && files.length === 0 ? (
-              <ErrorState onRetry={loadDocuments} message="Không tải được danh sách tài liệu." />
+              <ErrorState onRetry={reloadAll} message="Không tải được danh sách tài liệu." />
             ) : files.length === 0 ? (
               <EmptyState
                 icon={<CloudUpload className="w-7 h-7" />}

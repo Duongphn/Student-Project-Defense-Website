@@ -292,12 +292,12 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     setOverallLoading(false);
   };
 
-  const fetchAnalysis = async (isManualRefresh = false) => {
+  const fetchAnalysis = async (isManualRefresh = false, forceLatest = false) => {
     if (isManualRefresh) setIsRefreshing(true);
     else setIsLoading(true);
-    
+
+    const selectedDocumentId = forceLatest ? undefined : (localStorage.getItem('analysisDocumentId') || undefined);
     try {
-      const selectedDocumentId = localStorage.getItem('analysisDocumentId') || undefined;
       const data = await analysisAPI.getLatest(selectedDocumentId);
       setAnalysisData(data);
       setError('');
@@ -306,6 +306,13 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     } catch (err: any) {
       // 404 = chưa có phân tích nào (empty hợp lệ); các lỗi khác là lỗi fetch thật cần nút thử lại.
       if (err?.status === 404) {
+        if (selectedDocumentId && !forceLatest) {
+          // Filter trỏ tới tài liệu đã bị xóa (analysisDocumentId cũ) → bỏ filter và thử lại
+          // đúng 1 lần với bản mới nhất thay vì báo sai "chưa có phân tích nào".
+          localStorage.removeItem('analysisDocumentId');
+          await fetchAnalysis(isManualRefresh, true);
+          return;
+        }
         setIsEmpty(true);
         setError('');
       } else {
