@@ -11,6 +11,7 @@ import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { notify } from '@/app/lib/notify';
+import { ErrorState } from '@/app/components/ErrorState';
 
 interface ProfilePageProps {
   onNavigate: (page: PageType) => void;
@@ -147,6 +148,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
   const [saved, setSaved] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState(false);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -177,13 +179,18 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
     }
   };
 
-  useEffect(() => {
+  const loadStats = () => {
     setStatsLoading(true);
+    setStatsError(false);
     dashboardAPI
       .getStats()
       .then((data) => setStats(data))
-      .catch(() => {})
+      .catch(() => setStatsError(true))
       .finally(() => setStatsLoading(false));
+  };
+
+  useEffect(() => {
+    loadStats();
   }, []);
 
   const achievements = buildAchievements(stats, user?.streak ?? 0);
@@ -258,9 +265,11 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     aria-label="Thay đổi ảnh đại diện"
                     disabled={avatarUploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="absolute bottom-0 right-0 w-8 h-8 bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow disabled:opacity-50 tc-focus"
+                    className="absolute bottom-0 right-0 w-8 h-8 max-md:min-h-[44px] max-md:min-w-[44px] bg-white rounded-full border-2 border-gray-100 flex items-center justify-center shadow-sm hover:shadow-md transition-shadow disabled:opacity-50 tc-focus"
                   >
-                    <Camera size={14} className="text-gray-600" aria-hidden="true" />
+                    {avatarUploading
+                      ? <div className="w-3.5 h-3.5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                      : <Camera size={14} className="text-gray-600" aria-hidden="true" />}
                   </button>
                   <input
                     ref={fileInputRef}
@@ -321,6 +330,8 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     </div>
                   ))}
                 </div>
+              ) : statsError ? (
+                <ErrorState onRetry={loadStats} message="Không tải được thành tích." minHeight={160} />
               ) : (
                 <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="grid grid-cols-2 gap-3">
                   {achievements.map((ach) => (
@@ -359,6 +370,8 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     </div>
                   ))}
                 </div>
+              ) : statsError ? (
+                <ErrorState onRetry={loadStats} message="Không tải được thống kê." minHeight={160} />
               ) : (
                 <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="space-y-3">
                   {[
@@ -426,7 +439,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                   variant="outline"
                   size="sm"
                   onClick={() => setIsEditing(!isEditing)}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2 max-md:min-h-[44px]"
                 >
                   <Edit2 size={14} />
                   {isEditing ? 'Hủy' : 'Chỉnh sửa'}
@@ -585,7 +598,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                     Hồ sơ cập nhật lần cuối: {formatDate(user?.updatedAt)}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => setShowPasswordForm((v) => !v)}>
+                <Button variant="outline" size="sm" onClick={() => setShowPasswordForm((v) => !v)} className="max-md:min-h-[44px]">
                   {showPasswordForm ? 'Hủy' : 'Đổi mật khẩu'}
                 </Button>
               </div>
@@ -622,7 +635,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
                       placeholder="••••••••"
                     />
                   </div>
-                  <Button onClick={handleChangePassword} disabled={changingPassword} className="w-full gap-2">
+                  <Button onClick={handleChangePassword} disabled={changingPassword} className="w-full gap-2 max-md:min-h-[44px]">
                     <Lock className="w-4 h-4" />
                     {changingPassword ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
                   </Button>
@@ -634,7 +647,7 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
       </div>
 
       <div className="flex justify-start mt-8">
-        <Button variant="outline" onClick={() => onNavigate('dashboard')}>← Về Dashboard</Button>
+        <Button variant="outline" onClick={() => onNavigate('dashboard')} className="max-md:min-h-[44px]">← Về Dashboard</Button>
       </div>
     </div>
   );
