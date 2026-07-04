@@ -7,6 +7,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { EmptyState } from '@/app/components/EmptyState';
+import { ErrorState } from '@/app/components/ErrorState';
+import { Skeleton } from '@/app/components/Skeleton';
 import { notify } from '@/app/lib/notify';
 import { validateUploadFile, formatElapsed } from '@/app/lib/uploadValidation';
 
@@ -233,21 +235,43 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '36px 24px' }}>
-        <div style={{ height: 160, borderRadius: 20, background: '#F3F4F6' }} className="animate-pulse" />
+      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '32px 24px 80px' }}>
+        <Skeleton height={18} borderRadius={6} style={{ width: 140, marginBottom: 24 }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 24 }}>
+          <Skeleton height={48} borderRadius={14} style={{ width: 48, flexShrink: 0 }} />
+          <div style={{ flex: 1 }}>
+            <Skeleton height={22} borderRadius={6} style={{ width: '35%', marginBottom: 8 }} />
+            <Skeleton height={13} borderRadius={6} style={{ width: '20%' }} />
+          </div>
+        </div>
+        <Skeleton height={150} borderRadius={20} style={{ marginBottom: 26 }} />
+        <Skeleton height={18} borderRadius={6} style={{ width: 160, marginBottom: 14 }} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Skeleton height={90} borderRadius={16} />
+          <Skeleton height={90} borderRadius={16} />
+        </div>
       </div>
     );
   }
 
-  // Chỉ coi là lỗi chí mạng khi CHƯA tải được session — lỗi thao tác (upload/phân tích
-  // thất bại) hiển thị inline phía dưới, không nuốt cả trang thành màn hình trống.
+  // Có sessionId nhưng tải thất bại (mạng lỗi, session không tồn tại/không thuộc user...)
+  // → lỗi fetch thật sự, cho phép thử lại thay vì chỉ có lối thoát "tạo buổi mới".
+  if (sessionId && !session && error) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12">
+        <ErrorState message={error} onRetry={load} />
+      </div>
+    );
+  }
+
+  // Chưa có session nào được chọn (vào thẳng trang mà không qua dashboard/create).
   if (!sessionId || !session) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12">
         <EmptyState
           icon={<FileText className="w-7 h-7" />}
-          title={error ? 'Không tải được buổi luyện tập' : 'Chưa chọn buổi luyện tập'}
-          description={error || 'Hãy tạo một buổi luyện tập mới hoặc chọn từ dashboard.'}
+          title="Chưa chọn buổi luyện tập"
+          description="Hãy tạo một buổi luyện tập mới hoặc chọn từ dashboard."
           actionLabel="Tạo buổi luyện tập"
           onAction={() => onNavigate('create')}
           gradient="from-blue-500 to-purple-600"
@@ -332,7 +356,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
       {/* Files */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 12 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Tài liệu trong buổi</h2>
-        <button onClick={() => addInputRef.current?.click()} disabled={busy === '__add__'} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 13, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 10, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy === '__add__' ? 0.6 : 1 }}>
+        <button onClick={() => addInputRef.current?.click()} disabled={Boolean(busy)} className="tc-focus" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', minHeight: 44, fontSize: 13, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 10, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy ? 0.6 : 1 }}>
           {busy === '__add__' ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Thêm tài liệu
         </button>
       </div>
@@ -465,7 +489,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
 }
 
 const btnPrimary = (gradient: string, disabled: boolean): React.CSSProperties => ({
-  padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: '#fff', background: gradient, border: 0, borderRadius: 9, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: 'inherit',
+  padding: '8px 14px', minHeight: 44, fontSize: 12.5, fontWeight: 700, color: '#fff', background: gradient, border: 0, borderRadius: 9, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: 'inherit',
 });
 const btnSoft = (theme: { accent: string; soft: string }): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, color: theme.accent, background: theme.soft, border: 0, borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit',
