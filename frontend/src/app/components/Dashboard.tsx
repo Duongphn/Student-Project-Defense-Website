@@ -253,7 +253,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           </Reveal>
 
           {/* Trung tâm tiến bộ: gợi ý AI + lịch sử luyện tập */}
-          <Reveal preset="fadeUp" deps={[insights, histItems]} as="div" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 16, marginBottom: 32 }}>
+          <Reveal preset="fadeUp" deps={[insights, histItems]} as="div" data-tour="insights-history" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 16, marginBottom: 32 }}>
             {insightsError ? (
               <ErrorState onRetry={loadInsights} />
             ) : insights === null ? (
