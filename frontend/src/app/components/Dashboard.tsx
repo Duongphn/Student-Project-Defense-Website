@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileText, Plus, AlertCircle, RotateCw } from 'lucide-react';
 import { PageType } from '@/app/App';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOnboarding, isOnboardingDone } from '@/contexts/OnboardingContext';
 import { dashboardAPI, sessionAPI, type ProgressPoint, type ProgressSource, type InsightsResponse } from '@/services/api';
 import { EmptyState } from '@/app/components/EmptyState';
+import { ErrorState } from '@/app/components/ErrorState';
+import { Skeleton } from '@/app/components/Skeleton';
 import { SKILLS, SKILL_ORDER } from '@/app/components/thesiscore/tokens';
 import { TCIcon } from '@/app/components/thesiscore/primitives';
 import { StatTile } from '@/app/components/thesiscore/StatTile';
@@ -16,25 +18,12 @@ import { SessionCard } from '@/app/components/thesiscore/SessionCard';
 import { skillSeries, seriesNow, seriesDelta, type SessionLike } from '@/app/components/thesiscore/dashboardData';
 import { Reveal, useCountUp } from '@/app/lib/motion';
 import { fluid, fz, sp, usePhone, useCompact } from '@/app/lib/responsive';
+import { withTransientRetry } from '@/app/lib/loadRetry';
 import { toast } from 'sonner';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
   return <span ref={ref}>0</span>;
-}
-
-// ── Trung tâm tiến bộ: card lỗi nhỏ dùng chung cho các khối tải độc lập ──
-function TCCardErrorBlock({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div style={{ display: 'grid', placeItems: 'center', minHeight: 260, borderRadius: 16, border: '1px solid var(--tc-border-soft)', background: '#fff', padding: 24, textAlign: 'center' }}>
-      <div>
-        <p style={{ margin: '0 0 12px', color: 'var(--tc-text-3)', fontSize: 14 }}>Không tải được khối này.</p>
-        <button onClick={onRetry} className="tc-focus" style={{ padding: '9px 18px', borderRadius: 10, border: '1px solid var(--tc-border-soft)', background: '#fff', fontWeight: 700, fontSize: 13, color: '#1D4ED8', cursor: 'pointer', fontFamily: 'inherit' }}>
-          Thử lại
-        </button>
-      </div>
-    </div>
-  );
 }
 
 interface DashboardProps {
@@ -50,6 +39,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // Hủy setState sau khi rời trang giữa lúc chờ retry backoff.
+  const mountedRef = useRef(true);
 
   // Onboarding trigger (unchanged behavior)
   useEffect(() => {
@@ -71,18 +62,27 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     setLoading(true);
     setLoadError(false);
     try {
-      const s = await sessionAPI.list();
+      // Retry backoff cho lỗi tạm thời (cold start/redeploy/DB chậm) — sessions là
+      // dữ liệu then chốt nên không để một blip thoáng qua rơi vào card lỗi.
+      const s = await withTransientRetry(() => sessionAPI.list(), { isCancelled: () => !mountedRef.current });
+      if (!mountedRef.current) return;
       setSessions((s as SessionLike[]) || []);
       const st = await dashboardAPI.getStats().catch(() => null);
+      if (!mountedRef.current) return;
       setStats(st);
     } catch {
-      setLoadError(true);
+      if (mountedRef.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    load();
+    return () => { mountedRef.current = false; };
+    /* eslint-disable-next-line */
+  }, []);
 
   // ── Trung tâm tiến bộ: mỗi khối tải/lỗi độc lập, không kéo sập cả trang ──
   const [range, setRange] = useState<'30d' | '90d' | 'all'>('all');
@@ -100,9 +100,16 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [histLoading, setHistLoading] = useState(true);
   const [histLoadingMore, setHistLoadingMore] = useState(false);
 
+  const progressReqId = useRef(0);
+  const histReqId = useRef(0);
+
   const loadProgress = (r: '30d' | '90d' | 'all') => {
+    const reqId = ++progressReqId.current;
     setProgressError(false);
-    dashboardAPI.getProgress(r).then(setProgress).catch(() => setProgressError(true));
+    dashboardAPI
+      .getProgress(r)
+      .then((data) => { if (reqId === progressReqId.current) setProgress(data); })
+      .catch(() => { if (reqId === progressReqId.current) setProgressError(true); });
   };
   useEffect(() => { loadProgress(range); }, [range]);
 
@@ -113,16 +120,32 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   useEffect(() => { loadInsights(); }, []);
 
   const loadHistory = (filter: ProgressSource | 'all', offset: number, append: boolean) => {
+    const reqId = ++histReqId.current;
     if (append) setHistLoadingMore(true);
     else { setHistError(false); setHistLoading(true); }
     dashboardAPI
       .getHistory({ offset, limit: 10, source: filter === 'all' ? undefined : filter })
       .then((r) => {
-        setHistItems((prev) => (append ? [...prev, ...r.items] : r.items));
+        if (reqId !== histReqId.current) return;
+        setHistItems((prev) => {
+          if (!append) return r.items;
+          const seen = new Set(prev.map((p) => p.refId));
+          return [...prev, ...r.items.filter((i) => !seen.has(i.refId))];
+        });
         setHistTotal(r.total);
       })
-      .catch(() => { if (!append) { setHistItems([]); setHistTotal(0); setHistError(true); } })
-      .finally(() => { setHistLoadingMore(false); if (!append) setHistLoading(false); });
+      .catch(() => {
+        if (reqId !== histReqId.current) return;
+        if (!append) { setHistItems([]); setHistTotal(0); setHistError(true); }
+        else { toast.error('Không tải thêm được lịch sử. Thử lại sau.'); }
+      })
+      .finally(() => {
+        // Luôn clear loadingMore: nút "Xem thêm" disable khi đang append nên không có
+        // 2 append chồng nhau; guard reqId ở đây từng làm cờ kẹt true khi user đổi
+        // filter giữa chừng (append bị vượt → finally bị chặn).
+        setHistLoadingMore(false);
+        if (!append && reqId === histReqId.current) setHistLoading(false);
+      });
   };
   useEffect(() => { loadHistory(histFilter, 0, false); }, [histFilter]);
 
@@ -189,7 +212,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       {loading ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12, marginBottom: 20 }}>
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} style={{ height: 92, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+            <Skeleton key={i} height={92} />
           ))}
         </div>
       ) : !loadError && (
@@ -204,8 +227,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
       {loading ? (
         <div style={{ display: 'grid', gridTemplateColumns: insightCols, gap: 16, marginBottom: 32 }}>
-          <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
-          <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+          <Skeleton height={340} />
+          <Skeleton height={340} />
         </div>
       ) : loadError ? (
         <div style={{ textAlign: 'center', padding: '48px 24px', borderRadius: 20, border: '1px solid var(--tc-border-soft)', background: '#fff' }}>
@@ -232,9 +255,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           {/* Insight row: progress chart + skills snapshot */}
           <Reveal preset="fadeUp" deps={[sessions]} as="div" data-tour="progress-section" style={{ display: 'grid', gridTemplateColumns: insightCols, gap: 16, marginBottom: 32 }}>
             {progressError ? (
-              <TCCardErrorBlock onRetry={() => loadProgress(range)} />
+              <ErrorState onRetry={() => loadProgress(range)} />
             ) : progress === null ? (
-              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+              <Skeleton height={340} />
             ) : (
               <UnifiedProgressChart points={progress} range={range} onRangeChange={setRange} />
             )}
@@ -242,11 +265,11 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           </Reveal>
 
           {/* Trung tâm tiến bộ: gợi ý AI + lịch sử luyện tập */}
-          <Reveal preset="fadeUp" deps={[insights, histItems]} as="div" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 16, marginBottom: 32 }}>
+          <Reveal preset="fadeUp" deps={[insights, histItems]} as="div" data-tour="insights-history" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 16, marginBottom: 32 }}>
             {insightsError ? (
-              <TCCardErrorBlock onRetry={loadInsights} />
+              <ErrorState onRetry={loadInsights} />
             ) : insights === null ? (
-              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+              <Skeleton height={340} />
             ) : (
               <InsightsPanel
                 insights={insights}
@@ -258,9 +281,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               />
             )}
             {histError ? (
-              <TCCardErrorBlock onRetry={() => loadHistory(histFilter, 0, false)} />
+              <ErrorState onRetry={() => loadHistory(histFilter, 0, false)} />
             ) : histLoading ? (
-              <div style={{ height: 340, borderRadius: 16, background: '#F3F4F6' }} className="animate-pulse" />
+              <Skeleton height={340} />
             ) : (
               <PracticeHistoryList
                 items={histItems}

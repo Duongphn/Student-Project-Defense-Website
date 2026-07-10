@@ -22,7 +22,7 @@ const actionSchema = new Schema(
 
 const progressInsightSchema = new Schema<IProgressInsight>(
   {
-    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
     overview: { type: String, default: '' },
     actions: { type: [actionSchema], default: [] },
     roadmap: { type: String, default: '' },

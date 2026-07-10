@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 import {
-  LayoutDashboard, Zap, TrendingUp, Compass,
+  LayoutDashboard, Zap, TrendingUp, Compass, Sparkles,
   ArrowLeft, ArrowRight, X, Check,
 } from 'lucide-react';
 
@@ -23,14 +23,20 @@ const STEPS: StepDef[] = [
   {
     target: '[data-tour="quick-actions"]',
     title: 'Quy trình luyện tập',
-    description: 'Upload tài liệu → AI phân tích → Luyện Q&A → Học tiếng Anh. Hãy bắt đầu bằng cách tải bài thuyết trình lên!',
+    description: 'Upload tài liệu → AI phân tích → Luyện Q&A → Mock Defense bằng giọng nói → Tiếng Anh. Bắt đầu bằng cách tải bài thuyết trình lên!',
     icon: Zap,
   },
   {
     target: '[data-tour="progress-section"]',
     title: 'Tiến bộ của bạn',
-    description: 'Biểu đồ điểm và phân tích kỹ năng giúp bạn biết cần cải thiện gì. Càng luyện nhiều, điểm càng cao!',
+    description: 'Biểu đồ gộp điểm từ mọi hoạt động: Phân tích, Q&A, Defense, Speaking. Lọc theo nguồn hoặc khoảng thời gian để thấy xu hướng.',
     icon: TrendingUp,
+  },
+  {
+    target: '[data-tour="insights-history"]',
+    title: 'Gợi ý & lịch sử',
+    description: 'AI chỉ ra điểm yếu lặp lại và gợi ý bước luyện tiếp theo. Bấm vào một mục lịch sử để mở lại đúng báo cáo cũ.',
+    icon: Sparkles,
   },
   {
     target: '[data-tour="nav-bar"]',
@@ -49,6 +55,8 @@ function TourOverlay() {
   const [arrowSide, setArrowSide] = useState<'top' | 'bottom'>('top');
   const rafRef = useRef(0);
   const tipRef = useRef<HTMLDivElement>(null);
+  // Theo dõi bước trước đó để biết đang tiến hay lùi, dùng khi cần bỏ qua step có target không tồn tại.
+  const prevTourStepRef = useRef(0);
 
   const step = STEPS[tourStep];
   const Icon = step?.icon;
@@ -91,7 +99,16 @@ function TourOverlay() {
   useEffect(() => {
     if (!step) return;
     const el = document.querySelector(step.target) as HTMLElement | null;
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!el) {
+      // Target chưa có trong DOM (vd. user mới 0 buổi luyện → khối insights-history không render).
+      // Bỏ qua êm bước này theo đúng hướng đang di chuyển, tránh tooltip trôi nổi không có spotlight.
+      const goingBack = tourStep < prevTourStepRef.current;
+      prevTourStepRef.current = tourStep;
+      if (goingBack) prevStep(); else nextStep();
+      return;
+    }
+    prevTourStepRef.current = tourStep;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
     const timer = setTimeout(reposition, 420);
     const onResize = () => {
@@ -107,7 +124,7 @@ function TourOverlay() {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onResize, true);
     };
-  }, [tourStep, step, reposition]);
+  }, [tourStep, step, reposition, nextStep, prevStep]);
 
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {

@@ -534,14 +534,14 @@ export function PricingPage({ onNavigate, isLoggedIn, user }: PricingPageProps) 
                   <p className="m-0 text-[15px] font-semibold text-gray-900">{r.feat}</p>
                   <p className="mt-1 text-[13px] leading-relaxed text-gray-500">{r.desc}</p>
                 </div>
-                <div className="flex-shrink-0 self-center">
+                <div className="flex-shrink-0 self-center max-w-[42%] sm:max-w-none">
                   {r.cost === 0 ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-1.5 text-[12.5px] font-bold text-emerald-700">
                       <Check size={13} />
                       Miễn phí
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gray-100 px-3.5 py-1.5 text-[12.5px] font-bold text-gray-800">
+                    <span className="inline-flex flex-wrap items-center gap-1.5 sm:whitespace-nowrap rounded-full bg-gray-100 px-3.5 py-1.5 text-[12.5px] font-bold text-gray-800">
                       <Zap size={13} className="text-violet-600" />
                       {r.cost} credit{r.cost > 1 ? 's' : ''}{' '}
                       <span className="font-medium text-gray-500">{r.unit}</span>

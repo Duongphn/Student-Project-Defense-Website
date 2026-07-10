@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Mic, FileText, Clock, Globe, AlertTriangle, GraduationCap, History, Play, FileBarChart, ListOrdered } from 'lucide-react';
 import { PageType } from '@/app/App';
@@ -6,8 +6,11 @@ import { defenseAPI, sessionAPI, SpokenSessionSummary } from '@/services/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { EmptyState } from '@/app/components/EmptyState';
+import { ErrorState } from '@/app/components/ErrorState';
+import { Skeleton } from '@/app/components/Skeleton';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 import { notify } from '@/app/lib/notify';
+import { withTransientRetry, isDeadResourceError } from '@/app/lib/loadRetry';
 
 export interface DefenseConfig {
   language: 'vi' | 'en';
@@ -61,37 +64,61 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
   const [maxTurns, setMaxTurns] = useState<4 | 6 | 8>(6);
   const [subject, setSubject] = useState<SubjectSelection>({});
   const [loading, setLoading] = useState(true);
+  // Lỗi tải tài liệu của buổi — tách khỏi "chưa có tài liệu" để không nuốt lỗi thành empty (C5).
+  const [loadFailed, setLoadFailed] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   // Lịch sử phiên gần đây: xem lại báo cáo + tiếp tục phiên dở (vd sau refresh).
   const [history, setHistory] = useState<SpokenSessionSummary[]>([]);
   const [resumingId, setResumingId] = useState('');
 
+  // Hủy setState sau khi rời trang giữa lúc chờ retry backoff.
+  const mountedRef = useRef(true);
+
   // Chỉ tài liệu đã phân tích xong (status 'done') mới luyện bảo vệ được.
-  useEffect(() => {
-    const load = async () => {
-      if (!currentSessionId) {
-        setLoading(false);
+  const load = async () => {
+    if (!currentSessionId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      // Retry backoff cho lỗi tạm thời (cold start/redeploy/DB chậm) trước khi bỏ cuộc.
+      const detail = await withTransientRetry(
+        () => sessionAPI.get(currentSessionId),
+        { isCancelled: () => !mountedRef.current },
+      );
+      if (!mountedRef.current) return;
+      const docs: SourceDocument[] = (detail.files || [])
+        .map((f: { documentId: string; name: string; type: string; status: string }) => ({
+          _id: f.documentId,
+          name: f.name,
+          type: f.type,
+          status: f.status,
+        }))
+        .filter((d: SourceDocument) => d.status === 'done');
+      setDocuments(docs);
+      setSelectedDocumentId(docs[0]?._id || '');
+    } catch (e: any) {
+      if (!mountedRef.current) return;
+      // Buổi không còn tồn tại → dọn `currentSessionId` cũ và đưa về dashboard thay vì
+      // hiện màn lỗi "thử lại" mà bấm mấy cũng hỏng (self-heal cho localStorage stale).
+      if (isDeadResourceError(e)) {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem('currentSessionId');
+        notify.info('Buổi luyện tập không còn tồn tại. Đã đưa bạn về bảng điều khiển.');
+        onNavigate('dashboard');
         return;
       }
-      try {
-        const detail = await sessionAPI.get(currentSessionId);
-        const docs: SourceDocument[] = (detail.files || [])
-          .map((f: { documentId: string; name: string; type: string; status: string }) => ({
-            _id: f.documentId,
-            name: f.name,
-            type: f.type,
-            status: f.status,
-          }))
-          .filter((d: SourceDocument) => d.status === 'done');
-        setDocuments(docs);
-        setSelectedDocumentId(docs[0]?._id || '');
-      } catch {
-        setError('Không tải được tài liệu của buổi.');
-      }
-      setLoading(false);
-    };
+      setLoadFailed(true);
+    }
+    if (mountedRef.current) setLoading(false);
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
     load();
+    return () => { mountedRef.current = false; };
     // currentSessionId đọc 1 lần lúc mount (trang remount mỗi lần điều hướng).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -178,6 +205,7 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
                   <button
                     onClick={() => void handleResumeClick(s._id)}
                     disabled={!!resumingId}
+                    style={{ minHeight: 44 }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
                   >
                     <Play size={12} /> {resumingId === s._id ? 'Đang tải...' : 'Tiếp tục'}
@@ -185,6 +213,7 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
                 )}
                 <button
                   onClick={() => onOpenReport(s._id)}
+                  style={{ minHeight: 44 }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 font-medium hover:bg-gray-50 transition-colors"
                 >
                   <FileBarChart size={12} /> Báo cáo
@@ -199,7 +228,29 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
 
   if (loading) {
     return (
-      <div className="min-h-[40vh] flex items-center justify-center text-gray-400">Đang tải tài liệu...</div>
+      <div className="max-w-2xl mx-auto px-4 py-10">
+        <div className="text-center mb-8">
+          <Skeleton height={56} borderRadius={16} style={{ width: 56, margin: '0 auto 16px' }} />
+          <Skeleton height={26} style={{ maxWidth: 260, margin: '0 auto 8px' }} />
+          <Skeleton height={16} style={{ maxWidth: 380, margin: '0 auto' }} />
+        </div>
+        <Skeleton height={420} />
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12">
+        <ErrorState onRetry={load} message="Không tải được tài liệu của buổi. Vui lòng thử lại." />
+        {error && (
+          <div className="mt-4 flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+        {historySection}
+      </div>
     );
   }
 
@@ -277,6 +328,7 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
                   <button
                     key={value}
                     onClick={() => setLanguage(value)}
+                    style={{ minHeight: 44 }}
                     className={`py-2 rounded-lg border text-sm font-medium transition-colors ${
                       language === value
                         ? 'border-blue-600 bg-blue-50 text-blue-700'
@@ -298,6 +350,7 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
                   <button
                     key={t}
                     onClick={() => setTimePerQuestion(t)}
+                    style={{ minHeight: 44 }}
                     className={`py-2 rounded-lg border text-sm font-medium transition-colors ${
                       timePerQuestion === t
                         ? 'border-blue-600 bg-blue-50 text-blue-700'
@@ -344,6 +397,7 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
             <Button
               onClick={handleStart}
               disabled={!selectedDocumentId || starting}
+              style={{ minHeight: 44 }}
               className="w-full bg-gradient-to-r from-blue-600 to-purple-600"
             >
               {starting ? 'Đang chuẩn bị câu hỏi...' : 'Vào phòng bảo vệ'}

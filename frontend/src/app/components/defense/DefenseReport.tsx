@@ -4,6 +4,8 @@ import { Trophy, AlertTriangle, RotateCcw, LayoutDashboard, Mic2, Quote, Headpho
 import { PageType } from '@/app/App';
 import { defenseAPI } from '@/services/api';
 import { Button } from '@/app/components/ui/button';
+import { ErrorState } from '@/app/components/ErrorState';
+import { Skeleton } from '@/app/components/Skeleton';
 
 interface DefenseReportProps {
   defenseId: string;
@@ -46,23 +48,37 @@ export function DefenseReport({ defenseId, recordings, title = 'Kết quả bu�
   }, [recordings]);
   useEffect(() => () => { Object.values(audioUrls).forEach((u) => URL.revokeObjectURL(u)); }, [audioUrls]);
 
-  useEffect(() => {
+  const loadReport = () => {
+    setError('');
     defenseAPI
       .getReport(defenseId)
       .then(setReport)
       .catch(() => setError('Không tải được báo cáo. Vui lòng thử lại.'));
+  };
+
+  useEffect(() => {
+    loadReport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defenseId]);
 
   if (error) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-16 text-center">
-        <p className="text-gray-500 mb-4">{error}</p>
-        <Button onClick={() => onNavigate('dashboard')}>Về Dashboard</Button>
+      <div className="max-w-2xl mx-auto px-4 py-16">
+        <ErrorState onRetry={loadReport} message={error} />
+        <div className="text-center mt-4">
+          <Button onClick={() => onNavigate('dashboard')}>Về Dashboard</Button>
+        </div>
       </div>
     );
   }
   if (!report) {
-    return <div className="min-h-[40vh] flex items-center justify-center text-gray-400">Đang tải báo cáo...</div>;
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-10 space-y-6">
+        <Skeleton height={220} />
+        <Skeleton height={180} />
+        <Skeleton height={180} />
+      </div>
+    );
   }
 
   const graded = report.questions.filter((q: any) => q.gradingStatus === 'done');
@@ -198,12 +214,12 @@ export function DefenseReport({ defenseId, recordings, title = 'Kết quả bu�
       </div>
 
       {/* Hành động */}
-      <div className="flex justify-center gap-3 mt-8">
-        <Button variant="outline" onClick={onRestart} className="gap-1.5">
+      <div className="flex flex-wrap justify-center gap-3 mt-8">
+        <Button variant="outline" onClick={onRestart} style={{ minHeight: 44 }} className="gap-1.5">
           <RotateCcw size={15} /> Luyện lại
         </Button>
-        <Button onClick={() => onNavigate('dashboard')} className="gap-1.5 bg-gradient-to-r from-blue-600 to-purple-600">
-          <LayoutDashboard size={15} /> Về Dashboard
+        <Button onClick={() => onNavigate('dashboard')} style={{ minHeight: 44 }} className="gap-1.5 bg-gradient-to-r from-blue-600 to-purple-600">
+          <LayoutDashboard size={15} /> Xem tiến bộ trên Dashboard
         </Button>
       </div>
     </div>

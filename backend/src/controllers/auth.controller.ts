@@ -9,23 +9,31 @@ const REFRESH_COOKIE = 'refreshToken';
 // Cookie lifetime tracks the refresh-token TTL so they never diverge.
 const REFRESH_COOKIE_MAX_AGE_MS = parseDurationToMs(env.JWT_REFRESH_EXPIRES_IN);
 
-function setRefreshCookie(res: Response, token: string) {
+// Prod triển khai cross-origin (FE và BE khác domain — xem CORS + app.ts). Cookie
+// refresh là httpOnly và được gửi qua fetch cross-site tới /auth/refresh, nên BẮT
+// BUỘC dùng SameSite=None + Secure; nếu để 'strict'/'lax' trình duyệt sẽ KHÔNG đính
+// kèm cookie trong request cross-site → /auth/refresh luôn 401 → user bị đá về login
+// mỗi lần reload. Dev là same-site (localhost khác port vẫn same-site) nên giữ 'lax'
+// (SameSite=None yêu cầu Secure, mà dev chạy http → không đặt None được).
+function refreshCookieOptions() {
   const isProd = env.NODE_ENV === 'production';
+  return {
+    httpOnly: true as const,                          // not accessible to JS
+    secure: isProd,                                   // HTTPS only in production (bắt buộc cho SameSite=None)
+    sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+  };
+}
+
+function setRefreshCookie(res: Response, token: string) {
   res.cookie(REFRESH_COOKIE, token, {
-    httpOnly: true,                          // not accessible to JS
-    secure: isProd,                          // HTTPS only in production
-    sameSite: isProd ? 'strict' : 'lax',    // lax in dev (localhost needs it)
+    ...refreshCookieOptions(),
     maxAge: REFRESH_COOKIE_MAX_AGE_MS,       // tracks JWT_REFRESH_EXPIRES_IN
   });
 }
 
 function clearRefreshCookie(res: Response) {
-  const isProd = env.NODE_ENV === 'production';
-  res.clearCookie(REFRESH_COOKIE, {
-    httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'strict' : 'lax',
-  });
+  // Thuộc tính PHẢI khớp với lúc set thì trình duyệt mới xoá đúng cookie.
+  res.clearCookie(REFRESH_COOKIE, refreshCookieOptions());
 }
 
 function getDevice(req: Request): string {

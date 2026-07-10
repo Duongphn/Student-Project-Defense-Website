@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { Textarea } from '@/app/components/ui/textarea';
 import { EmptyState } from '@/app/components/EmptyState';
+import { ErrorState } from '@/app/components/ErrorState';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 import { FeedbackLanguageToggle, FeedbackLanguage } from '@/app/components/FeedbackLanguageToggle';
 import { SESSION_TYPES, getModeTheme, type PresentationMode } from '@/app/components/thesiscore/tokens';
@@ -229,41 +230,45 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
   const [subject, setSubject] = useState<SubjectSelection>({});
   const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const [setupError, setSetupError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [speechError, setSpeechError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
 
   // Q&A tách theo buổi: chỉ nạp tài liệu + lịch sử của buổi đang mở.
+  const load = async () => {
+    if (!currentSessionId) { setLoadingQuestions(false); return; }
+    setLoadingQuestions(true);
+    setLoadFailed(false);
+    try {
+      const [detail, sessions] = await Promise.all([
+        sessionAPI.get(currentSessionId),
+        qaAPI.getSessions(currentSessionId).catch(() => []),
+      ]);
+      setSessionTitle(detail.title || '');
+      const docs: SourceDocument[] = (detail.files || []).map(
+        (f: { documentId: string; name: string; type: string; status: string; uploadedAt: string }) => ({
+          _id: f.documentId,
+          name: f.name,
+          type: f.type,
+          status: f.status,
+          createdAt: f.uploadedAt,
+        }),
+      );
+      setDocuments(docs);
+      setRecentSessions(sessions);
+      // Preselect tài liệu khi vào từ nút "Luyện phản biện".
+      const preselectId = localStorage.getItem('qaPreselectDocumentId');
+      if (preselectId) localStorage.removeItem('qaPreselectDocumentId');
+      const preselect = preselectId && docs.find((doc) => doc._id === preselectId);
+      const latestDone = preselect || docs.find((doc) => doc.status === 'done') || docs[0];
+      setSelectedDocumentId(latestDone?._id || '');
+    } catch {
+      setLoadFailed(true);
+    }
+    setLoadingQuestions(false);
+  };
+
   useEffect(() => {
-    const load = async () => {
-      if (!currentSessionId) { setLoadingQuestions(false); return; }
-      try {
-        const [detail, sessions] = await Promise.all([
-          sessionAPI.get(currentSessionId),
-          qaAPI.getSessions(currentSessionId).catch(() => []),
-        ]);
-        setSessionTitle(detail.title || '');
-        const docs: SourceDocument[] = (detail.files || []).map(
-          (f: { documentId: string; name: string; type: string; status: string; uploadedAt: string }) => ({
-            _id: f.documentId,
-            name: f.name,
-            type: f.type,
-            status: f.status,
-            createdAt: f.uploadedAt,
-          }),
-        );
-        setDocuments(docs);
-        setRecentSessions(sessions);
-        // Preselect tài liệu khi vào từ nút "Luyện phản biện".
-        const preselectId = localStorage.getItem('qaPreselectDocumentId');
-        if (preselectId) localStorage.removeItem('qaPreselectDocumentId');
-        const preselect = preselectId && docs.find((doc) => doc._id === preselectId);
-        const latestDone = preselect || docs.find((doc) => doc.status === 'done') || docs[0];
-        setSelectedDocumentId(latestDone?._id || '');
-      } catch {
-        setSetupError('Không tải được tài liệu của buổi.');
-      }
-      setLoadingQuestions(false);
-    };
     load();
     // currentSessionId đọc 1 lần lúc mount; trang được mount lại mỗi lần điều hướng nên giá trị luôn mới.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -354,8 +359,9 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
       setShowResult(false);
       setFinished(firstUnanswered >= qs.length);
       setHasStarted(true);
-    } catch {
+    } catch (e) {
       setSetupError('Không thể tải phiên Q&A. Vui lòng thử lại.');
+      notify.error(e, 'Không thể tải phiên Q&A. Vui lòng thử lại.');
     } finally {
       setLoadingQuestions(false);
     }
@@ -378,8 +384,9 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     try {
       const session = await qaAPI.getSession(id);
       setReviewSession(session);
-    } catch {
+    } catch (e) {
       setSetupError('Không thể tải lại phiên Q&A. Vui lòng thử lại.');
+      notify.error(e, 'Không thể tải lại phiên Q&A. Vui lòng thử lại.');
     } finally {
       setLoadingQuestions(false);
     }
@@ -554,6 +561,15 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
     );
   }
 
+  // Chỉ chặn màn setup: nếu resumeSession/openReview đã có dữ liệu thì không che màn đó.
+  if (loadFailed && !reviewSession && !hasStarted) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12">
+        <ErrorState onRetry={load} message="Không tải được tài liệu của buổi. Vui lòng thử lại." minHeight={280} />
+      </div>
+    );
+  }
+
   // ── Read-only review of a completed session ──────────────────────────────────
   if (reviewSession) {
     const rqs: any[] = reviewSession.questions || [];
@@ -700,8 +716,8 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
               />
             </div>
             <div className="flex justify-between">
-              <Button variant="outline" onClick={() => onNavigate('upload')}>Tải tài liệu</Button>
-              <Button onClick={generateSession} disabled={!selectedDocumentId} className="bg-gradient-to-r from-blue-600 to-purple-600">
+              <Button variant="outline" onClick={() => onNavigate('upload')} className="max-md:min-h-[44px]">Tải tài liệu</Button>
+              <Button onClick={generateSession} disabled={!selectedDocumentId} className="bg-gradient-to-r from-blue-600 to-purple-600 max-md:min-h-[44px]">
                 Tạo câu hỏi
               </Button>
             </div>
@@ -881,11 +897,14 @@ export function QASimulatorPage({ onNavigate }: QASimulatorPageProps) {
             })}
           </div>
 
-          <div className="flex gap-3 justify-center">
-            <Button variant="outline" onClick={handleRestart} className="flex items-center gap-2">
+          <div className="flex flex-wrap gap-3 justify-center">
+            <Button variant="outline" onClick={handleRestart} className="flex items-center gap-2 max-md:min-h-[44px]">
               <RotateCcw size={16} /> Luyện lại
             </Button>
-            <Button onClick={() => onNavigate('dashboard')} className="bg-gradient-to-r from-blue-600 to-purple-600 flex items-center gap-2">
+            <Button variant="outline" onClick={() => onNavigate('defense')} className="flex items-center gap-2 max-md:min-h-[44px]">
+              Thử Mock Defense bằng giọng nói →
+            </Button>
+            <Button onClick={() => onNavigate('dashboard')} className="bg-gradient-to-r from-blue-600 to-purple-600 flex items-center gap-2 max-md:min-h-[44px]">
               Về Dashboard <ChevronRight size={16} />
             </Button>
           </div>

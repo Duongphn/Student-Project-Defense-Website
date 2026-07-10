@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Reveal, useCountUp } from '@/app/lib/motion';
 import {
@@ -11,11 +11,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { EmptyState } from '@/app/components/EmptyState';
+import { ErrorState } from '@/app/components/ErrorState';
 import { analysisAPI } from '@/services/api';
 import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme } from '@/app/components/thesiscore/tokens';
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
 import { fz, usePhone } from '@/app/lib/responsive';
+import { withTransientRetry } from '@/app/lib/loadRetry';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
@@ -278,9 +280,12 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [isEmpty, setIsEmpty] = useState(false);
   const [view, setView] = useState<'doc' | 'overall'>('doc');
   const [overall, setOverall] = useState<any>(null);
   const [overallLoading, setOverallLoading] = useState(false);
+  // Hủy retry/setState sau khi rời trang giữa lúc chờ backoff.
+  const mountedRef = useRef(true);
 
   const openOverall = async () => {
     setView('overall');
@@ -290,18 +295,37 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     setOverallLoading(false);
   };
 
-  const fetchAnalysis = async (isManualRefresh = false) => {
+  const fetchAnalysis = async (isManualRefresh = false, forceLatest = false) => {
     if (isManualRefresh) setIsRefreshing(true);
     else setIsLoading(true);
-    
+
+    const selectedDocumentId = forceLatest ? undefined : (localStorage.getItem('analysisDocumentId') || undefined);
     try {
-      const selectedDocumentId = localStorage.getItem('analysisDocumentId') || undefined;
-      const data = await analysisAPI.getLatest(selectedDocumentId);
+      // Retry backoff cho lỗi tạm thời (cold start/redeploy/DB chậm); 404 (chưa có
+      // phân tích / id cũ) KHÔNG retry mà rơi xuống catch để xử lý self-heal bên dưới.
+      const data = await withTransientRetry(
+        () => analysisAPI.getLatest(selectedDocumentId),
+        { isCancelled: () => !mountedRef.current },
+      );
       setAnalysisData(data);
       setError('');
+      setIsEmpty(false);
       if (isManualRefresh) notify.success('Đã làm mới phân tích');
     } catch (err: any) {
-      setError(err.message || 'Không thể tải kết quả phân tích');
+      // 404 = chưa có phân tích nào (empty hợp lệ); các lỗi khác là lỗi fetch thật cần nút thử lại.
+      if (err?.status === 404) {
+        if (selectedDocumentId && !forceLatest) {
+          // Filter trỏ tới tài liệu đã bị xóa (analysisDocumentId cũ) → bỏ filter và thử lại
+          // đúng 1 lần với bản mới nhất thay vì báo sai "chưa có phân tích nào".
+          localStorage.removeItem('analysisDocumentId');
+          await fetchAnalysis(isManualRefresh, true);
+          return;
+        }
+        setIsEmpty(true);
+        setError('');
+      } else {
+        setError(err.message || 'Không thể tải kết quả phân tích');
+      }
       if (isManualRefresh) notify.error(err, 'Không thể tải kết quả phân tích');
     } finally {
       setIsLoading(false);
@@ -310,7 +334,9 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     fetchAnalysis();
+    return () => { mountedRef.current = false; };
   }, []);
 
   const handleRefresh = async () => {
@@ -348,13 +374,13 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     return <OverallView overall={overall} loading={overallLoading} onBack={() => setView('doc')} onNavigate={onNavigate} />;
   }
 
-  if (error || !analysisData) {
+  if (isEmpty && !analysisData) {
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <EmptyState
           icon={<Brain className="w-7 h-7" />}
-          title={error ? 'Không thể tải kết quả' : 'Chưa có kết quả phân tích'}
-          description={error || 'Hãy tải tài liệu lên trước để AI phân tích và cho nhận xét chi tiết về bài thuyết trình của bạn.'}
+          title="Chưa có kết quả phân tích"
+          description="Hãy tải tài liệu lên trước để AI phân tích và cho nhận xét chi tiết về bài thuyết trình của bạn."
           actionLabel="Tải tài liệu lên"
           onAction={() => onNavigate('upload')}
           gradient="from-purple-500 to-indigo-600"
@@ -363,7 +389,21 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     );
   }
 
-  const { overallScore, report, content, performance, qa, qaScore, previousScore, extraction, selfCheck } = analysisData;
+  if (error && !analysisData) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <ErrorState onRetry={() => fetchAnalysis()} message={error} minHeight={320} />
+      </div>
+    );
+  }
+
+  if (!analysisData) return null;
+
+  const { overallScore, report, content, performance, qa, qaScore, previousScore, extraction, selfCheck, documentId } = analysisData;
+  const goPracticeQA = () => {
+    if (documentId) localStorage.setItem('qaPreselectDocumentId', documentId);
+    onNavigate('qa');
+  };
   const presentScore = analysisData.presentScore ?? 0;
   const rebuttalScore = analysisData.rebuttalScore ?? 0;
   const hasQAPractice = analysisData.hasQAPractice ?? false;
@@ -407,7 +447,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, width: phone ? '100%' : undefined }}>
           <motion.button
             onClick={handleRefresh}
-            className="flex items-center justify-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors"
+            disabled={isRefreshing}
+            className="flex items-center justify-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-sm text-gray-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed max-md:min-h-[44px]"
             style={phone ? { flex: 1 } : undefined}
             whileTap={{ scale: 0.96 }}
           >
@@ -416,7 +457,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </motion.div>
             {isRefreshing ? 'Đang tải lại...' : 'Làm mới'}
           </motion.button>
-          <PrimaryButton onClick={() => onNavigate('qa')} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message" style={phone ? { flex: 1 } : undefined}>
+          <PrimaryButton onClick={goPracticeQA} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message" style={phone ? { flex: 1 } : undefined}>
             Luyện phản biện
           </PrimaryButton>
         </div>
@@ -430,7 +471,7 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
       {/* Two-skill summary for this document */}
       <Reveal preset="fadeUp" deps={[analysisData]}>
-        <TwoSkillSummary present={presentScore} rebuttal={rebuttalScore} hasQA={hasQAPractice} onPractice={() => onNavigate('qa')} />
+        <TwoSkillSummary present={presentScore} rebuttal={rebuttalScore} hasQA={hasQAPractice} onPractice={goPracticeQA} />
       </Reveal>
 
       <h2 className="text-sm font-bold uppercase tracking-wide text-gray-400 mb-3">Chi tiết phân tích tài liệu</h2>
@@ -561,16 +602,16 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
       <Tabs defaultValue="report" className="space-y-6">
         <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 h-auto sm:h-12 gap-1">
-          <TabsTrigger value="report"  className="flex items-center gap-1.5 text-xs sm:text-sm">
+          <TabsTrigger value="report"  className="flex items-center gap-1.5 text-xs sm:text-sm max-md:min-h-[44px]">
             <FileText className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[0]}
           </TabsTrigger>
-          <TabsTrigger value="content" className="flex items-center gap-1.5 text-xs sm:text-sm">
+          <TabsTrigger value="content" className="flex items-center gap-1.5 text-xs sm:text-sm max-md:min-h-[44px]">
             <Brain className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[1]}
           </TabsTrigger>
-          <TabsTrigger value="perf"    className="flex items-center gap-1.5 text-xs sm:text-sm">
+          <TabsTrigger value="perf"    className="flex items-center gap-1.5 text-xs sm:text-sm max-md:min-h-[44px]">
             <Video className="w-4 h-4 hidden sm:block" /> {modeCopy.tabs[2]}
           </TabsTrigger>
-          <TabsTrigger value="qa"      className="flex items-center gap-1.5 text-xs sm:text-sm">
+          <TabsTrigger value="qa"      className="flex items-center gap-1.5 text-xs sm:text-sm max-md:min-h-[44px]">
             <MessageSquare className="w-4 h-4 hidden sm:block" /> Phản biện
           </TabsTrigger>
         </TabsList>
@@ -1015,12 +1056,12 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
       )}
 
       {/* Actions */}
-      <div className="flex justify-between mt-6">
-        <Button variant="outline" onClick={() => onNavigate('upload')}>← Tải tài liệu</Button>
-        <div className="flex gap-3">
-          <Button variant="outline" onClick={() => onNavigate('english')}>Học tiếng Anh</Button>
-          <Button variant="outline" onClick={() => onNavigate('qa')}>Luyện Q&A</Button>
-          <Button onClick={() => onNavigate('dashboard')} className="bg-gradient-to-r from-blue-600 to-purple-600">
+      <div className="flex flex-col sm:flex-row sm:justify-between gap-3 mt-6">
+        <Button variant="outline" onClick={() => onNavigate('upload')} className="max-md:min-h-[44px]">← Tải tài liệu</Button>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="outline" onClick={() => onNavigate('english')} className="max-md:min-h-[44px]">Học tiếng Anh</Button>
+          <Button variant="outline" onClick={goPracticeQA} className="max-md:min-h-[44px]">Luyện Q&A</Button>
+          <Button onClick={() => onNavigate('dashboard')} className="bg-gradient-to-r from-blue-600 to-purple-600 max-md:min-h-[44px]">
             Về Dashboard
           </Button>
         </div>

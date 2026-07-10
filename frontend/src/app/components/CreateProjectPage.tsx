@@ -240,6 +240,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
   const [uploadProgress, setUploadProgress] = useState(0);
   const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [removingIds, setRemovingIds] = useState<Set<string>>(new Set());
   const [subject, setSubject] = useState<SubjectSelection>({});
   const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>('vi');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -318,12 +319,16 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
   };
 
   const removeFile = async (id: string) => {
+    if (removingIds.has(id)) return; // chống double-submit khi bấm xóa liên tiếp
+    setRemovingIds((prev) => new Set(prev).add(id));
     try {
       await documentAPI.delete(id);
       setFiles((prev) => prev.filter((f) => f.id !== id));
       notify.success('Đã xóa tài liệu');
     } catch (error) {
       notify.error(error, 'Không thể xóa tài liệu. Vui lòng thử lại.');
+    } finally {
+      setRemovingIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
     }
   };
 
@@ -406,7 +411,7 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                 {(f.status === 'uploaded' || f.status === 'error') && (
-                  <button onClick={() => analyze(f.id)} disabled={Boolean(activeAnalysisId)} style={{ padding: '7px 12px', fontSize: 12.5, fontWeight: 700, color: '#fff', background: theme.gradient, border: 0, borderRadius: 9, cursor: activeAnalysisId ? 'default' : 'pointer', opacity: activeAnalysisId ? 0.6 : 1, fontFamily: 'inherit' }}>
+                  <button onClick={() => analyze(f.id)} disabled={Boolean(activeAnalysisId)} style={{ padding: '7px 12px', minHeight: 44, fontSize: 12.5, fontWeight: 700, color: '#fff', background: theme.gradient, border: 0, borderRadius: 9, cursor: activeAnalysisId ? 'default' : 'pointer', opacity: activeAnalysisId ? 0.6 : 1, fontFamily: 'inherit' }}>
                     {f.status === 'error' ? 'Thử lại' : 'Phân tích'}
                   </button>
                 )}
@@ -415,8 +420,8 @@ function StepUpload({ theme, sessionId, onBack, onNavigate }: { theme: ModeTheme
                     <Eye size={13} />Chi tiết
                   </button>
                 )}
-                <button onClick={() => removeFile(f.id)} style={{ width: 30, height: 30, display: 'grid', placeItems: 'center', color: 'var(--tc-text-4)', background: 'transparent', border: 0, borderRadius: 8, cursor: 'pointer' }}>
-                  <X size={15} />
+                <button onClick={() => removeFile(f.id)} disabled={removingIds.has(f.id)} style={{ width: 30, height: 30, display: 'grid', placeItems: 'center', color: 'var(--tc-text-4)', background: 'transparent', border: 0, borderRadius: 8, cursor: removingIds.has(f.id) ? 'default' : 'pointer', opacity: removingIds.has(f.id) ? 0.5 : 1 }}>
+                  {removingIds.has(f.id) ? <Loader2 size={15} className="animate-spin" /> : <X size={15} />}
                 </button>
               </div>
               {errors[f.id] && (

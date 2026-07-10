@@ -14,7 +14,7 @@ interface OnboardingValue {
   skipAll: () => void;
 }
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 5;
 const storageKey = (id: string) => `thesiscore_onboarding_${id}`;
 const Ctx = createContext<OnboardingValue | null>(null);
 

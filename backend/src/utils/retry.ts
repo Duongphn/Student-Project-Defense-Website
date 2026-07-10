@@ -18,6 +18,7 @@ const TRANSIENT_PATTERNS = [
   /ECONNRESET/i,
   /ETIMEDOUT/i,
   /timeout/i,
+  /timed out/i, // withTimeout (utils/genaiFiles) ném "<label> timed out after <ms>ms"
   /socket hang up/i,
 ];
 
