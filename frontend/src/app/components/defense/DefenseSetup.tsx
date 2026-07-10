@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Mic, FileText, Clock, Globe, AlertTriangle, GraduationCap, History, Play, FileBarChart, ListOrdered } from 'lucide-react';
 import { PageType } from '@/app/App';
@@ -10,6 +10,7 @@ import { ErrorState } from '@/app/components/ErrorState';
 import { Skeleton } from '@/app/components/Skeleton';
 import { SubjectSelector, SubjectSelection } from '@/app/components/SubjectSelector';
 import { notify } from '@/app/lib/notify';
+import { withTransientRetry, isDeadResourceError } from '@/app/lib/loadRetry';
 
 export interface DefenseConfig {
   language: 'vi' | 'en';
@@ -71,6 +72,9 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
   const [history, setHistory] = useState<SpokenSessionSummary[]>([]);
   const [resumingId, setResumingId] = useState('');
 
+  // Hủy setState sau khi rời trang giữa lúc chờ retry backoff.
+  const mountedRef = useRef(true);
+
   // Chỉ tài liệu đã phân tích xong (status 'done') mới luyện bảo vệ được.
   const load = async () => {
     if (!currentSessionId) {
@@ -80,7 +84,12 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
     setLoading(true);
     setLoadFailed(false);
     try {
-      const detail = await sessionAPI.get(currentSessionId);
+      // Retry backoff cho lỗi tạm thời (cold start/redeploy/DB chậm) trước khi bỏ cuộc.
+      const detail = await withTransientRetry(
+        () => sessionAPI.get(currentSessionId),
+        { isCancelled: () => !mountedRef.current },
+      );
+      if (!mountedRef.current) return;
       const docs: SourceDocument[] = (detail.files || [])
         .map((f: { documentId: string; name: string; type: string; status: string }) => ({
           _id: f.documentId,
@@ -91,14 +100,25 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
         .filter((d: SourceDocument) => d.status === 'done');
       setDocuments(docs);
       setSelectedDocumentId(docs[0]?._id || '');
-    } catch {
+    } catch (e: any) {
+      if (!mountedRef.current) return;
+      // Buổi không còn tồn tại → dọn `currentSessionId` cũ và đưa về dashboard thay vì
+      // hiện màn lỗi "thử lại" mà bấm mấy cũng hỏng (self-heal cho localStorage stale).
+      if (isDeadResourceError(e)) {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem('currentSessionId');
+        notify.info('Buổi luyện tập không còn tồn tại. Đã đưa bạn về bảng điều khiển.');
+        onNavigate('dashboard');
+        return;
+      }
       setLoadFailed(true);
     }
-    setLoading(false);
+    if (mountedRef.current) setLoading(false);
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     load();
+    return () => { mountedRef.current = false; };
     // currentSessionId đọc 1 lần lúc mount (trang remount mỗi lần điều hướng).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

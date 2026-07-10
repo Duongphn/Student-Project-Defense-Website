@@ -18,6 +18,7 @@ import { SessionCard } from '@/app/components/thesiscore/SessionCard';
 import { skillSeries, seriesNow, seriesDelta, type SessionLike } from '@/app/components/thesiscore/dashboardData';
 import { Reveal, useCountUp } from '@/app/lib/motion';
 import { fluid, fz, sp, usePhone, useCompact } from '@/app/lib/responsive';
+import { withTransientRetry } from '@/app/lib/loadRetry';
 import { toast } from 'sonner';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
@@ -38,6 +39,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // Hủy setState sau khi rời trang giữa lúc chờ retry backoff.
+  const mountedRef = useRef(true);
 
   // Onboarding trigger (unchanged behavior)
   useEffect(() => {
@@ -59,18 +62,27 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     setLoading(true);
     setLoadError(false);
     try {
-      const s = await sessionAPI.list();
+      // Retry backoff cho lỗi tạm thời (cold start/redeploy/DB chậm) — sessions là
+      // dữ liệu then chốt nên không để một blip thoáng qua rơi vào card lỗi.
+      const s = await withTransientRetry(() => sessionAPI.list(), { isCancelled: () => !mountedRef.current });
+      if (!mountedRef.current) return;
       setSessions((s as SessionLike[]) || []);
       const st = await dashboardAPI.getStats().catch(() => null);
+      if (!mountedRef.current) return;
       setStats(st);
     } catch {
-      setLoadError(true);
+      if (mountedRef.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    load();
+    return () => { mountedRef.current = false; };
+    /* eslint-disable-next-line */
+  }, []);
 
   // ── Trung tâm tiến bộ: mỗi khối tải/lỗi độc lập, không kéo sập cả trang ──
   const [range, setRange] = useState<'30d' | '90d' | 'all'>('all');

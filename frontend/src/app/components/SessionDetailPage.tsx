@@ -11,6 +11,7 @@ import { ErrorState } from '@/app/components/ErrorState';
 import { Skeleton } from '@/app/components/Skeleton';
 import { notify } from '@/app/lib/notify';
 import { validateUploadFile, formatElapsed } from '@/app/lib/uploadValidation';
+import { withTransientRetry, isDeadResourceError } from '@/app/lib/loadRetry';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
@@ -125,16 +126,30 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
   const load = async () => {
     if (!sessionId) { setLoading(false); return; }
     try {
-      const data = await sessionAPI.get(sessionId);
+      // Retry backoff cho lỗi tạm thời (cold start/redeploy/DB chậm) trước khi bỏ cuộc.
+      const data = await withTransientRetry(
+        () => sessionAPI.get(sessionId),
+        { isCancelled: () => !mountedRef.current },
+      );
+      if (!mountedRef.current) return;
       setSession(data);
       setError('');
       (data.files || []).forEach((f: SessionFile) => {
         if (f.status === 'analyzing') watchAnalyzing(f.documentId);
       });
     } catch (e: any) {
+      if (!mountedRef.current) return;
+      // Buổi không còn tồn tại → dọn `currentSessionId` cũ và đưa về dashboard thay vì
+      // kẹt màn lỗi mỗi lần mở lại đúng buổi đó (self-heal cho localStorage stale).
+      if (isDeadResourceError(e)) {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem('currentSessionId');
+        notify.info('Buổi luyện tập không còn tồn tại. Đã đưa bạn về bảng điều khiển.');
+        onNavigate('dashboard');
+        return;
+      }
       setError(e?.message || 'Không tải được buổi luyện tập');
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 

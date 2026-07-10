@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Reveal, useCountUp } from '@/app/lib/motion';
 import {
@@ -17,6 +17,7 @@ import { SKILLS, SKILL_ORDER, verdictBand, SESSION_TYPES, getModeTheme } from '@
 import { ScoreRing, Chip, PrimaryButton, TCIcon } from '@/app/components/thesiscore/primitives';
 import { notify } from '@/app/lib/notify';
 import { fz, usePhone } from '@/app/lib/responsive';
+import { withTransientRetry } from '@/app/lib/loadRetry';
 
 function CountUp({ value, decimals, suffix }: { value: number; decimals?: number; suffix?: string }) {
   const ref = useCountUp(value, { decimals, suffix });
@@ -283,6 +284,8 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   const [view, setView] = useState<'doc' | 'overall'>('doc');
   const [overall, setOverall] = useState<any>(null);
   const [overallLoading, setOverallLoading] = useState(false);
+  // Hủy retry/setState sau khi rời trang giữa lúc chờ backoff.
+  const mountedRef = useRef(true);
 
   const openOverall = async () => {
     setView('overall');
@@ -298,7 +301,12 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
 
     const selectedDocumentId = forceLatest ? undefined : (localStorage.getItem('analysisDocumentId') || undefined);
     try {
-      const data = await analysisAPI.getLatest(selectedDocumentId);
+      // Retry backoff cho lỗi tạm thời (cold start/redeploy/DB chậm); 404 (chưa có
+      // phân tích / id cũ) KHÔNG retry mà rơi xuống catch để xử lý self-heal bên dưới.
+      const data = await withTransientRetry(
+        () => analysisAPI.getLatest(selectedDocumentId),
+        { isCancelled: () => !mountedRef.current },
+      );
       setAnalysisData(data);
       setError('');
       setIsEmpty(false);
@@ -326,7 +334,9 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     fetchAnalysis();
+    return () => { mountedRef.current = false; };
   }, []);
 
   const handleRefresh = async () => {
