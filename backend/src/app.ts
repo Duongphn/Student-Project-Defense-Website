@@ -28,6 +28,7 @@ import adminRoutes from './routes/admin.routes';
 import feedbackRoutes from './routes/feedback.routes';
 import subjectsRoutes from './routes/subjects.routes';
 import paymentRoutes from './routes/payment.routes';
+import visitRoutes from './routes/visit.routes';
 
 const app = express();
 
@@ -96,6 +97,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/subjects', subjectsRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/visits', visitRoutes);
 
 // 404 handler
 app.use((_req, res) => {
