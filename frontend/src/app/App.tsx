@@ -199,7 +199,11 @@ function AppContent() {
   // đổi route SPA). Chạy sau khi auth xong để đính kèm userId nếu đã đăng nhập.
   useEffect(() => {
     if (isLoading || visitSent.current) return;
-    if (typeof window !== 'undefined' && sessionStorage.getItem('tc_visit_sent')) {
+    let alreadySent = false;
+    try {
+      alreadySent = typeof window !== 'undefined' && !!sessionStorage.getItem('tc_visit_sent');
+    } catch { /* storage blocked (private mode / cookies disabled) */ }
+    if (alreadySent) {
       visitSent.current = true;
       return;
     }

@@ -10,8 +10,9 @@ export const MEDIA_BASE = API_BASE.replace(/\/api\/?$/, '');
 // counts survive across sessions.
 export function trackVisit(payload: { path?: string; referrer?: string; userId?: string }): void {
   try {
+    const VALID_VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/;
     let visitorId = localStorage.getItem('tc_visitor_id');
-    if (!visitorId) {
+    if (!visitorId || !VALID_VISITOR_ID.test(visitorId)) {
       const raw = (typeof crypto !== 'undefined' && crypto.randomUUID)
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
