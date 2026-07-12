@@ -23,6 +23,7 @@ export function AdminOverviewPage({ period }: Props) {
   const [stats, setStats] = useState<any>(null);
   const [system, setSystem] = useState<any>(null);
   const [recentUsers, setRecentUsers] = useState<any[]>([]);
+  const [visits, setVisits] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -31,10 +32,12 @@ export function AdminOverviewPage({ period }: Props) {
       adminAPI.getStats(period),
       adminAPI.getSystemHealth(),
       adminAPI.getUsers({ limit: 5, sort: 'newest' }),
-    ]).then(([s, sys, u]) => {
+      adminAPI.getVisits(period),
+    ]).then(([s, sys, u, v]) => {
       setStats(s);
       setSystem(sys);
       setRecentUsers(u.users || []);
+      setVisits(v);
     }).finally(() => setLoading(false));
   }, [period]);
 
@@ -54,11 +57,17 @@ export function AdminOverviewPage({ period }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {/* Stat cards */}
-      <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="grid grid-cols-4 gap-3">
+      <Reveal preset="stagger" childSelector="> *" deps={[stats]} className="grid grid-cols-5 gap-3">
         <StatCard label="TỔNG NGƯỜI DÙNG" value={users.total.toLocaleString()} sub={`+${users.newInPeriod} mới trong kỳ`} color="#6366f1" />
         <StatCard label="TÀI LIỆU ĐÃ UPLOAD" value={documents.total.toLocaleString()} sub={`+${documents.uploadedInPeriod} trong kỳ`} color="#22c55e" />
         <StatCard label="PHÂN TÍCH AI" value={analyses.total.toLocaleString()} sub={`${analyses.success} thành công`} color="#ec4899" />
         <StatCard label="SERVER UPTIME" value={`${system?.server?.uptimeDays ?? 0} ngày`} sub={`DB latency: ${system?.database?.latencyMs ?? 0}ms`} color="#f59e0b" />
+        <StatCard
+          label="LƯỢT TRUY CẬP"
+          value={(visits?.totalVisits ?? 0).toLocaleString()}
+          sub={`${(visits?.uniqueVisitors ?? 0).toLocaleString()} khách unique`}
+          color="#06b6d4"
+        />
       </Reveal>
 
       {/* Charts row */}
@@ -96,6 +105,20 @@ export function AdminOverviewPage({ period }: Props) {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Visits trend */}
+        <div className="col-span-3 tc-glass rounded-2xl p-4">
+          <div className="font-semibold mb-3 text-sm">Lượt truy cập 7 ngày</div>
+          <ResponsiveContainer width="100%" height={120}>
+            <BarChart data={visits?.trend ?? []}>
+              <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 10 }} tickFormatter={(d: string) => d.slice(5)} />
+              <YAxis tick={{ fill: '#64748b', fontSize: 10 }} allowDecimals={false} />
+              <Tooltip contentStyle={{ background: '#1e293b', border: '1px solid #334155', color: '#e2e8f0' }} />
+              <Bar dataKey="visits" fill="#06b6d4" radius={[2, 2, 0, 0]} name="Lượt" />
+              <Bar dataKey="unique" fill="#a855f7" radius={[2, 2, 0, 0]} name="Khách unique" />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
 
