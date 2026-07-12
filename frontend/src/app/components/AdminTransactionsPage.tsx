@@ -33,14 +33,17 @@ function SummaryCard({ label, value, color }: { label: string; value: string; co
 export function AdminTransactionsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [status, setStatus] = useState<TxStatus>('all');
   const [page, setPage] = useState(1);
   const limit = 10;
 
   useEffect(() => {
     setLoading(true);
+    setError(false);
     adminAPI.getTransactions({ page, limit, status, sort: 'newest' })
       .then(setData)
+      .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [page, status]);
 
@@ -82,6 +85,8 @@ export function AdminTransactionsPage() {
       <div className="tc-glass rounded-2xl p-4">
         {loading ? (
           <div className="text-center py-16" style={{ color: '#64748b' }}>Đang tải...</div>
+        ) : error ? (
+          <div className="text-center py-16" style={{ color: '#fca5a5' }}>Không tải được giao dịch. Vui lòng thử lại.</div>
         ) : rows.length === 0 ? (
           <div className="text-center py-16" style={{ color: '#64748b' }}>Chưa có giao dịch nào</div>
         ) : (
