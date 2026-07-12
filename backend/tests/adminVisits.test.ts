@@ -1,0 +1,30 @@
+import assert from 'assert';
+import mongoose from 'mongoose';
+import { Visit } from '../src/models/Visit';
+import { AdminService } from '../src/services/admin.service';
+
+const TEST_DB = 'mongodb://127.0.0.1:27017/thesiscore_adminvisits_test';
+
+async function main() {
+  await mongoose.connect(TEST_DB);
+  await mongoose.connection.dropDatabase();
+
+  await Visit.create([
+    { visitorId: 'v1' },
+    { visitorId: 'v1' },
+    { visitorId: 'v2', userId: new mongoose.Types.ObjectId() },
+  ]);
+
+  const stats = await AdminService.getVisits('all');
+  assert.equal(stats.totalVisits, 3, '3 total visits');
+  assert.equal(stats.uniqueVisitors, 2, '2 unique visitors');
+  assert.equal(stats.loggedInVisits, 1, '1 logged-in visit');
+  assert.equal(stats.anonymousVisits, 2, '2 anonymous visits');
+  assert.ok(Array.isArray(stats.trend) && stats.trend.length === 7, 'trend has 7 days');
+
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
+  console.log('admin.getVisits tests passed');
+}
+
+main().catch((err) => { console.error(err); process.exit(1); });

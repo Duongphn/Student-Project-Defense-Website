@@ -17,7 +17,7 @@ import path from 'path';
 const TESTS_DIR = __dirname;
 
 // Các test cần một MongoDB đang chạy ở 127.0.0.1:27017.
-const DB_TESTS = new Set(['credit.service.test.ts', 'payment.service.test.ts', 'visit.service.test.ts']);
+const DB_TESTS = new Set(['credit.service.test.ts', 'payment.service.test.ts', 'visit.service.test.ts', 'adminVisits.test.ts']);
 
 // Giới hạn buffer output mỗi test. Mặc định của spawnSync chỉ 1 MiB — test in
 // nhiều log sẽ bị Node giết (status=null) và báo FAIL oan; nới rộng để tránh.

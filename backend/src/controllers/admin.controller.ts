@@ -19,6 +19,14 @@ export const getStats = async (req: AuthRequest, res: Response, next: NextFuncti
   } catch (err) { next(err); }
 };
 
+export const getVisits = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const period = parsePeriod(req.query.period);
+    const data = await AdminService.getVisits(period);
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+};
+
 export const getUsers = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);

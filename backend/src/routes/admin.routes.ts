@@ -14,6 +14,7 @@ const adminLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 router.use(adminLimiter);
 
 router.get('/stats', adminController.getStats);
+router.get('/visits', adminController.getVisits);
 router.get('/users', adminController.getUsers);
 router.get('/users/:id', adminController.getUserById);
 router.patch('/users/:id/lock', adminController.lockUser);

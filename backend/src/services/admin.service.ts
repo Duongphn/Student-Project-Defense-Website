@@ -5,6 +5,7 @@ import { DocumentModel } from '../models/Document';
 import { AnalysisResult } from '../models/AnalysisResult';
 import { QASession } from '../models/QASession';
 import { CreditGrant } from '../models/CreditGrant';
+import { Visit } from '../models/Visit';
 import { ApiError } from '../utils/ApiError';
 
 interface ErrorEntry {
@@ -100,6 +101,55 @@ export class AdminService {
         pending: Math.max(0, pendingAnalyses),
       },
       uptime: 99.9,
+    };
+  }
+
+  static async getVisits(period: Period) {
+    const since = getPeriodStart(period);
+    const match: any = since ? { createdAt: { $gte: since } } : {};
+
+    const now = new Date();
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - (6 - i));
+      d.setHours(0, 0, 0, 0);
+      return d;
+    });
+
+    const [totalVisits, uniqueAgg, loggedInVisits, dailyAgg] = await Promise.all([
+      Visit.countDocuments(match),
+      Visit.aggregate([{ $match: match }, { $group: { _id: '$visitorId' } }, { $count: 'n' }]),
+      Visit.countDocuments({ ...match, userId: { $ne: null } }),
+      Visit.aggregate([
+        { $match: { createdAt: { $gte: last7Days[0] } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            visits: { $sum: 1 },
+            visitors: { $addToSet: '$visitorId' },
+          },
+        },
+        { $project: { visits: 1, unique: { $size: '$visitors' } } },
+      ]),
+    ]);
+
+    const uniqueVisitors = uniqueAgg[0]?.n ?? 0;
+
+    const dailyMap: Record<string, { visits: number; unique: number }> = {};
+    for (const d of dailyAgg) dailyMap[d._id] = { visits: d.visits, unique: d.unique };
+
+    const trend = last7Days.map((d) => {
+      const key = d.toISOString().split('T')[0];
+      return { date: key, visits: dailyMap[key]?.visits ?? 0, unique: dailyMap[key]?.unique ?? 0 };
+    });
+
+    return {
+      period,
+      totalVisits,
+      uniqueVisitors,
+      loggedInVisits,
+      anonymousVisits: totalVisits - loggedInVisits,
+      trend,
     };
   }
 

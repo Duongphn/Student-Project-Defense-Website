@@ -587,6 +587,8 @@ export const dashboardAPI = {
 export const adminAPI = {
   getStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/stats?period=${period}`),
+  getVisits: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
+    fetchAPI(`/admin/visits?period=${period}`),
   getUsers: (params: {
     page?: number; limit?: number; search?: string;
     status?: 'all' | 'active' | 'locked'; sort?: 'newest' | 'oldest';
