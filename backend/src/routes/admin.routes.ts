@@ -14,12 +14,14 @@ const adminLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 router.use(adminLimiter);
 
 router.get('/stats', adminController.getStats);
+router.get('/visits', adminController.getVisits);
 router.get('/users', adminController.getUsers);
 router.get('/users/:id', adminController.getUserById);
 router.patch('/users/:id/lock', adminController.lockUser);
 router.post('/users/:id/credits', adminController.grantCredits);
 router.get('/users/:id/credits/history', adminController.getCreditHistory);
 router.get('/documents', adminController.getDocumentStats);
+router.get('/transactions', adminController.getTransactions);
 router.get('/system', adminController.getSystemHealth);
 router.get('/feedback', adminController.getFeedback);
 router.patch('/feedback/:id', adminController.updateFeedbackStatus);

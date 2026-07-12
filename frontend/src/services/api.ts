@@ -4,6 +4,38 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'ht
 // resolve as same-origin relative paths (e.g. '/uploads/avatars/..'). Intended.
 export const MEDIA_BASE = API_BASE.replace(/\/api\/?$/, '');
 
+// ── Public visit beacon ─────────────────────────────────────────────────────────
+// Fire-and-forget analytics ping. Never sends auth, never throws into the UI.
+// visitorId is a stable anonymous id persisted in localStorage so unique-visitor
+// counts survive across sessions.
+export function trackVisit(payload: { path?: string; referrer?: string; userId?: string }): void {
+  try {
+    const VALID_VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/;
+    let visitorId = localStorage.getItem('tc_visitor_id');
+    if (!visitorId || !VALID_VISITOR_ID.test(visitorId)) {
+      const raw = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      visitorId = raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+      localStorage.setItem('tc_visitor_id', visitorId);
+    }
+    const body = JSON.stringify({ visitorId, ...payload });
+    const url = `${API_BASE}/visits`;
+    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
+    } else {
+      void fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    }
+  } catch {
+    /* analytics must never break the app */
+  }
+}
+
 // ── In-memory token store ──────────────────────────────────────────────────────
 // accessToken lives ONLY in module memory — never localStorage.
 // It's intentionally lost on page reload; AuthContext calls attemptSilentRefresh()
@@ -587,6 +619,8 @@ export const dashboardAPI = {
 export const adminAPI = {
   getStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/stats?period=${period}`),
+  getVisits: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
+    fetchAPI(`/admin/visits?period=${period}`),
   getUsers: (params: {
     page?: number; limit?: number; search?: string;
     status?: 'all' | 'active' | 'locked'; sort?: 'newest' | 'oldest';
@@ -607,6 +641,18 @@ export const adminAPI = {
   getCreditHistory: (id: string) => fetchAPI(`/admin/users/${id}/credits/history`),
   getDocumentStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/documents?period=${period}`),
+  getTransactions: (params: {
+    page?: number; limit?: number;
+    status?: 'all' | 'pending' | 'paid' | 'cancelled' | 'expired';
+    sort?: 'newest' | 'oldest';
+  } = {}) => {
+    const q = new URLSearchParams();
+    if (params.page) q.set('page', String(params.page));
+    if (params.limit) q.set('limit', String(params.limit));
+    if (params.status && params.status !== 'all') q.set('status', params.status);
+    if (params.sort) q.set('sort', params.sort);
+    return fetchAPI(`/admin/transactions?${q}`);
+  },
   getSystemHealth: () => fetchAPI('/admin/system'),
   getFeedback: (params: {
     page?: number; limit?: number;

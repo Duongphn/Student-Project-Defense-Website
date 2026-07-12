@@ -5,7 +5,10 @@ import { DocumentModel } from '../models/Document';
 import { AnalysisResult } from '../models/AnalysisResult';
 import { QASession } from '../models/QASession';
 import { CreditGrant } from '../models/CreditGrant';
+import { Visit } from '../models/Visit';
 import { ApiError } from '../utils/ApiError';
+import { PaymentOrder } from '../models/PaymentOrder';
+import { CREDIT_PACKAGES, CreditPackageId } from '../config/packages.config';
 
 interface ErrorEntry {
   statusCode: number;
@@ -103,6 +106,54 @@ export class AdminService {
     };
   }
 
+  static async getVisits(period: Period) {
+    const since = getPeriodStart(period);
+    const match: any = since ? { createdAt: { $gte: since } } : {};
+
+    const now = new Date();
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      d.setUTCDate(d.getUTCDate() - (6 - i));
+      return d;
+    });
+
+    const [totalVisits, uniqueAgg, loggedInVisits, dailyAgg] = await Promise.all([
+      Visit.countDocuments(match),
+      Visit.aggregate([{ $match: match }, { $group: { _id: '$visitorId' } }, { $count: 'n' }]),
+      Visit.countDocuments({ ...match, userId: { $ne: null } }),
+      Visit.aggregate([
+        { $match: { createdAt: { $gte: last7Days[0] } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            visits: { $sum: 1 },
+            visitors: { $addToSet: '$visitorId' },
+          },
+        },
+        { $project: { visits: 1, unique: { $size: '$visitors' } } },
+      ]),
+    ]);
+
+    const uniqueVisitors = uniqueAgg[0]?.n ?? 0;
+
+    const dailyMap: Record<string, { visits: number; unique: number }> = {};
+    for (const d of dailyAgg) dailyMap[d._id] = { visits: d.visits, unique: d.unique };
+
+    const trend = last7Days.map((d) => {
+      const key = d.toISOString().split('T')[0];
+      return { date: key, visits: dailyMap[key]?.visits ?? 0, unique: dailyMap[key]?.unique ?? 0 };
+    });
+
+    return {
+      period,
+      totalVisits,
+      uniqueVisitors,
+      loggedInVisits,
+      anonymousVisits: totalVisits - loggedInVisits,
+      trend,
+    };
+  }
+
   static async getUsers(opts: {
     page: number;
     limit: number;
@@ -157,6 +208,76 @@ export class AdminService {
     ]);
 
     return { users, total, page, limit };
+  }
+
+  static async getTransactions(opts: {
+    page: number;
+    limit: number;
+    status?: 'all' | 'pending' | 'paid' | 'cancelled' | 'expired';
+    sort?: 'newest' | 'oldest';
+  }) {
+    const { page = 1, limit = 10, status = 'all', sort = 'newest' } = opts;
+    const filter: any = {};
+    if (status !== 'all') filter.status = status;
+
+    const sortOrder = sort === 'oldest' ? 1 : -1;
+    const skip = (page - 1) * limit;
+
+    const [rows, total, summaryAgg] = await Promise.all([
+      PaymentOrder.aggregate([
+        { $match: filter },
+        { $sort: { createdAt: sortOrder } },
+        { $skip: skip },
+        { $limit: limit },
+        { $lookup: { from: 'users', localField: 'userId', foreignField: '_id', as: 'user' } },
+        { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
+        {
+          $project: {
+            _id: 1,
+            orderCode: 1,
+            packageId: 1,
+            amount: 1,
+            credits: 1,
+            status: 1,
+            payosTransactionId: 1,
+            paidAt: 1,
+            createdAt: 1,
+            userName: { $ifNull: ['$user.name', 'Unknown'] },
+            userEmail: { $ifNull: ['$user.email', '—'] },
+          },
+        },
+      ]),
+      PaymentOrder.countDocuments(filter),
+      PaymentOrder.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalRevenue: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, '$amount', 0] } },
+            paidCount: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, 1, 0] } },
+            pendingCount: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+          },
+        },
+      ]),
+    ]);
+
+    // Tên gói là nguồn sự thật ở config — map sau khi aggregate, không denormalize.
+    const transactions = rows.map((r: any) => ({
+      ...r,
+      packageName: CREDIT_PACKAGES[r.packageId as CreditPackageId]?.name ?? r.packageId,
+    }));
+
+    const s = summaryAgg[0] ?? {};
+    return {
+      transactions,
+      total,
+      page,
+      limit,
+      summary: {
+        totalRevenue: s.totalRevenue ?? 0,
+        paidCount: s.paidCount ?? 0,
+        pendingCount: s.pendingCount ?? 0,
+      },
+    };
   }
 
   static async getUserById(userId: string) {

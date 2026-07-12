@@ -19,6 +19,14 @@ export const getStats = async (req: AuthRequest, res: Response, next: NextFuncti
   } catch (err) { next(err); }
 };
 
+export const getVisits = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const period = parsePeriod(req.query.period);
+    const data = await AdminService.getVisits(period);
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+};
+
 export const getUsers = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
@@ -27,6 +35,22 @@ export const getUsers = async (req: AuthRequest, res: Response, next: NextFuncti
     const status = (req.query.status as 'all' | 'active' | 'locked') || 'all';
     const sort = (req.query.sort as 'newest' | 'oldest') || 'newest';
     const data = await AdminService.getUsers({ page, limit, search, status, sort });
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+};
+
+const TX_STATUSES = ['all', 'pending', 'paid', 'cancelled', 'expired'] as const;
+
+export const getTransactions = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(50, parseInt(req.query.limit as string) || 10);
+    const rawStatus = req.query.status as string;
+    const status = (TX_STATUSES as readonly string[]).includes(rawStatus)
+      ? (rawStatus as (typeof TX_STATUSES)[number])
+      : 'all';
+    const sort = req.query.sort === 'oldest' ? 'oldest' : 'newest';
+    const data = await AdminService.getTransactions({ page, limit, status, sort });
     res.json({ success: true, data });
   } catch (err) { next(err); }
 };

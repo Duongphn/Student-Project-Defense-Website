@@ -13,6 +13,7 @@ import { FeedbackButton } from '@/app/components/FeedbackButton';
 import { ErrorBoundary } from '@/app/components/ErrorBoundary';
 import { Toaster } from '@/app/components/ui/sonner';
 import { ScrollTrigger } from '@/app/lib/motion';
+import { trackVisit } from '@/services/api';
 
 export type PageType =
   | 'home'
@@ -94,6 +95,7 @@ function AppContent() {
   const scrollPositions = useRef<Record<string, number>>({});
   const restoreScrollRef = useRef(0);
   const activePathRef = useRef(getCurrentBrowserPath());
+  const visitSent = useRef(false);
 
   const navigateToPage = (page: PageType, options?: { allowProtected?: boolean }) => {
     let nextPage = page;
@@ -192,6 +194,27 @@ function AppContent() {
     raf = requestAnimationFrame(apply);
     return () => cancelAnimationFrame(raf);
   }, [visiblePage]);
+
+  // Ghi nhận lượt truy cập một lần cho mỗi tab-session (không bơm theo mỗi lần
+  // đổi route SPA). Chạy sau khi auth xong để đính kèm userId nếu đã đăng nhập.
+  useEffect(() => {
+    if (isLoading || visitSent.current) return;
+    let alreadySent = false;
+    try {
+      alreadySent = typeof window !== 'undefined' && !!sessionStorage.getItem('tc_visit_sent');
+    } catch { /* storage blocked (private mode / cookies disabled) */ }
+    if (alreadySent) {
+      visitSent.current = true;
+      return;
+    }
+    visitSent.current = true;
+    try { sessionStorage.setItem('tc_visit_sent', '1'); } catch { /* private mode */ }
+    trackVisit({
+      path: window.location.pathname,
+      referrer: document.referrer || undefined,
+      userId: user?.id,
+    });
+  }, [isLoading, user?.id]);
 
   // Only block on the initial auth check when the requested page actually needs
   // auth. Public/marketing pages (home, pricing, contact, legal, auth screens)
