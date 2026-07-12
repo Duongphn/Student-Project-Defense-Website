@@ -32,7 +32,7 @@ export function AdminOverviewPage({ period }: Props) {
       adminAPI.getStats(period),
       adminAPI.getSystemHealth(),
       adminAPI.getUsers({ limit: 5, sort: 'newest' }),
-      adminAPI.getVisits(period),
+      adminAPI.getVisits(period).catch(() => null),
     ]).then(([s, sys, u, v]) => {
       setStats(s);
       setSystem(sys);
