@@ -110,9 +110,8 @@ export class AdminService {
 
     const now = new Date();
     const last7Days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(now);
-      d.setDate(d.getDate() - (6 - i));
-      d.setHours(0, 0, 0, 0);
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      d.setUTCDate(d.getUTCDate() - (6 - i));
       return d;
     });
 

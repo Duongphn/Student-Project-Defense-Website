@@ -22,6 +22,12 @@ async function main() {
   assert.equal(stats.anonymousVisits, 2, '2 anonymous visits');
   assert.ok(Array.isArray(stats.trend) && stats.trend.length === 7, 'trend has 7 days');
 
+  const today = stats.trend[6];
+  assert.equal(today.visits, 3, "today's bucket has all 3 seeded visits");
+  assert.equal(today.unique, 2, "today's bucket has 2 unique visitors");
+  const trendTotal = stats.trend.reduce((sum: number, d: any) => sum + d.visits, 0);
+  assert.equal(trendTotal, 3, 'all seeded visits fall within the 7-day window');
+
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   console.log('admin.getVisits tests passed');
