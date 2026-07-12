@@ -4,6 +4,37 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'ht
 // resolve as same-origin relative paths (e.g. '/uploads/avatars/..'). Intended.
 export const MEDIA_BASE = API_BASE.replace(/\/api\/?$/, '');
 
+// ── Public visit beacon ─────────────────────────────────────────────────────────
+// Fire-and-forget analytics ping. Never sends auth, never throws into the UI.
+// visitorId is a stable anonymous id persisted in localStorage so unique-visitor
+// counts survive across sessions.
+export function trackVisit(payload: { path?: string; referrer?: string; userId?: string }): void {
+  try {
+    let visitorId = localStorage.getItem('tc_visitor_id');
+    if (!visitorId) {
+      const raw = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      visitorId = raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+      localStorage.setItem('tc_visitor_id', visitorId);
+    }
+    const body = JSON.stringify({ visitorId, ...payload });
+    const url = `${API_BASE}/visits`;
+    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
+    } else {
+      void fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    }
+  } catch {
+    /* analytics must never break the app */
+  }
+}
+
 // ── In-memory token store ──────────────────────────────────────────────────────
 // accessToken lives ONLY in module memory — never localStorage.
 // It's intentionally lost on page reload; AuthContext calls attemptSilentRefresh()
