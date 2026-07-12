@@ -21,6 +21,7 @@ router.patch('/users/:id/lock', adminController.lockUser);
 router.post('/users/:id/credits', adminController.grantCredits);
 router.get('/users/:id/credits/history', adminController.getCreditHistory);
 router.get('/documents', adminController.getDocumentStats);
+router.get('/transactions', adminController.getTransactions);
 router.get('/system', adminController.getSystemHealth);
 router.get('/feedback', adminController.getFeedback);
 router.patch('/feedback/:id', adminController.updateFeedbackStatus);

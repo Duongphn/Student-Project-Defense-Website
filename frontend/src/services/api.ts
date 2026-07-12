@@ -609,6 +609,18 @@ export const adminAPI = {
   getCreditHistory: (id: string) => fetchAPI(`/admin/users/${id}/credits/history`),
   getDocumentStats: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     fetchAPI(`/admin/documents?period=${period}`),
+  getTransactions: (params: {
+    page?: number; limit?: number;
+    status?: 'all' | 'pending' | 'paid' | 'cancelled' | 'expired';
+    sort?: 'newest' | 'oldest';
+  } = {}) => {
+    const q = new URLSearchParams();
+    if (params.page) q.set('page', String(params.page));
+    if (params.limit) q.set('limit', String(params.limit));
+    if (params.status && params.status !== 'all') q.set('status', params.status);
+    if (params.sort) q.set('sort', params.sort);
+    return fetchAPI(`/admin/transactions?${q}`);
+  },
   getSystemHealth: () => fetchAPI('/admin/system'),
   getFeedback: (params: {
     page?: number; limit?: number;
