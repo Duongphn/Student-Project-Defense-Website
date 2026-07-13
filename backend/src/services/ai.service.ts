@@ -99,6 +99,20 @@ const GEN_TUNING = {
   spoken: { temperature: 0.3, thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } },
 } as const;
 
+// Ghép config sinh nội dung cho MỘT model: temperature áp cho mọi model; thinkingLevel
+// (chỉ Gemini 3.x hỗ trợ) CHỈ gửi khi model hỗ trợ — gửi cho model 2.x sẽ 400 "Thinking
+// level is not supported". Nhờ helper này, đổi model qua env (kể cả về gemini-2.5-flash)
+// không bao giờ làm vỡ lời gọi vì thừa tham số thinking.
+function tuningFor(
+  model: string,
+  preset: { temperature: number; thinkingConfig: { thinkingLevel: ThinkingLevel } },
+) {
+  return {
+    temperature: preset.temperature,
+    ...(supportsThinkingLevel(model) ? { thinkingConfig: preset.thinkingConfig } : {}),
+  };
+}
+
 // ── Helpers thuần (không có "đoán thang điểm") ────────────────────────────────
 
 function clamp(value: number, min: number, max: number): number {
@@ -345,7 +359,7 @@ Return JSON matching the provided schema exactly. All criterion scores are integ
         config: {
           responseMimeType: 'application/json',
           responseSchema: analysisResponseSchema as any,
-          ...GEN_TUNING.analysis,
+          ...tuningFor(GRADING_MODEL, GEN_TUNING.analysis),
         },
       }),
     );
@@ -498,7 +512,7 @@ ${textForPrompt}
         genContent({
           model: QUESTION_MODEL,
           contents: buildPrompt(avoid),
-          config: { responseMimeType: 'application/json', responseSchema: questionSchema as any, ...GEN_TUNING.questions },
+          config: { responseMimeType: 'application/json', responseSchema: questionSchema as any, ...tuningFor(QUESTION_MODEL, GEN_TUNING.questions) },
         }),
       );
       try {
@@ -584,7 +598,7 @@ Return JSON matching the provided schema. Do NOT return an overall score — the
         config: {
           responseMimeType: 'application/json',
           responseSchema: gradeAnswerResponseSchema as any,
-          ...GEN_TUNING.grade,
+          ...tuningFor(GRADING_MODEL, GEN_TUNING.grade),
         },
       }),
     );
@@ -772,7 +786,7 @@ Do NOT return an overall score — the system computes it.`;
       genContent({
         model: QUESTION_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json', responseSchema: followUpQuestionSchema as any, ...GEN_TUNING.questions },
+        config: { responseMimeType: 'application/json', responseSchema: followUpQuestionSchema as any, ...tuningFor(QUESTION_MODEL, GEN_TUNING.questions) },
       }),
     );
 
@@ -868,7 +882,7 @@ RULES:
         config: {
           responseMimeType: 'application/json',
           responseSchema: speakingQuestionListSchema as any,
-          ...GEN_TUNING.questions,
+          ...tuningFor(QUESTION_MODEL, GEN_TUNING.questions),
         },
       }),
     );

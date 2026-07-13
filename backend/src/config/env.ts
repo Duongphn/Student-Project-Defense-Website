@@ -25,16 +25,19 @@ const envSchema = z.object({
   MAX_VIDEO_ANALYSIS_FILE_SIZE: z.string().default('209715200'),
   MAX_VIDEO_DURATION_SECONDS: z.string().default('600'),
   MEDIA_ANALYSIS_TIMEOUT_MS: z.string().default('180000'),
-  // Tác vụ multimodal (audio/video) — ưu tiên model nhanh/rẻ.
-  MEDIA_ANALYSIS_MODEL: z.string().default('gemini-3.5-flash'),
+  // Tác vụ multimodal (audio/video) — ưu tiên model nhanh/rẻ. Về 2.5-flash ổn định
+  // (đồng bộ với MEDIA_FALLBACK_MODEL) thay vì model preview hay 503 theo đợt.
+  MEDIA_ANALYSIS_MODEL: z.string().default('gemini-2.5-flash'),
   // Model vision dùng để OCR PDF scan/ảnh khi text-layer rỗng (fallback trích xuất).
-  EXTRACTION_VISION_MODEL: z.string().default('gemini-3.5-flash'),
+  EXTRACTION_VISION_MODEL: z.string().default('gemini-2.5-flash'),
   // Model cho tác vụ SINH nội dung từ tài liệu (sinh câu hỏi phản biện, sinh bộ từ vựng).
-  QUESTION_MODEL: z.string().default('gemini-3.1-pro-preview'),
+  // Về model 2.5-flash ổn định: model preview 3.x hay 503 "high demand" theo đợt và
+  // KHÔNG có fallback cho tác vụ text → phân tích/sinh câu hỏi fail. thinkingLevel được
+  // tự bỏ qua cho model 2.x (xem tuningFor trong ai.service).
+  QUESTION_MODEL: z.string().default('gemini-2.5-flash'),
   // Model cho tác vụ CHẤM điểm (phân tích/chấm tổng, chấm câu trả lời).
   // Tách riêng để chỉnh chất lượng/chi phí từng tác vụ độc lập với media (MEDIA_ANALYSIS_MODEL).
-  // Ưu tiên chất lượng: dùng model PRO cho nhận xét + chấm điểm (phần người dùng đọc kỹ nhất).
-  GRADING_MODEL: z.string().default('gemini-3.1-pro-preview'),
+  GRADING_MODEL: z.string().default('gemini-2.5-flash'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
   // ── Text-to-Speech (Mock Defense) ─────────────────────────────────────────
