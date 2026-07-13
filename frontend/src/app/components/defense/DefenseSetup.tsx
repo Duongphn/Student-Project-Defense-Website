@@ -99,7 +99,15 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
         }))
         .filter((d: SourceDocument) => d.status === 'done');
       setDocuments(docs);
-      setSelectedDocumentId(docs[0]?._id || '');
+      // Chọn sẵn tài liệu được truyền từ nút "Bảo vệ thử" (SessionDetail/AIAnalysis).
+      // Consume-once: xoá sau khi đọc để không dính qua các lần vào sau.
+      let preselect: string | null = null;
+      try {
+        preselect = localStorage.getItem('defensePreselectDocumentId');
+        if (preselect) localStorage.removeItem('defensePreselectDocumentId');
+      } catch { /* storage blocked */ }
+      const matched = preselect && docs.some((d: SourceDocument) => d._id === preselect) ? preselect : (docs[0]?._id || '');
+      setSelectedDocumentId(matched);
     } catch (e: any) {
       if (!mountedRef.current) return;
       // Buổi không còn tồn tại → dọn `currentSessionId` cũ và đưa về dashboard thay vì

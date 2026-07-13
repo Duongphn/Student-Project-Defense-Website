@@ -306,6 +306,12 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
     onNavigate('qa');
   };
 
+  // Bảo vệ thử (trả lời bằng giọng) — cùng buổi, chọn sẵn đúng tài liệu như Luyện phản biện.
+  const goDefense = () => {
+    if (firstAnalyzed) localStorage.setItem('defensePreselectDocumentId', firstAnalyzed.documentId);
+    onNavigate('defense');
+  };
+
   return (
     <div style={{ maxWidth: 1040, margin: '0 auto', padding: '32px 24px 80px' }}>
       <input ref={addInputRef} type="file" hidden accept=".pdf,.ppt,.pptx,.mp4,.avi,.mov,.txt,.doc,.docx"
@@ -331,9 +337,14 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
             <p style={{ fontSize: 13, color: 'var(--tc-text-4)', margin: 0 }}>{session.fileCount} tài liệu · {session.analyzedCount} đã chấm</p>
           </div>
         </div>
-        <PrimaryButton onClick={goPractice} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message">
-          Luyện phản biện
-        </PrimaryButton>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <PrimaryButton onClick={goPractice} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message">
+            Luyện phản biện
+          </PrimaryButton>
+          <PrimaryButton onClick={goDefense} gradient="linear-gradient(135deg,#2563EB,#7C3AED)" glow="0 10px 22px -8px rgba(37,99,235,.4)" icon="mic">
+            Bảo vệ thử
+          </PrimaryButton>
+        </div>
       </div>
 
       {/* Overall banner */}

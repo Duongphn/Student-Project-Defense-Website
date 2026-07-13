@@ -404,6 +404,11 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
     if (documentId) localStorage.setItem('qaPreselectDocumentId', documentId);
     onNavigate('qa');
   };
+  // Bảo vệ thử (trả lời bằng giọng) — chọn sẵn đúng tài liệu đang xem phân tích.
+  const goDefense = () => {
+    if (documentId) localStorage.setItem('defensePreselectDocumentId', documentId);
+    onNavigate('defense');
+  };
   const presentScore = analysisData.presentScore ?? 0;
   const rebuttalScore = analysisData.rebuttalScore ?? 0;
   const hasQAPractice = analysisData.hasQAPractice ?? false;
@@ -459,6 +464,9 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
           </motion.button>
           <PrimaryButton onClick={goPracticeQA} gradient="linear-gradient(135deg,#7C3AED,#DB2777)" glow="0 10px 22px -8px rgba(124,58,237,.4)" icon="message" style={phone ? { flex: 1 } : undefined}>
             Luyện phản biện
+          </PrimaryButton>
+          <PrimaryButton onClick={goDefense} gradient="linear-gradient(135deg,#2563EB,#7C3AED)" glow="0 10px 22px -8px rgba(37,99,235,.4)" icon="mic" style={phone ? { flex: 1 } : undefined}>
+            Bảo vệ thử
           </PrimaryButton>
         </div>
       </div>
