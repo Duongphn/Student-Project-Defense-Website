@@ -14,6 +14,7 @@ import { UnifiedProgressChart } from '@/app/components/thesiscore/UnifiedProgres
 import { InsightsPanel } from '@/app/components/thesiscore/InsightsPanel';
 import { PracticeHistoryList } from '@/app/components/thesiscore/PracticeHistoryList';
 import { SkillSnapshot } from '@/app/components/thesiscore/skillCards';
+import { SurveyBanner } from '@/app/components/SurveyBanner';
 import { SessionCard } from '@/app/components/thesiscore/SessionCard';
 import { skillSeries, seriesNow, seriesDelta, type SessionLike } from '@/app/components/thesiscore/dashboardData';
 import { Reveal, useCountUp } from '@/app/lib/motion';
@@ -207,6 +208,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           </button>
         </div>
       </div>
+
+      {/* Mời khảo sát ý kiến — nổi bật, có thể đóng (ẩn vĩnh viễn theo user) */}
+      <SurveyBanner />
 
       {/* Stat tiles — skeleton khi đang tải để không nháy số 0 (trông như mất dữ liệu) */}
       {loading ? (

@@ -10,6 +10,7 @@ import { WelcomeModal } from '@/app/components/WelcomeModal';
 import { OnboardingTour } from '@/app/components/OnboardingTour';
 import { BackToTop } from '@/app/components/BackToTop';
 import { FeedbackButton } from '@/app/components/FeedbackButton';
+import { SurveyButton } from '@/app/components/SurveyButton';
 import { ErrorBoundary } from '@/app/components/ErrorBoundary';
 import { Toaster } from '@/app/components/ui/sonner';
 import { ScrollTrigger } from '@/app/lib/motion';
@@ -284,6 +285,7 @@ function AppContent() {
       <OnboardingTour />
       <BackToTop />
       {isLoggedIn && visiblePage !== 'admin' && <FeedbackButton />}
+      {isLoggedIn && visiblePage !== 'admin' && <SurveyButton />}
       <Toaster position="top-right" richColors closeButton />
     </div>
   );
