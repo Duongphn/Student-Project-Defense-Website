@@ -342,7 +342,7 @@ export function SessionDetailPage({ onNavigate }: SessionDetailPageProps) {
             Luyện phản biện
           </PrimaryButton>
           <PrimaryButton onClick={goDefense} gradient="linear-gradient(135deg,#2563EB,#7C3AED)" glow="0 10px 22px -8px rgba(37,99,235,.4)" icon="mic">
-            Bảo vệ thử
+            Thực hành Q&A
           </PrimaryButton>
         </div>
       </div>
