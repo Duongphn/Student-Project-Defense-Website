@@ -516,7 +516,10 @@ export function AIAnalysisPage({ onNavigate }: AIAnalysisPageProps) {
             </div>
             <div>
               <h2 className="text-2xl font-bold text-white mb-1">Điểm tổng quan</h2>
-              <p className="text-blue-100 mb-2">Bài bảo vệ đạt mức <strong className="text-white">{overallScore >= 8 ? 'Xuất sắc' : overallScore >= 6.5 ? 'Khá' : overallScore >= 5 ? 'Trung bình' : 'Yếu'}</strong></p>
+              <p className="text-blue-100 mb-1">Bài bảo vệ đạt mức <strong className="text-white">{verdictBand(overallScore)}</strong></p>
+              <p className="text-white/60 text-xs mb-2">
+                Gồm {modeCopy.weights[3]} điểm Q&A do AI ước lượng từ tài liệu — khác với điểm Phản biện thực tế từ luyện Q&A.
+              </p>
               {previousScore && (
                 <div className="flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-green-300" />
