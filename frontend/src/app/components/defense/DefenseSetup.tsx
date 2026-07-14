@@ -66,6 +66,9 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
   const [loading, setLoading] = useState(true);
   // Lỗi tải tài liệu của buổi — tách khỏi "chưa có tài liệu" để không nuốt lỗi thành empty (C5).
   const [loadFailed, setLoadFailed] = useState(false);
+  // Tổng số file trong buổi (kể cả chưa phân tích xong) — phân biệt "chưa
+  // upload file nào" với "đã upload nhưng chưa có file phân tích xong".
+  const [totalFiles, setTotalFiles] = useState(0);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   // Lịch sử phiên gần đây: xem lại báo cáo + tiếp tục phiên dở (vd sau refresh).
@@ -90,14 +93,15 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
         { isCancelled: () => !mountedRef.current },
       );
       if (!mountedRef.current) return;
-      const docs: SourceDocument[] = (detail.files || [])
+      const allFiles: SourceDocument[] = (detail.files || [])
         .map((f: { documentId: string; name: string; type: string; status: string }) => ({
           _id: f.documentId,
           name: f.name,
           type: f.type,
           status: f.status,
-        }))
-        .filter((d: SourceDocument) => d.status === 'done');
+        }));
+      const docs = allFiles.filter((d) => d.status === 'done');
+      setTotalFiles(allFiles.length);
       setDocuments(docs);
       // Chọn sẵn tài liệu được truyền từ nút "Bảo vệ thử" (SessionDetail/AIAnalysis).
       // Consume-once: xoá sau khi đọc để không dính qua các lần vào sau.
@@ -263,15 +267,28 @@ export function DefenseSetup({ onNavigate, onStarted, onResume, onOpenReport }: 
   }
 
   if (!currentSessionId || documents.length === 0) {
+    // Buổi có file nhưng chưa file nào phân tích xong — nói rõ thay vì "chưa có
+    // tài liệu" chung chung khiến người dùng tưởng file upload đã mất.
+    const hasUnanalyzedFiles = !!currentSessionId && totalFiles > 0;
     return (
       <div className="max-w-2xl mx-auto px-4 py-12">
-        <EmptyState
-          icon={<FileText size={28} />}
-          title="Chưa có tài liệu đã phân tích"
-          description="Mock Defense cần một tài liệu đã được AI phân tích. Hãy mở một buổi luyện tập, upload tài liệu và chạy phân tích trước."
-          actionLabel="Về Dashboard"
-          onAction={() => onNavigate('dashboard')}
-        />
+        {hasUnanalyzedFiles ? (
+          <EmptyState
+            icon={<FileText size={28} />}
+            title="Tài liệu chưa được phân tích xong"
+            description="Buổi này đã có file upload nhưng chưa có tài liệu nào được AI phân tích xong. Hãy mở buổi luyện tập để chạy phân tích (hoặc đợi phân tích đang chạy hoàn tất) rồi quay lại."
+            actionLabel="Mở buổi luyện tập"
+            onAction={() => onNavigate('session')}
+          />
+        ) : (
+          <EmptyState
+            icon={<FileText size={28} />}
+            title="Chưa có tài liệu đã phân tích"
+            description="Mock Defense cần một tài liệu đã được AI phân tích. Hãy mở một buổi luyện tập, upload tài liệu và chạy phân tích trước."
+            actionLabel="Về Dashboard"
+            onAction={() => onNavigate('dashboard')}
+          />
+        )}
         {error && (
           <div className="mt-4 flex items-start gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
             <AlertTriangle size={16} className="mt-0.5 shrink-0" />
