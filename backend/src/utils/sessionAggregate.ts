@@ -49,7 +49,13 @@ export function buildCombinedReport(
   const content = docPick?.analysis.content ?? null;
   const performance = videoPick?.analysis.performance ?? null;
 
-  const present = presentScoreFromAnalysis({ report, content, performance });
+  // Mode lấy từ analysis của tài liệu chính (report/content); video chỉ là fallback.
+  const present = presentScoreFromAnalysis({
+    report,
+    content,
+    performance,
+    presentationMode: docPick?.analysis.presentationMode ?? videoPick?.analysis.presentationMode,
+  });
 
   const sources: CombinedReport['sources'] = {};
   if (docPick && report) sources.report = { documentId: docPick.file.documentId, name: docPick.file.name };
