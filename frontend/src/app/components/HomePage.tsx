@@ -1,6 +1,6 @@
-import { type CSSProperties } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { CheckCircle } from 'lucide-react';
+import { CheckCircle, Play } from 'lucide-react';
 import { PageType } from '@/app/App';
 import {
   SKILLS, SKILL_ORDER, SESSION_TYPES, getModeTheme, type PresentationMode, type SkillDef,
@@ -95,6 +95,15 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
         </div>
       </section>
 
+      {/* DEMO — product video, right after Hero to show the app in motion */}
+      <Reveal as="section" preset="fadeUp" style={{ padding: `0 ${sp.gutter} ${fluid(20, 32)}` }}>
+        <div style={{ maxWidth: 880, margin: '0 auto' }}>
+          <h2 style={{ fontSize: fz.h2, fontWeight: 800, textAlign: 'center', margin: '0 0 6px', letterSpacing: '-0.02em' }}>Xem ThesisCore hoạt động</h2>
+          <p style={{ textAlign: 'center', color: 'var(--tc-text-3)', margin: `0 auto ${fluid(20, 28)}`, fontSize: fz.body, maxWidth: 540 }}>Video giới thiệu ngắn: từ tải tài liệu đến nhận điểm AI và mô phỏng phản biện.</p>
+          <DemoVideo />
+        </div>
+      </Reveal>
+
       {/* TRUST STRIP — quiet beat, hairline separator above (Section System cadence) */}
       <Reveal as="section" preset="fadeUp" style={{ padding: `${fluid(4, 10)} ${sp.gutter} 4px` }}>
         <div style={{ maxWidth: 800, margin: '0 auto', paddingTop: fluid(14, 22), borderTop: '1px solid var(--tc-border-soft)', display: 'flex', gap: 20, justifyContent: 'center', fontSize: fz.small, color: 'var(--tc-text-4)', flexWrap: 'wrap' }}>
@@ -160,6 +169,56 @@ export function HomePage({ onNavigate, isLoggedIn }: HomePageProps) {
           </div>
         </div>
       </Reveal>
+    </div>
+  );
+}
+
+/* ── Demo video ───────────────────────────────────────────────────────────
+   Native <video>, poster-first with a play overlay so nothing autoplays. */
+function DemoVideo() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+
+  return (
+    <div
+      style={{
+        position: 'relative', borderRadius: 24, overflow: 'hidden', background: '#0B1120',
+        border: '1px solid var(--tc-border-soft)', boxShadow: 'var(--tc-shadow-xl)', aspectRatio: '16/9',
+      }}
+    >
+      <video
+        ref={videoRef}
+        src="/videos/demo.mp4"
+        poster="/videos/demo-poster.jpg"
+        controls={playing}
+        preload="metadata"
+        playsInline
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        style={{ width: '100%', height: '100%', display: 'block', objectFit: 'cover' }}
+      />
+      {!playing && (
+        <button
+          type="button"
+          aria-label="Phát video giới thiệu"
+          onClick={() => videoRef.current?.play()}
+          className="tc-focus"
+          style={{
+            position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', width: '100%', height: '100%',
+            background: 'rgba(11,17,32,.25)', border: 0, cursor: 'pointer', padding: 0,
+          }}
+        >
+          <span
+            style={{
+              width: 76, height: 76, borderRadius: '50%', background: '#fff', display: 'grid', placeItems: 'center',
+              boxShadow: '0 20px 40px -12px rgba(0,0,0,.5)', transition: 'transform .2s var(--tc-ease-out)',
+            }}
+          >
+            <Play size={30} style={{ color: '#1D4ED8', marginLeft: 4 }} fill="#1D4ED8" />
+          </span>
+        </button>
+      )}
     </div>
   );
 }
